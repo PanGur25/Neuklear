@@ -39,7 +39,7 @@ nk_widget_text(struct nk_command_buffer *o, struct nk_rect b,
         label.x = NK_MAX(b.x + t->padding.x, label.x);
         label.w = NK_MIN(b.x + b.w, label.x + label.w);
         if (label.w >= label.x) label.w -= label.x;
-    } else if (a & NK_TEXT_ALIGN_RIGHT) {
+    } else { /* NK_TEXT_ALIGN_RIGHT */
         label.x = NK_MAX(b.x + t->padding.x, (b.x + b.w) - (2 * t->padding.x + (float)text_width));
         label.w = (float)text_width + 2 * t->padding.x;
     }
@@ -51,7 +51,7 @@ nk_widget_text(struct nk_command_buffer *o, struct nk_rect b,
     } else if (a & NK_TEXT_ALIGN_MIDDLE) {
         label.y = b.y + b.h/2.0f - (float)f->height/2.0f;
         label.h = NK_MAX(b.h/2.0f, b.h - (b.h/2.0f + f->height/2.0f));
-    } else if (a & NK_TEXT_ALIGN_BOTTOM) {
+    } else { /* NK_TEXT_ALIGN_BOTTOM */
         label.y = b.y + b.h - f->height;
         label.h = f->height;
     }

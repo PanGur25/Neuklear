@@ -200,10 +200,10 @@ int nkgdi_window_update(struct nkgdi_window* wnd)
 
         /* Override the neuklear windows size when required */
         if (wnd->_internal.ws_override)
-            nk_window_set_bounds(wnd->_internal.nk_ctx, title, nk_rect(0, 0, wnd->_internal.width, wnd->_internal.height));
+            nk_window_set_bounds(wnd->_internal.nk_ctx, title, nk_rect(0, 0, (float)wnd->_internal.width, (float)wnd->_internal.height));
 
         /* Start the neuklear window */
-        if (nk_begin(wnd->_internal.nk_ctx, title, nk_rect(0, 0, wnd->_internal.width, wnd->_internal.height), window_flags))
+        if (nk_begin(wnd->_internal.nk_ctx, title, nk_rect(0, 0, (float)wnd->_internal.width, (float)wnd->_internal.height), window_flags))
         {
             /* Call user drawing callback */
             if(wnd->cb_on_draw && !wnd->cb_on_draw(wnd->_internal.nk_ctx))
@@ -212,7 +212,7 @@ int nkgdi_window_update(struct nkgdi_window* wnd)
             /* Update the windows window to reflect the neuklear windows size */
             struct nk_rect bounds = nk_window_get_bounds(wnd->_internal.nk_ctx);
             if(bounds.w != wnd->_internal.width || bounds.h != wnd->_internal.height)
-                SetWindowPos(wnd->_internal.window_handle, NULL, 0, 0, bounds.w, bounds.h, SWP_NOMOVE | SWP_NOOWNERZORDER);
+                SetWindowPos(wnd->_internal.window_handle, NULL, 0, 0, (int)bounds.w, (int)bounds.h, SWP_NOMOVE | SWP_NOOWNERZORDER);
         }
         else
         {

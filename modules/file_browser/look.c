@@ -174,7 +174,7 @@ nkfb_draw_field(struct nk_context *ctx, struct nk_rect place, char *text, int si
     nk_layout_space_push(ctx, nk_rect(place.x + 4, place.y + 2,
         place.w - side - 2, place.h - 4));
     state = nk_edit_string_zero_terminated(ctx,
-        NK_EDIT_FIELD | NK_EDIT_SIG_ENTER | NK_EDIT_GOTO_END_ON_ACTIVATE,
+        (nk_flags)NK_EDIT_FIELD | NK_EDIT_SIG_ENTER | NK_EDIT_GOTO_END_ON_ACTIVATE,
         text, size, nk_filter_default);
     if (icon >= 0) nkfb_draw_icon(out, (enum nkfb_icon)icon,
         nk_rect(r.x + r.w - 26, r.y + (r.h - 18) / 2, 18, 18), nkfb_look_dim);

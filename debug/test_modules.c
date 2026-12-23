@@ -110,7 +110,7 @@ static char *list(const char *folder, const char *ending, int folders)
         const char *name = things[i].path + length + 1;
         if (strlen(things[i].path) <= length + 1 ||
             strncmp(things[i].path, folder, length) || things[i].path[length] != '/' ||
-            strchr(name, '/') || !things[i].text != folders) continue;
+            strchr(name, '/') || (!things[i].text) != folders) continue;
         if (ending && (strlen(name) <= strlen(ending) ||
             strcmp(name + strlen(name) - strlen(ending), ending))) continue;
         strcpy(to, name);

@@ -1,6 +1,7 @@
 /* A picture of your own, drawn with OpenGL, under the interface. The window and
  * its OpenGL context come from src/system/neuklear_system.h: no library, not
  * even a header of OpenGL is needed. */
+#define _CRT_SECURE_NO_WARNINGS
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>

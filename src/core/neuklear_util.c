@@ -81,10 +81,11 @@ nk_memset(void *ptr, int c0, nk_size size)
     nk_byte *dst = (nk_byte*)ptr;
     unsigned c = 0;
     nk_size t = 0;
+    nk_size word = nk_wsize;
 
     if ((c = (nk_byte)c0) != 0) {
         c = (c << 8) | c; /* at least 16-bits  */
-        if (sizeof(unsigned int) > 2)
+        if (word > 2)
             c = (c << 16) | c; /* at least 32-bits*/
     }
 

@@ -202,7 +202,9 @@ nk_system_file_info(const char *path, struct nk_system_file *info)
     WIN32_FILE_ATTRIBUTE_DATA found;
     SYSTEMTIME world, local;
     WCHAR *wide = path ? nkp_wide(path, (int)strlen(path)) : 0;
-    int ok = wide && GetFileAttributesExW(wide, GetFileExInfoStandard, &found);
+    int ok;
+    memset(&found, 0, sizeof(found));
+    ok = wide && GetFileAttributesExW(wide, GetFileExInfoStandard, &found);
     if (wide && !ok && !wcspbrk(wide, L"*?")) {
         /* a file in use, like the one for swapping: its folder knows it */
         WIN32_FIND_DATAW listed;
@@ -333,12 +335,13 @@ nkp_translate(struct nk_system *p, unsigned int key, unsigned char out[2])
     if (key >= VK_F1 && key <= VK_F12) {
         out[0] = (unsigned char)(NK_KEY_F1 + (key - VK_F1));
     } else if (key == VK_LEFT) {
-        out[0] = ctrl ? NK_KEY_TEXT_WORD_LEFT : NK_KEY_LEFT;
+        out[0] = (unsigned char)(ctrl ? NK_KEY_TEXT_WORD_LEFT : NK_KEY_LEFT);
     } else if (key == VK_RIGHT) {
-        out[0] = ctrl ? NK_KEY_TEXT_WORD_RIGHT : NK_KEY_RIGHT;
+        out[0] = (unsigned char)(ctrl ? NK_KEY_TEXT_WORD_RIGHT :
+            NK_KEY_RIGHT);
     } else if (key == VK_INSERT) {
-        out[0] = p->replace_mode ? NK_KEY_TEXT_REPLACE_MODE :
-            NK_KEY_TEXT_INSERT_MODE;
+        out[0] = (unsigned char)(p->replace_mode ? NK_KEY_TEXT_REPLACE_MODE :
+            NK_KEY_TEXT_INSERT_MODE);
         p->replace_mode = !p->replace_mode;
     } else if (ctrl) {
         switch (key) { /* these codes are the same in every layout */

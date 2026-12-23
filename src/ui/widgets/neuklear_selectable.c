@@ -45,13 +45,12 @@ nk_draw_selectable(struct nk_command_buffer *out,
     text.text = nk_rgb_factor(text.text, style->color_factor);
 
     /* draw selectable background and text */
+    text.background = nk_rgba(0, 0, 0, 0);
     switch (background->type) {
         case NK_STYLE_ITEM_IMAGE:
-            text.background = nk_rgba(0, 0, 0, 0);
             nk_draw_image(out, *bounds, &background->data.image, nk_rgb_factor(nk_white, style->color_factor));
             break;
         case NK_STYLE_ITEM_NINE_SLICE:
-            text.background = nk_rgba(0, 0, 0, 0);
             nk_draw_nine_slice(out, *bounds, &background->data.slice, nk_rgb_factor(nk_white, style->color_factor));
             break;
         case NK_STYLE_ITEM_COLOR:

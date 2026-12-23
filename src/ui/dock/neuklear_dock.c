@@ -79,15 +79,15 @@ nk_dock_window_at(const struct nk_context *ctx, struct nk_vec2 pos,
     return 0;
 }
 /* Where the window of a panel lies. */
-#define NK_DOCK_LAYER_AREA (NK_WINDOW_BACKGROUND|NK_WINDOW_DOCKED)
-#define NK_DOCK_LAYER_FLOAT NK_WINDOW_DOCKED
-#define NK_DOCK_LAYER_FLYOUT 0
+#define NK_DOCK_LAYER_AREA ((nk_flags)NK_WINDOW_BACKGROUND|NK_WINDOW_DOCKED)
+#define NK_DOCK_LAYER_FLOAT ((nk_flags)NK_WINDOW_DOCKED)
+#define NK_DOCK_LAYER_FLYOUT ((nk_flags)0)
 
 NK_INTERN void
 nk_dock_set_layer(struct nk_context *ctx, struct nk_window *win,
     nk_flags layer, nk_bool raise)
 {
-    const nk_flags bits = NK_WINDOW_BACKGROUND|NK_WINDOW_DOCKED;
+    const nk_flags bits = NK_DOCK_LAYER_AREA;
     if ((win->flags & bits) == layer && !raise) return;
     nk_remove_window(ctx, win);
     /* only the last window may take input, now it is another one */

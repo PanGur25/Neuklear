@@ -335,7 +335,7 @@ NK_LIB void
 nk_dock_order_floats(struct nk_context *ctx, struct nk_dock *dock)
 {
     struct nk_window *active = ctx->active;
-    const nk_flags bits = NK_WINDOW_BACKGROUND|NK_WINDOW_DOCKED;
+    const nk_flags bits = (nk_flags)NK_WINDOW_BACKGROUND|NK_WINDOW_DOCKED;
     nk_uint stack = 0;
     int index, i;
     while ((index = nk_dock_next_float(dock, stack)) != NK_DOCK_NONE) {

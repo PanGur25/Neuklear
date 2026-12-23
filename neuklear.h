@@ -3859,7 +3859,7 @@ enum nk_edit_flags {
 };
 enum nk_edit_types {
     NK_EDIT_SIMPLE  = NK_EDIT_ALWAYS_INSERT_MODE,
-    NK_EDIT_FIELD   = NK_EDIT_SIMPLE|NK_EDIT_SELECTABLE|NK_EDIT_CLIPBOARD,
+    NK_EDIT_FIELD   = (nk_flags)NK_EDIT_SIMPLE|NK_EDIT_SELECTABLE|NK_EDIT_CLIPBOARD,
     NK_EDIT_BOX     = NK_EDIT_ALWAYS_INSERT_MODE| NK_EDIT_SELECTABLE| NK_EDIT_MULTILINE|NK_EDIT_ALLOW_TAB|NK_EDIT_CLIPBOARD,
     NK_EDIT_EDITOR  = NK_EDIT_SELECTABLE|NK_EDIT_MULTILINE|NK_EDIT_ALLOW_TAB| NK_EDIT_CLIPBOARD
 };
@@ -5959,8 +5959,8 @@ enum nk_panel_type {
 };
 enum nk_panel_set {
     NK_PANEL_SET_NONBLOCK = NK_PANEL_CONTEXTUAL|NK_PANEL_COMBO|NK_PANEL_MENU|NK_PANEL_TOOLTIP,
-    NK_PANEL_SET_POPUP = NK_PANEL_SET_NONBLOCK|NK_PANEL_POPUP,
-    NK_PANEL_SET_SUB = NK_PANEL_SET_POPUP|NK_PANEL_GROUP
+    NK_PANEL_SET_POPUP = (nk_flags)NK_PANEL_SET_NONBLOCK|NK_PANEL_POPUP,
+    NK_PANEL_SET_SUB = (nk_flags)NK_PANEL_SET_POPUP|NK_PANEL_GROUP
 };
 
 struct nk_chart_slot {
@@ -6052,7 +6052,7 @@ enum nk_window_flags {
     NK_WINDOW_PRIVATE       = NK_FLAG(11),
     NK_WINDOW_DYNAMIC       = NK_WINDOW_PRIVATE,                  /**< special window type growing up in height while being filled to a certain maximum height */
     NK_WINDOW_ROM           = NK_FLAG(12),                        /**< sets window widgets into a read only mode and does not allow input changes */
-    NK_WINDOW_NOT_INTERACTIVE = NK_WINDOW_ROM|NK_WINDOW_NO_INPUT, /**< prevents all interaction caused by input to either window or widgets inside */
+    NK_WINDOW_NOT_INTERACTIVE = (nk_flags)NK_WINDOW_ROM|NK_WINDOW_NO_INPUT, /**< prevents all interaction caused by input to either window or widgets inside */
     NK_WINDOW_HIDDEN        = NK_FLAG(13),                        /**< Hides window and stops any window interaction and drawing */
     NK_WINDOW_CLOSED        = NK_FLAG(14),                        /**< Directly closes and frees the window at the end of the frame */
     NK_WINDOW_MINIMIZED     = NK_FLAG(15),                        /**< marks the window as minimized */
@@ -6645,6 +6645,8 @@ template<typename T> struct nk_helper<T,0>{enum {value = nk_alignof<T>::value};}
 template<typename T> struct nk_alignof{struct Big {T x; char c;}; enum {
     diff = sizeof(Big) - sizeof(T), value = nk_helper<Big, diff>::value};};
 #define NK_ALIGNOF(t) (nk_alignof<t>::value)
+#elif defined(_MSC_VER)
+#define NK_ALIGNOF(t) __alignof(t)
 #else
 #define NK_ALIGNOF(t) NK_OFFSETOF(struct {char c; t _h;}, _h)
 #endif
@@ -7503,10 +7505,11 @@ nk_memset(void *ptr, int c0, nk_size size)
     nk_byte *dst = (nk_byte*)ptr;
     unsigned c = 0;
     nk_size t = 0;
+    nk_size word = nk_wsize;
 
     if ((c = (nk_byte)c0) != 0) {
         c = (c << 8) | c; /* at least 16-bits  */
-        if (sizeof(unsigned int) > 2)
+        if (word > 2)
             c = (c << 16) | c; /* at least 32-bits*/
     }
 
@@ -10606,8 +10609,10 @@ nk_draw_list_alloc_vertices(struct nk_draw_list *list, nk_size count)
      * backend (OpenGL, DirectX, ...). For example in OpenGL for `glDrawElements`
      * instead of specifying `GL_UNSIGNED_SHORT` you have to define `GL_UNSIGNED_INT`.
      * Sorry for the inconvenience. */
-    if(sizeof(nk_draw_index)==2) NK_ASSERT((list->vertex_count < NK_USHORT_MAX &&
+#ifndef NK_UINT_DRAW_INDEX
+    NK_ASSERT((list->vertex_count < NK_USHORT_MAX &&
         "To many vertices for 16-bit vertex indices. Please read comment above on how to solve this problem"));
+#endif
     return vtx;
 }
 NK_INTERN nk_draw_index*
@@ -26396,7 +26401,7 @@ nk_widget_text(struct nk_command_buffer *o, struct nk_rect b,
         label.x = NK_MAX(b.x + t->padding.x, label.x);
         label.w = NK_MIN(b.x + b.w, label.x + label.w);
         if (label.w >= label.x) label.w -= label.x;
-    } else if (a & NK_TEXT_ALIGN_RIGHT) {
+    } else { /* NK_TEXT_ALIGN_RIGHT */
         label.x = NK_MAX(b.x + t->padding.x, (b.x + b.w) - (2 * t->padding.x + (float)text_width));
         label.w = (float)text_width + 2 * t->padding.x;
     }
@@ -26408,7 +26413,7 @@ nk_widget_text(struct nk_command_buffer *o, struct nk_rect b,
     } else if (a & NK_TEXT_ALIGN_MIDDLE) {
         label.y = b.y + b.h/2.0f - (float)f->height/2.0f;
         label.h = NK_MAX(b.h/2.0f, b.h - (b.h/2.0f + f->height/2.0f));
-    } else if (a & NK_TEXT_ALIGN_BOTTOM) {
+    } else { /* NK_TEXT_ALIGN_BOTTOM */
         label.y = b.y + b.h - f->height;
         label.h = f->height;
     }
@@ -28603,13 +28608,12 @@ nk_draw_selectable(struct nk_command_buffer *out,
     text.text = nk_rgb_factor(text.text, style->color_factor);
 
     /* draw selectable background and text */
+    text.background = nk_rgba(0, 0, 0, 0);
     switch (background->type) {
         case NK_STYLE_ITEM_IMAGE:
-            text.background = nk_rgba(0, 0, 0, 0);
             nk_draw_image(out, *bounds, &background->data.image, nk_rgb_factor(nk_white, style->color_factor));
             break;
         case NK_STYLE_ITEM_NINE_SLICE:
-            text.background = nk_rgba(0, 0, 0, 0);
             nk_draw_nine_slice(out, *bounds, &background->data.slice, nk_rgb_factor(nk_white, style->color_factor));
             break;
         case NK_STYLE_ITEM_COLOR:
@@ -32115,7 +32119,7 @@ nk_do_property(nk_flags *ws,
     text_edit->string.buffer.memory.ptr = dst;
     text_edit->string.buffer.size = NK_MAX_NUMBER_BUFFER;
     text_edit->mode = NK_TEXT_EDIT_MODE_INSERT;
-    nk_do_edit(ws, out, edit, (int)NK_EDIT_FIELD|(int)NK_EDIT_AUTO_SELECT,
+    nk_do_edit(ws, out, edit, (nk_flags)NK_EDIT_FIELD|NK_EDIT_AUTO_SELECT,
         filters[filter], text_edit, &style->edit, (*state == NK_PROPERTY_EDIT) ? in: 0, font);
 
     *length = text_edit->string.len;
@@ -33223,13 +33227,12 @@ nk_combo_begin_symbol(struct nk_context *ctx, enum nk_symbol_type symbol, struct
 
     symbol_color = nk_rgb_factor(symbol_color, style->combo.color_factor);
 
+    sym_background = nk_rgba(0, 0, 0, 0);
     switch(background->type) {
         case NK_STYLE_ITEM_IMAGE:
-            sym_background = nk_rgba(0, 0, 0, 0);
             nk_draw_image(&win->buffer, header, &background->data.image, nk_rgb_factor(nk_white, style->combo.color_factor));
             break;
         case NK_STYLE_ITEM_NINE_SLICE:
-            sym_background = nk_rgba(0, 0, 0, 0);
             nk_draw_nine_slice(&win->buffer, header, &background->data.slice, nk_rgb_factor(nk_white, style->combo.color_factor));
             break;
         case NK_STYLE_ITEM_COLOR:
@@ -33323,13 +33326,12 @@ nk_combo_begin_symbol_text(struct nk_context *ctx, const char *selected, int len
     text.text = nk_rgb_factor(text.text, style->combo.color_factor);
     symbol_color = nk_rgb_factor(symbol_color, style->combo.color_factor);
 
+    text.background = nk_rgba(0, 0, 0, 0);
     switch(background->type) {
         case NK_STYLE_ITEM_IMAGE:
-            text.background = nk_rgba(0, 0, 0, 0);
             nk_draw_image(&win->buffer, header, &background->data.image, nk_rgb_factor(nk_white, style->combo.color_factor));
             break;
         case NK_STYLE_ITEM_NINE_SLICE:
-            text.background = nk_rgba(0, 0, 0, 0);
             nk_draw_nine_slice(&win->buffer, header, &background->data.slice, nk_rgb_factor(nk_white, style->combo.color_factor));
             break;
         case NK_STYLE_ITEM_COLOR:
@@ -35222,7 +35224,7 @@ NK_LIB void
 nk_dock_order_floats(struct nk_context *ctx, struct nk_dock *dock)
 {
     struct nk_window *active = ctx->active;
-    const nk_flags bits = NK_WINDOW_BACKGROUND|NK_WINDOW_DOCKED;
+    const nk_flags bits = (nk_flags)NK_WINDOW_BACKGROUND|NK_WINDOW_DOCKED;
     nk_uint stack = 0;
     int index, i;
     while ((index = nk_dock_next_float(dock, stack)) != NK_DOCK_NONE) {
@@ -35933,15 +35935,15 @@ nk_dock_window_at(const struct nk_context *ctx, struct nk_vec2 pos,
     return 0;
 }
 /* Where the window of a panel lies. */
-#define NK_DOCK_LAYER_AREA (NK_WINDOW_BACKGROUND|NK_WINDOW_DOCKED)
-#define NK_DOCK_LAYER_FLOAT NK_WINDOW_DOCKED
-#define NK_DOCK_LAYER_FLYOUT 0
+#define NK_DOCK_LAYER_AREA ((nk_flags)NK_WINDOW_BACKGROUND|NK_WINDOW_DOCKED)
+#define NK_DOCK_LAYER_FLOAT ((nk_flags)NK_WINDOW_DOCKED)
+#define NK_DOCK_LAYER_FLYOUT ((nk_flags)0)
 
 NK_INTERN void
 nk_dock_set_layer(struct nk_context *ctx, struct nk_window *win,
     nk_flags layer, nk_bool raise)
 {
-    const nk_flags bits = NK_WINDOW_BACKGROUND|NK_WINDOW_DOCKED;
+    const nk_flags bits = NK_DOCK_LAYER_AREA;
     if ((win->flags & bits) == layer && !raise) return;
     nk_remove_window(ctx, win);
     /* only the last window may take input, now it is another one */

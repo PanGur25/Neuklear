@@ -7,7 +7,12 @@
  * over it. OpenGL is always there, the others have a switch each.
  */
 
-/* Outside of extern "C": some of these have operators for C++. */
+/* Outside of extern "C": some of these have operators for C++. The headers of
+ * Direct3D use structures without a name, C4201 is about them only. */
+#ifdef _MSC_VER
+#pragma warning(push)
+#pragma warning(disable: 4201)
+#endif
 #ifdef NK_SYSTEM_D3D9
 #include <d3d9.h>
 #endif
@@ -20,6 +25,9 @@
 #endif
 #ifdef NK_SYSTEM_VULKAN
 #include <vulkan/vulkan.h>
+#endif
+#ifdef _MSC_VER
+#pragma warning(pop)
 #endif
 
 #ifdef __cplusplus

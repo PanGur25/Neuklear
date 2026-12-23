@@ -624,13 +624,13 @@ nk_d3d12_clipboard_paste(nk_handle usr, struct nk_text_edit *edit)
                 LPCWSTR wstr = (LPCWSTR)GlobalLock(mem);
                 if (wstr)
                 {
-                    int utf8size = WideCharToMultiByte(CP_UTF8, 0, wstr, size / sizeof(wchar_t), NULL, 0, NULL, NULL);
+                    int utf8size = WideCharToMultiByte(CP_UTF8, 0, wstr, (int)(size / sizeof(wchar_t)), NULL, 0, NULL, NULL);
                     if (utf8size)
                     {
                         char* utf8 = (char*)malloc(utf8size);
                         if (utf8)
                         {
-                            WideCharToMultiByte(CP_UTF8, 0, wstr, size / sizeof(wchar_t), utf8, utf8size, NULL, NULL);
+                            WideCharToMultiByte(CP_UTF8, 0, wstr, (int)(size / sizeof(wchar_t)), utf8, utf8size, NULL, NULL);
                             nk_textedit_paste(edit, utf8, utf8size);
                             free(utf8);
                         }

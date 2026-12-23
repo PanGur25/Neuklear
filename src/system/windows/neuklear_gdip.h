@@ -603,7 +603,7 @@ static void
 nk_gdip_fill_arc(short cx, short cy, unsigned short r, float amin, float adelta, struct nk_color col)
 {
     GdipSetSolidFillColor(gdip.brush, convert_color(col));
-    GdipFillPieI(gdip.memory, gdip.brush, cx - r, cy - r, r * 2, r * 2, amin * (180/M_PI), adelta * (180/M_PI));
+    GdipFillPieI(gdip.memory, gdip.brush, cx - r, cy - r, r * 2, r * 2, (REAL)(amin * (180/M_PI)), (REAL)(adelta * (180/M_PI)));
 }
 
 static void
@@ -611,7 +611,7 @@ nk_gdip_stroke_arc(short cx, short cy, unsigned short r, float amin, float adelt
 {
     GdipSetPenWidth(gdip.pen, (REAL)line_thickness);
     GdipSetPenColor(gdip.pen, convert_color(col));
-    GdipDrawPieI(gdip.memory, gdip.pen, cx - r, cy - r, r * 2, r * 2, amin * (180/M_PI), adelta * (180/M_PI));
+    GdipDrawPieI(gdip.memory, gdip.pen, cx - r, cy - r, r * 2, r * 2, (REAL)(amin * (180/M_PI)), (REAL)(adelta * (180/M_PI)));
 }
 
 static void

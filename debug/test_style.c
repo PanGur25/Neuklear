@@ -7,6 +7,9 @@
  *
  * Run it from the root of the project or give the folder with the styles.
  */
+#ifdef _MSC_VER
+  #define _CRT_SECURE_NO_WARNINGS
+#endif
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>

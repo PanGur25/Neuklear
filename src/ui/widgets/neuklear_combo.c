@@ -313,13 +313,12 @@ nk_combo_begin_symbol(struct nk_context *ctx, enum nk_symbol_type symbol, struct
 
     symbol_color = nk_rgb_factor(symbol_color, style->combo.color_factor);
 
+    sym_background = nk_rgba(0, 0, 0, 0);
     switch(background->type) {
         case NK_STYLE_ITEM_IMAGE:
-            sym_background = nk_rgba(0, 0, 0, 0);
             nk_draw_image(&win->buffer, header, &background->data.image, nk_rgb_factor(nk_white, style->combo.color_factor));
             break;
         case NK_STYLE_ITEM_NINE_SLICE:
-            sym_background = nk_rgba(0, 0, 0, 0);
             nk_draw_nine_slice(&win->buffer, header, &background->data.slice, nk_rgb_factor(nk_white, style->combo.color_factor));
             break;
         case NK_STYLE_ITEM_COLOR:
@@ -413,13 +412,12 @@ nk_combo_begin_symbol_text(struct nk_context *ctx, const char *selected, int len
     text.text = nk_rgb_factor(text.text, style->combo.color_factor);
     symbol_color = nk_rgb_factor(symbol_color, style->combo.color_factor);
 
+    text.background = nk_rgba(0, 0, 0, 0);
     switch(background->type) {
         case NK_STYLE_ITEM_IMAGE:
-            text.background = nk_rgba(0, 0, 0, 0);
             nk_draw_image(&win->buffer, header, &background->data.image, nk_rgb_factor(nk_white, style->combo.color_factor));
             break;
         case NK_STYLE_ITEM_NINE_SLICE:
-            text.background = nk_rgba(0, 0, 0, 0);
             nk_draw_nine_slice(&win->buffer, header, &background->data.slice, nk_rgb_factor(nk_white, style->combo.color_factor));
             break;
         case NK_STYLE_ITEM_COLOR:

@@ -931,7 +931,7 @@ static void test_node_editor(void)
     struct frame f = frame_new(900, 700, 0, argb());
     struct nk_software_context *r = open_frame(&f);
     struct nk_context *ctx = &r->ctx;
-    struct nk_rect start, now;
+    struct nk_rect start = {0, 0, 0, 0}, now;
     int i;
     ctx->style.window.group_padding = nk_vec2(4, 4);
     for (i = 0; i < 60; ++i) {

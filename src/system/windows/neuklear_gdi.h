@@ -237,7 +237,6 @@ nk_gdi_rect_multi_color(HDC dc, short x, short y, unsigned short w,
     struct nk_color right, struct nk_color bottom)
 {
     BLENDFUNCTION alphaFunction;
-    GRADIENT_RECT gRect;
     GRADIENT_TRIANGLE gTri[2];
     TRIVERTEX vt[4];
     alphaFunction.BlendOp = AC_SRC_OVER;

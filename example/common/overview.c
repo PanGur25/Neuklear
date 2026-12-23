@@ -668,7 +668,7 @@ overview(struct nk_context *ctx)
                 nk_edit_string(ctx, NK_EDIT_BOX, box_buffer, &box_len, 512, nk_filter_default);
 
                 nk_layout_row(ctx, NK_STATIC, 25, 2, ratio);
-                active = nk_edit_string(ctx, NK_EDIT_FIELD|NK_EDIT_SIG_ENTER, text[7], &text_len[7], 64,  nk_filter_ascii);
+                active = nk_edit_string(ctx, (nk_flags)NK_EDIT_FIELD|NK_EDIT_SIG_ENTER, text[7], &text_len[7], 64,  nk_filter_ascii);
                 if (nk_button_label(ctx, "Submit") ||
                     (active & NK_EDIT_COMMITTED))
                 {
@@ -916,8 +916,8 @@ overview(struct nk_context *ctx)
                 static double accum_time_seconds = 0.0;
                 const double speed = 3.0, radius = 50.0;
                 struct nk_vec2 offset;
-                offset.x = radius * cos(accum_time_seconds * speed);
-                offset.y = radius * sin(accum_time_seconds * speed);
+                offset.x = (float)(radius * cos(accum_time_seconds * speed));
+                offset.y = (float)(radius * sin(accum_time_seconds * speed));
                 nk_tooltip_offset(ctx, "WOW!", NK_MIDDLE_CENTER, offset);
                 accum_time_seconds += (double)(ctx->delta_time_seconds);
             }

@@ -68,7 +68,7 @@ nk_style_editor_apply(struct nk_style_editor *e, struct nk_context *ctx)
     e->apply = nk_false;
     ctx->style = e->style;
     ctx->style.font = now.font;
-    memcpy(ctx->style.cursors, now.cursors, sizeof(now.cursors));
+    memcpy((void*)ctx->style.cursors, now.cursors, sizeof(now.cursors));
     ctx->style.cursor_active = now.cursor_active;
     ctx->style.cursor_last = now.cursor_last;
     ctx->style.cursor_visible = now.cursor_visible;

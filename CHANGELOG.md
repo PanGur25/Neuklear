@@ -31,6 +31,9 @@ All notable changes of Neuklear. The form follows
 
 - The drawn pointer stood in the upper left corner of the window until the mouse came
   into it for the first time.
+- Visual C++ gives no warnings any more for the tests with `/W4` and for the examples
+  with their own `build.bat`.
+- `build.bat` of the examples `d3d11` and `d3d12` finds the shaders again.
 
 ## [5.0.0] - 2026-12-23 "Renaissance"
 
