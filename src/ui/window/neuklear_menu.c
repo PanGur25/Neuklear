@@ -121,6 +121,7 @@ nk_menu_begin(struct nk_context *ctx, struct nk_window *win,
             return 0;
         }
         ctx->input.mouse.buttons[NK_BUTTON_LEFT].clicked = clicks;
+        nk_zero(&win->popup.win->focus, sizeof(win->popup.win->focus));
         win->popup.type = NK_PANEL_MENU;
         win->popup.name = hash;
         return 1;
@@ -137,6 +138,8 @@ nk_menu_begin(struct nk_context *ctx, struct nk_window *win,
         flags = 0;
     if (!nk_nonblock_begin(ctx, flags, body, header, NK_PANEL_MENU))
         return 0;}
+    if (win->popup.name != hash) /* it was another menu */
+        nk_zero(&win->popup.win->focus, sizeof(win->popup.win->focus));
 
     win->popup.type = NK_PANEL_MENU;
     win->popup.name = hash;
@@ -170,6 +173,7 @@ nk_menu_begin_text(struct nk_context *ctx, const char *title, int len,
     const struct nk_input *in;
     struct nk_rect header;
     int is_clicked = nk_false;
+    nk_bool pressed;
     nk_flags state;
 
     NK_ASSERT(ctx);
@@ -181,10 +185,12 @@ nk_menu_begin_text(struct nk_context *ctx, const char *title, int len,
     win = ctx->current;
     nk_menu_title_hot(ctx, win);
     state = nk_widget(&header, ctx);
+    pressed = nk_focus_item(ctx, nk_item_data(ctx, title, len), header,
+        (enum nk_widget_layout_states)state);
     if (!state) return 0;
     in = (state == NK_WIDGET_ROM || state == NK_WIDGET_DISABLED || win->flags & NK_WINDOW_ROM) ? 0 : &ctx->input;
     if (nk_do_button_text(&ctx->last_widget_state, &win->buffer, header,
-        title, len, align, NK_BUTTON_DEFAULT, &ctx->style.menu_button, in, ctx->style.font))
+        title, len, align, NK_BUTTON_DEFAULT, &ctx->style.menu_button, in, ctx->style.font) || pressed)
         is_clicked = nk_true;
     return nk_menu_begin(ctx, win, title, is_clicked, header, size);
 }
@@ -201,6 +207,7 @@ nk_menu_begin_image(struct nk_context *ctx, const char *id, struct nk_image img,
     struct nk_rect header;
     const struct nk_input *in;
     int is_clicked = nk_false;
+    nk_bool pressed;
     nk_flags state;
 
     NK_ASSERT(ctx);
@@ -212,10 +219,12 @@ nk_menu_begin_image(struct nk_context *ctx, const char *id, struct nk_image img,
     win = ctx->current;
     nk_menu_title_hot(ctx, win);
     state = nk_widget(&header, ctx);
+    pressed = nk_focus_item(ctx, nk_item_data(ctx, id, nk_strlen(id)), header,
+        (enum nk_widget_layout_states)state);
     if (!state) return 0;
     in = (state == NK_WIDGET_ROM || state == NK_WIDGET_DISABLED || win->layout->flags & NK_WINDOW_ROM) ? 0 : &ctx->input;
     if (nk_do_button_image(&ctx->last_widget_state, &win->buffer, header,
-        img, NK_BUTTON_DEFAULT, &ctx->style.menu_button, in))
+        img, NK_BUTTON_DEFAULT, &ctx->style.menu_button, in) || pressed)
         is_clicked = nk_true;
     return nk_menu_begin(ctx, win, id, is_clicked, header, size);
 }
@@ -227,6 +236,7 @@ nk_menu_begin_symbol(struct nk_context *ctx, const char *id,
     const struct nk_input *in;
     struct nk_rect header;
     int is_clicked = nk_false;
+    nk_bool pressed;
     nk_flags state;
 
     NK_ASSERT(ctx);
@@ -238,10 +248,12 @@ nk_menu_begin_symbol(struct nk_context *ctx, const char *id,
     win = ctx->current;
     nk_menu_title_hot(ctx, win);
     state = nk_widget(&header, ctx);
+    pressed = nk_focus_item(ctx, nk_item_data(ctx, id, nk_strlen(id)), header,
+        (enum nk_widget_layout_states)state);
     if (!state) return 0;
     in = (state == NK_WIDGET_ROM || state == NK_WIDGET_DISABLED || win->layout->flags & NK_WINDOW_ROM) ? 0 : &ctx->input;
     if (nk_do_button_symbol(&ctx->last_widget_state,  &win->buffer, header,
-        sym, NK_BUTTON_DEFAULT, &ctx->style.menu_button, in, ctx->style.font))
+        sym, NK_BUTTON_DEFAULT, &ctx->style.menu_button, in, ctx->style.font) || pressed)
         is_clicked = nk_true;
     return nk_menu_begin(ctx, win, id, is_clicked, header, size);
 }
@@ -253,6 +265,7 @@ nk_menu_begin_image_text(struct nk_context *ctx, const char *title, int len,
     struct nk_rect header;
     const struct nk_input *in;
     int is_clicked = nk_false;
+    nk_bool pressed;
     nk_flags state;
 
     NK_ASSERT(ctx);
@@ -264,11 +277,13 @@ nk_menu_begin_image_text(struct nk_context *ctx, const char *title, int len,
     win = ctx->current;
     nk_menu_title_hot(ctx, win);
     state = nk_widget(&header, ctx);
+    pressed = nk_focus_item(ctx, nk_item_data(ctx, title, len), header,
+        (enum nk_widget_layout_states)state);
     if (!state) return 0;
     in = (state == NK_WIDGET_ROM || state == NK_WIDGET_DISABLED || win->layout->flags & NK_WINDOW_ROM) ? 0 : &ctx->input;
     if (nk_do_button_text_image(&ctx->last_widget_state, &win->buffer,
         header, img, title, len, align, NK_BUTTON_DEFAULT, &ctx->style.menu_button,
-        ctx->style.font, in))
+        ctx->style.font, in) || pressed)
         is_clicked = nk_true;
     return nk_menu_begin(ctx, win, title, is_clicked, header, size);
 }
@@ -286,6 +301,7 @@ nk_menu_begin_symbol_text(struct nk_context *ctx, const char *title, int len,
     struct nk_rect header;
     const struct nk_input *in;
     int is_clicked = nk_false;
+    nk_bool pressed;
     nk_flags state;
 
     NK_ASSERT(ctx);
@@ -297,12 +313,14 @@ nk_menu_begin_symbol_text(struct nk_context *ctx, const char *title, int len,
     win = ctx->current;
     nk_menu_title_hot(ctx, win);
     state = nk_widget(&header, ctx);
+    pressed = nk_focus_item(ctx, nk_item_data(ctx, title, len), header,
+        (enum nk_widget_layout_states)state);
     if (!state) return 0;
 
     in = (state == NK_WIDGET_ROM || state == NK_WIDGET_DISABLED || win->layout->flags & NK_WINDOW_ROM) ? 0 : &ctx->input;
     if (nk_do_button_text_symbol(&ctx->last_widget_state, &win->buffer,
         header, sym, title, len, align, NK_BUTTON_DEFAULT, &ctx->style.menu_button,
-        ctx->style.font, in)) is_clicked = nk_true;
+        ctx->style.font, in) || pressed) is_clicked = nk_true;
     return nk_menu_begin(ctx, win, title, is_clicked, header, size);
 }
 NK_API nk_bool

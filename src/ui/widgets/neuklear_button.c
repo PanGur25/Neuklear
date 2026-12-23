@@ -398,6 +398,7 @@ nk_button_text_styled(struct nk_context *ctx,
 
     struct nk_rect bounds;
     enum nk_widget_layout_states state;
+    nk_bool pressed;
 
     NK_ASSERT(ctx);
     NK_ASSERT(style);
@@ -408,12 +409,13 @@ nk_button_text_styled(struct nk_context *ctx,
     win = ctx->current;
     layout = win->layout;
     state = nk_widget(&bounds, ctx);
+    pressed = nk_focus_item(ctx, nk_item_data(ctx, title, len), bounds, state);
 
     if (!state) return 0;
     in = (state == NK_WIDGET_ROM || state == NK_WIDGET_DISABLED || layout->flags & NK_WINDOW_ROM) ? 0 : &ctx->input;
     return nk_do_button_text(&ctx->last_widget_state, &win->buffer, bounds,
                     title, len, style->text_alignment, ctx->button_behavior,
-                    style, in, ctx->style.font);
+                    style, in, ctx->style.font) || pressed;
 }
 NK_API nk_bool
 nk_button_text(struct nk_context *ctx, const char *title, int len)
@@ -443,6 +445,7 @@ nk_button_color(struct nk_context *ctx, struct nk_color color)
     struct nk_rect bounds;
     struct nk_rect content;
     enum nk_widget_layout_states state;
+    nk_bool pressed;
 
     NK_ASSERT(ctx);
     NK_ASSERT(ctx->current);
@@ -454,6 +457,7 @@ nk_button_color(struct nk_context *ctx, struct nk_color color)
     layout = win->layout;
 
     state = nk_widget(&bounds, ctx);
+    pressed = nk_focus_item(ctx, nk_item_data(ctx, &color, (int)sizeof(color)), bounds, state);
     if (!state) return 0;
     in = (state == NK_WIDGET_ROM || state == NK_WIDGET_DISABLED || layout->flags & NK_WINDOW_ROM) ? 0 : &ctx->input;
 
@@ -464,7 +468,7 @@ nk_button_color(struct nk_context *ctx, struct nk_color color)
     ret = nk_do_button(&ctx->last_widget_state, &win->buffer, bounds,
                 &button, in, ctx->button_behavior, &content);
     nk_draw_button(&win->buffer, &bounds, ctx->last_widget_state, &button);
-    return ret;
+    return ret || pressed;
 }
 NK_API nk_bool
 nk_button_symbol_styled(struct nk_context *ctx,
@@ -476,6 +480,7 @@ nk_button_symbol_styled(struct nk_context *ctx,
 
     struct nk_rect bounds;
     enum nk_widget_layout_states state;
+    nk_bool pressed;
 
     NK_ASSERT(ctx);
     NK_ASSERT(ctx->current);
@@ -486,10 +491,11 @@ nk_button_symbol_styled(struct nk_context *ctx,
     win = ctx->current;
     layout = win->layout;
     state = nk_widget(&bounds, ctx);
+    pressed = nk_focus_item(ctx, nk_item_data(ctx, &symbol, (int)sizeof(symbol)), bounds, state);
     if (!state) return 0;
     in = (state == NK_WIDGET_ROM || state == NK_WIDGET_DISABLED || layout->flags & NK_WINDOW_ROM) ? 0 : &ctx->input;
     return nk_do_button_symbol(&ctx->last_widget_state, &win->buffer, bounds,
-            symbol, ctx->button_behavior, style, in, ctx->style.font);
+            symbol, ctx->button_behavior, style, in, ctx->style.font) || pressed;
 }
 NK_API nk_bool
 nk_button_symbol(struct nk_context *ctx, enum nk_symbol_type symbol)
@@ -508,6 +514,7 @@ nk_button_image_styled(struct nk_context *ctx, const struct nk_style_button *sty
 
     struct nk_rect bounds;
     enum nk_widget_layout_states state;
+    nk_bool pressed;
 
     NK_ASSERT(ctx);
     NK_ASSERT(ctx->current);
@@ -519,10 +526,11 @@ nk_button_image_styled(struct nk_context *ctx, const struct nk_style_button *sty
     layout = win->layout;
 
     state = nk_widget(&bounds, ctx);
+    pressed = nk_focus_item(ctx, nk_item_image(ctx, &img), bounds, state);
     if (!state) return 0;
     in = (state == NK_WIDGET_ROM || state == NK_WIDGET_DISABLED || layout->flags & NK_WINDOW_ROM) ? 0 : &ctx->input;
     return nk_do_button_image(&ctx->last_widget_state, &win->buffer, bounds,
-                img, ctx->button_behavior, style, in);
+                img, ctx->button_behavior, style, in) || pressed;
 }
 NK_API nk_bool
 nk_button_image(struct nk_context *ctx, struct nk_image img)
@@ -542,6 +550,7 @@ nk_button_symbol_text_styled(struct nk_context *ctx,
 
     struct nk_rect bounds;
     enum nk_widget_layout_states state;
+    nk_bool pressed;
 
     NK_ASSERT(ctx);
     NK_ASSERT(ctx->current);
@@ -553,11 +562,12 @@ nk_button_symbol_text_styled(struct nk_context *ctx,
     layout = win->layout;
 
     state = nk_widget(&bounds, ctx);
+    pressed = nk_focus_item(ctx, nk_item_data(ctx, text, len), bounds, state);
     if (!state) return 0;
     in = (state == NK_WIDGET_ROM || state == NK_WIDGET_DISABLED || layout->flags & NK_WINDOW_ROM) ? 0 : &ctx->input;
     return nk_do_button_text_symbol(&ctx->last_widget_state, &win->buffer, bounds,
                 symbol, text, len, align, ctx->button_behavior,
-                style, ctx->style.font, in);
+                style, ctx->style.font, in) || pressed;
 }
 NK_API nk_bool
 nk_button_symbol_text(struct nk_context *ctx, enum nk_symbol_type symbol,
@@ -589,6 +599,7 @@ nk_button_image_text_styled(struct nk_context *ctx,
 
     struct nk_rect bounds;
     enum nk_widget_layout_states state;
+    nk_bool pressed;
 
     NK_ASSERT(ctx);
     NK_ASSERT(ctx->current);
@@ -600,11 +611,12 @@ nk_button_image_text_styled(struct nk_context *ctx,
     layout = win->layout;
 
     state = nk_widget(&bounds, ctx);
+    pressed = nk_focus_item(ctx, nk_item_data(ctx, text, len), bounds, state);
     if (!state) return 0;
     in = (state == NK_WIDGET_ROM || state == NK_WIDGET_DISABLED || layout->flags & NK_WINDOW_ROM) ? 0 : &ctx->input;
     return nk_do_button_text_image(&ctx->last_widget_state, &win->buffer,
             bounds, img, text, len, align, ctx->button_behavior,
-            style, ctx->style.font, in);
+            style, ctx->style.font, in) || pressed;
 }
 NK_API nk_bool
 nk_button_image_text(struct nk_context *ctx, struct nk_image img,

@@ -813,3 +813,8 @@ dock.edge_share 0.25
 dock.drag_distance 6
 dock.slide_time 0.15
 dock.hide_delay 0.4
+
+focus.color #afafaf
+focus.border 2
+focus.rounding 3
+focus.spacing 1

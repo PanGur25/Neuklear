@@ -135,26 +135,29 @@ nk_buffer_alloc(struct nk_buffer *b, enum nk_buffer_allocation_type type,
     nk_size size, nk_size align)
 {
     int full;
-    nk_size alignment;
+    nk_size alignment = 0;
     void *unaligned;
-    void *memory;
+    void *memory = 0;
 
     NK_ASSERT(b);
     NK_ASSERT(size);
     if (!b || !size) return 0;
     b->needed += size;
 
-    /* calculate total size with needed alignment + size */
-    if (type == NK_BUFFER_FRONT)
-        unaligned = nk_ptr_add(void, b->memory.ptr, b->allocated);
-    else unaligned = nk_ptr_add(void, b->memory.ptr, b->size - size);
-    memory = nk_buffer_align(unaligned, align, &alignment, type);
+    /* without room there is no address to calculate */
+    full = !b->memory.ptr || b->allocated > b->size || size > b->size - b->allocated;
+    if (!full) {
+        /* calculate total size with needed alignment + size */
+        if (type == NK_BUFFER_FRONT)
+            unaligned = nk_ptr_add(void, b->memory.ptr, b->allocated);
+        else unaligned = nk_ptr_add(void, b->memory.ptr, b->size - size);
+        memory = nk_buffer_align(unaligned, align, &alignment, type);
 
-    /* check if buffer has enough memory*/
-    if (type == NK_BUFFER_FRONT)
-        full = ((b->allocated + size + alignment) > b->size);
-    else full = ((b->size - NK_MIN(b->size,(size + alignment))) <= b->allocated);
-
+        /* check if buffer has enough memory*/
+        if (type == NK_BUFFER_FRONT)
+            full = ((b->allocated + size + alignment) > b->size);
+        else full = ((b->size - NK_MIN(b->size,(size + alignment))) <= b->allocated);
+    }
     if (full) {
         nk_size capacity;
         void *grown;

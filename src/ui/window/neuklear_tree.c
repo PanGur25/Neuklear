@@ -6,9 +6,19 @@
  *                              TREE
  *
  * ===============================================================*/
+/* Left closes and right opens it. */
+NK_INTERN void
+nk_tree_focus(struct nk_context *ctx, enum nk_collapse_states *state)
+{
+    const enum nk_focus_move closing = *state == NK_MAXIMIZED ?
+        NK_FOCUS_LEFT : NK_FOCUS_RIGHT;
+    if (ctx->focus.move != closing || !nk_focus_step(ctx)) return;
+    *state = (*state == NK_MAXIMIZED) ? NK_MINIMIZED : NK_MAXIMIZED;
+}
 NK_INTERN int
 nk_tree_state_base(struct nk_context *ctx, enum nk_tree_type type,
-    struct nk_image *img, const char *title, enum nk_collapse_states *state)
+    struct nk_image *img, const char *title, nk_hash hash,
+    enum nk_collapse_states *state)
 {
     struct nk_window *win;
     struct nk_panel *layout;
@@ -47,6 +57,10 @@ nk_tree_state_base(struct nk_context *ctx, enum nk_tree_type type,
     nk_layout_reset_min_row_height(ctx);
 
     widget_state = nk_widget(&header, ctx);
+    if (!hash) hash = nk_murmur_hash(title, nk_strlen(title), 0);
+    if (nk_focus_item(ctx, nk_item_data(ctx, title, nk_strlen(title)), header, widget_state))
+        *state = (*state == NK_MAXIMIZED) ? NK_MINIMIZED : NK_MAXIMIZED;
+    nk_tree_focus(ctx, state);
     if (type == NK_TREE_TAB) {
         const struct nk_style_item *background = &style->tab.background;
 
@@ -116,6 +130,7 @@ nk_tree_state_base(struct nk_context *ctx, enum nk_tree_type type,
         layout->bounds.w = NK_MAX(layout->bounds.w, style->tab.indent);
         layout->bounds.w -= (style->tab.indent + style->window.padding.x);
         layout->row.tree_depth++;
+        nk_id_push_hash(ctx, hash);
         return nk_true;
     } else return nk_false;
 }
@@ -141,19 +156,19 @@ nk_tree_base(struct nk_context *ctx, enum nk_tree_type type,
         if (!state) return nk_false;
         *state = initial_state;
     }
-    return nk_tree_state_base(ctx, type, img, title, (enum nk_collapse_states*)state);
+    return nk_tree_state_base(ctx, type, img, title, tree_hash, (enum nk_collapse_states*)state);
 }
 NK_API nk_bool
 nk_tree_state_push(struct nk_context *ctx, enum nk_tree_type type,
     const char *title, enum nk_collapse_states *state)
 {
-    return nk_tree_state_base(ctx, type, 0, title, state);
+    return nk_tree_state_base(ctx, type, 0, title, 0, state);
 }
 NK_API nk_bool
 nk_tree_state_image_push(struct nk_context *ctx, enum nk_tree_type type,
     struct nk_image img, const char *title, enum nk_collapse_states *state)
 {
-    return nk_tree_state_base(ctx, type, &img, title, state);
+    return nk_tree_state_base(ctx, type, &img, title, 0, state);
 }
 NK_API void
 nk_tree_state_pop(struct nk_context *ctx)
@@ -173,6 +188,7 @@ nk_tree_state_pop(struct nk_context *ctx)
     layout->bounds.w += ctx->style.tab.indent + ctx->style.window.padding.x;
     NK_ASSERT(layout->row.tree_depth);
     layout->row.tree_depth--;
+    nk_id_pop(ctx);
 }
 NK_API nk_bool
 nk_tree_push_hashed(struct nk_context *ctx, enum nk_tree_type type,
@@ -195,7 +211,7 @@ nk_tree_pop(struct nk_context *ctx)
 }
 NK_INTERN int
 nk_tree_element_image_push_hashed_base(struct nk_context *ctx, enum nk_tree_type type,
-    struct nk_image *img, const char *title, int title_len,
+    struct nk_image *img, const char *title, int title_len, nk_hash hash,
     enum nk_collapse_states *state, nk_bool *selected)
 {
     struct nk_window *win;
@@ -239,6 +255,9 @@ nk_tree_element_image_push_hashed_base(struct nk_context *ctx, enum nk_tree_type
     nk_layout_reset_min_row_height(ctx);
 
     widget_state = nk_widget(&header, ctx);
+    if (nk_focus_item(ctx, nk_item_data(ctx, title, title_len), header, widget_state))
+        *selected = !*selected;
+    nk_tree_focus(ctx, state);
     if (type == NK_TREE_TAB) {
         const struct nk_style_item *background = &style->tab.background;
 
@@ -306,6 +325,7 @@ nk_tree_element_image_push_hashed_base(struct nk_context *ctx, enum nk_tree_type
         layout->bounds.w = NK_MAX(layout->bounds.w, style->tab.indent);
         layout->bounds.w -= (style->tab.indent + style->window.padding.x);
         layout->row.tree_depth++;
+        nk_id_push_hash(ctx, hash);
         return nk_true;
     } else return nk_false;
 }
@@ -331,7 +351,7 @@ nk_tree_element_base(struct nk_context *ctx, enum nk_tree_type type,
         if (!state) return nk_false;
         *state = initial_state;
     } return nk_tree_element_image_push_hashed_base(ctx, type, img, title,
-        nk_strlen(title), (enum nk_collapse_states*)state, selected);
+        nk_strlen(title), tree_hash, (enum nk_collapse_states*)state, selected);
 }
 NK_API nk_bool
 nk_tree_element_push_hashed(struct nk_context *ctx, enum nk_tree_type type,

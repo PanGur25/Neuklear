@@ -595,12 +595,19 @@ xl_translate(struct nk_software_x11 *x, XKeyEvent *key, unsigned char out[2])
     }
 }
 
+#include "neuklear_software_x11_scans.h"
+
 static void
 xl_key_down(struct nk_software_x11 *x, XKeyEvent *key,
     struct nk_software_context *r)
 {
     unsigned char *held;
     int i;
+    /* the letter first: a hotkey asks for it when the key goes down */
+    { const char letter = xl_latin_letter(x, key);
+    nk_input_scan_letter(&r->ctx, xl_scan(key->keycode), letter ?
+        (enum nk_scans)(NK_SCAN_A + (letter - 'a')) : NK_SCAN_NONE); }
+    nk_input_scan(&r->ctx, xl_scan(key->keycode), 1);
     if (key->keycode > 0 && key->keycode < 256) {
         held = x->held[key->keycode];
         /* already down: automatic repeat of the same action */
@@ -617,6 +624,7 @@ xl_key_up(struct nk_software_x11 *x, unsigned int code,
 {
     int i, other;
     if (code > 255) return;
+    nk_input_scan(&r->ctx, xl_scan(code), 0);
     for (i = 0; i < 2; ++i) {
         const unsigned char action = x->held[code][i];
         x->held[code][i] = NK_KEY_NONE;

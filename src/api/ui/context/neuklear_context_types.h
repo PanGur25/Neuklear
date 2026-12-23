@@ -99,6 +99,8 @@ struct nk_panel {
     struct nk_chart chart;
     struct nk_command_buffer *buffer;
     struct nk_panel *parent;
+    nk_hash scope; /**< goes into the numbers of the elements */
+    nk_hash own_scope; /**< the same without trees and nk_id_push */
 };
 
 /*==============================================================
@@ -130,9 +132,7 @@ struct nk_popup_state {
     struct nk_popup_buffer buf;
     nk_hash name;
     nk_bool active;
-    unsigned combo_count;
-    unsigned con_count, con_old;
-    unsigned active_con;
+    struct nk_item combo, contextual; /**< the element that opened it */
     struct nk_rect header;
     float drawn_h; /**< height of what was drawn, a dynamic popup is smaller than its bounds */
     float last_h; /**< last frame's content height; used to flip without a gap */
@@ -140,10 +140,9 @@ struct nk_popup_state {
 };
 
 struct nk_edit_state {
-    nk_hash name;
-    unsigned int seq;
-    unsigned int old;
-    int active, prev;
+    struct nk_item item;
+    nk_bool focus_next; /**< see nk_edit_focus */
+    int active;
     int cursor;
     int sel_start;
     int sel_end;
@@ -153,18 +152,16 @@ struct nk_edit_state {
 };
 
 struct nk_property_state {
-    int active, prev;
+    struct nk_item item;
+    int active;
     char buffer[NK_MAX_NUMBER_BUFFER];
     int length;
     int cursor;
     int select_start;
     int select_end;
-    nk_hash name;
-    unsigned int seq;
-    unsigned int old;
     int state;
     int prev_state;
-    nk_hash prev_name;
+    struct nk_item prev_item;
     char prev_buffer[NK_MAX_NUMBER_BUFFER];
     int prev_length;
 };
@@ -186,6 +183,7 @@ struct nk_window {
     struct nk_property_state property;
     struct nk_popup_state popup;
     struct nk_edit_state edit;
+    struct nk_window_focus focus;
     unsigned int scrolled;
     nk_bool widgets_disabled;
 
@@ -382,6 +380,18 @@ struct nk_context {
     struct nk_rect caret;
     nk_bool has_caret;   /**< as of the last frame */
     nk_bool caret_found; /**< in the current one */
+    nk_bool is_typing, typing_found; /**< the same for any field in use */
+    nk_bool keeps_tab, keeps_tab_found; /**< the field takes Tab for itself */
+    nk_bool wants_mouse, mouse_held;
+    nk_bool keep_text; /**< nobody could take it yet */
+
+    /** the element built last, the name for the next one and the parts */
+    nk_hash item_id, next_id;
+    nk_bool item_named;
+    const void *item_address; /**< of a value that is passed on as a copy */
+    nk_hash scopes[NK_ID_STACK_SIZE];
+    int scope_count;
+    struct nk_focus focus;
 
     /** windows */
     int build;

@@ -14,7 +14,6 @@ Priority (`!`) is not decided yet. The numbers are permanent.
 | N-01 | | Two modes on the same widgets: game (drawn every frame over the game) and program (system windows, drawn only after changes) |
 | N-02 | | A widget tree that remembers its own state |
 | N-03 | | Events and signals: "pressed", "changed", "selected" |
-| N-04 | | Focus, Tab, hotkeys. Tab now works only in text fields; a button or a checkbox cannot be pressed from the keyboard. A hotkey must act where the focus is: Ctrl+S in the editor window, not everywhere at once. Needs N-50 |
 | N-05 | | Layout: rows, columns, grid, splitters, stretching together with the window |
 
 ## For programs (like Qt)
@@ -31,7 +30,7 @@ Priority (`!`) is not decided yet. The numbers are permanent.
 |---|---|---|
 | N-20 | | Drawing the interface straight into the game frame |
 | N-21 | | Own pictures instead of the standard look: buttons, frames, cursor, the game's font |
-| N-22 | | Control from the keyboard and gamepad without a mouse: a visible frame around the selected element, arrows go to the nearest neighbour. The input has no gamepad at all now. Needs N-50 |
+| N-22 | | Control from the keyboard and gamepad without a mouse is ready and checked by tests. Still to do: try a real gamepad on Windows and Linux, everything on a real Mac; reach the colour picker, the tabs and splitters of a dock, the buttons in the header of a window and the tiles of the file browser |
 | N-23 | | Ready parts: inventory with dragging, dialogue, health bars, developer console |
 
 ## Common
@@ -45,12 +44,11 @@ Priority (`!`) is not decided yet. The numbers are permanent.
 
 ## Closing the gap with Dear ImGui and Qt
 Compared on 2026-12-23: Dear ImGui 1.93.2 WIP (docking branch) and the Qt 6 documentation against our code.
-We take only ideas, the implementation is our own. What was already planned is refined above: N-04, N-10, N-11, N-13, N-22.
+We take only ideas, the implementation is our own. What was already planned is refined above: N-10, N-11, N-13, N-22.
 
 ### First: the rest stands on this
 | No. | ! | Task | From |
 |---|---|---|---|
-| N-50 | | A permanent number for every element. A text field and a combo box are now recognised by their order in the window: when an element appears above, the number shifts. Focus, gamepad, dragging, animation, screen reading and automatic tests are not possible without this | ImGui |
 | N-51 | | Questions to the last element: hovered, pressed, focused, just changed, editing finished. The last one is needed for undo: one step for the whole drag of a slider | ImGui |
 | N-52 | | Screen scale (DPI): get it from the system, rebuild the font and the sizes, react when the window moves to another monitor. `nk_style_scale` exists, the window layer does not ask for the scale | both |
 | N-53 | | Letters on demand: add them to the atlas when they first occur, and in any size. The set of letters is now given in advance, and in `neuklear_software.h` everything must fit into 512x512 | ImGui |
@@ -73,7 +71,7 @@ We take only ideas, the implementation is our own. What was already planned is r
 | N-62 | | Undo and redo for the whole program: a stack of actions, merging of small ones, a "saved" mark | Qt |
 | N-63 | | Translation of the interface: strings from a language file, plural forms, changing the language on the fly | Qt |
 | N-64 | | Program settings in a file: window sizes, recent files, the user's choices. Styles and the panel layout already work this way | both |
-| N-65 | | Accessibility: programs that read the screen. Look at AccessKit: it has a layer for C and needs permanent numbers from us (N-50). It would be a third-party library, so only as an option | Qt |
+| N-65 | | Accessibility: programs that read the screen. Look at AccessKit: it has a layer for C and needs permanent numbers from us, they are ready. It would be a third-party library, so only as an option | Qt |
 | N-66 | | Right-to-left writing and complex letters (Arabic, Indic) | Qt |
 
 ### For games and engines
@@ -89,5 +87,5 @@ We take only ideas, the implementation is our own. What was already planned is r
 | No. | ! | Task | From |
 |---|---|---|---|
 | N-72 | | A "what is inside" window: elements, their numbers and bounds, drawing commands, memory. Point with the mouse to see what it is | ImGui |
-| N-73 | | Automatic interface tests: "press Save" by name, not by coordinates as now in `debug/live.py`. Needs N-50 | ImGui |
+| N-73 | | Automatic interface tests: "press Save" by name, not by coordinates as now in `debug/live.py`. The numbers are ready | ImGui |
 | N-74 | | An explanation instead of silence: a forgotten `nk_end`, two elements with the same number | ImGui |

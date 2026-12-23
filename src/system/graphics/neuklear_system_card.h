@@ -121,19 +121,20 @@ static const struct nkp_renderer_calls nkp_card_calls_of_window = {
     nkp_card_remove_image
 };
 
-/* The card as a renderer for a window; NULL stays NULL. */
-static struct nkp_renderer*
-nkp_use_card(struct nkp_card *card)
-{
-    if (!card) return 0;
-    card->renderer.call = &nkp_card_calls_of_window;
-    return &card->renderer;
-}
-
 /* The one of a window, NULL if the processor draws there. */
 static struct nkp_card*
 nkp_get_card(const struct nk_system *p)
 {
     return p && p->renderer->call == &nkp_card_calls_of_window ?
         (struct nkp_card*)p->renderer : 0;
+}
+
+/* The card as a renderer for a window; NULL stays NULL. */
+static struct nkp_renderer*
+nkp_use_card(struct nkp_card *card)
+{
+    (void)&nkp_get_card; /* a program without a card of its own asks for none */
+    if (!card) return 0;
+    card->renderer.call = &nkp_card_calls_of_window;
+    return &card->renderer;
 }

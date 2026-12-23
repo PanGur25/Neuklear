@@ -26,6 +26,8 @@ struct nkp_pane {
     void *pixels;
 };
 #include "../portable/neuklear_system_dock.h"
+#include "../portable/neuklear_scan_codes.h"
+#include "neuklear_system_win32_pad.h"
 
 struct nk_system {
     HWND window;
@@ -49,6 +51,8 @@ struct nk_system {
 
     unsigned char atlas[512 * 512];
     int input_open; /* between nk_input_begin() and nk_input_end() */
+    struct nkp_pad pad;
+    char key_name[NK_UTF_SIZE + 1];
 };
 
 static const WCHAR nkp_class_name[] = L"NeuklearSystem";
@@ -383,6 +387,9 @@ nkp_key_up(struct nk_system *p, unsigned int key)
     }
 }
 
+#include "neuklear_system_win32_scans.h"
+#include "neuklear_system_win32_key_name.h"
+
 static void
 nkp_type(struct nk_system *p, WCHAR unit)
 {
@@ -482,6 +489,8 @@ nkp_release_everything(struct nk_system *p)
     unsigned int key;
     int id;
     for (key = 0; key < 256; ++key) nkp_key_up(p, key);
+    for (key = 0; key < NK_SCAN_MAX; ++key)
+        nk_input_scan(&p->gui->ctx, (enum nk_scans)key, 0);
     for (id = 0; id < NK_BUTTON_MAX; ++id)
         nk_input_button(&p->gui->ctx, (enum nk_buttons)id, (int)at.x,
             (int)at.y, 0);
@@ -613,13 +622,16 @@ nkp_window_proc(HWND window, UINT message, WPARAM w, LPARAM l)
     }
 
     case WM_KEYDOWN:
+        nkp_scan(p, w, l, 1);
         nkp_key_down(p, (unsigned int)w);
         return 0;
     case WM_KEYUP:
+        nkp_scan(p, w, l, 0);
         nkp_key_up(p, (unsigned int)w);
         return 0;
     case WM_SYSKEYDOWN:
     case WM_SYSKEYUP:
+        nkp_scan(p, w, l, message == WM_SYSKEYDOWN);
         if (message == WM_SYSKEYDOWN) nkp_key_down(p, (unsigned int)w);
         else nkp_key_up(p, (unsigned int)w);
         /* Alt and F10 alone would open the window menu and stop the program */
@@ -860,6 +872,7 @@ nk_system_close(struct nk_system *p)
         DestroyWindow(p->window);
     }
     nk_software_shutdown(p->gui);
+    nkp_pad_close(&p->pad);
     free(p->pixels);
     free(p);
 }
@@ -909,6 +922,7 @@ nk_system_begin_frame(struct nk_system *p)
         DispatchMessageW(&message);
     }
     nkp_grabbed_motion(p);
+    nkp_pad_read(&p->pad, ctx, GetFocus() != 0);
     nk_input_end(ctx);
     p->input_open = 0;
     nkp_resize(p);

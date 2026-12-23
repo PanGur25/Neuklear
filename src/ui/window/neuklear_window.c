@@ -237,6 +237,9 @@ nk_begin_titled(struct nk_context *ctx, const char *name, const char *title,
         if (covered && ishovered && !(win->flags & NK_WINDOW_ROM))
             win->flags |= NK_WINDOW_ROM|NK_WINDOW_REMOVE_ROM; /* in this frame */
         ishovered = ishovered && !covered;
+        /* a mouse that only lies there takes nothing away from the keyboard */
+        if (ctx->focus.shown && !nk_input_is_mouse_moved(&ctx->input))
+            ishovered = nk_false;
         if ((win != ctx->active) && ishovered && !ctx->input.mouse.buttons[NK_BUTTON_LEFT].down) {
             iter = nk_next_on_surface(win);
             while (iter) {
@@ -457,31 +460,26 @@ nk_window_is_hovered(const struct nk_context *ctx)
         return nk_input_is_mouse_hovering_rect(&ctx->input, actual_bounds);
     }
 }
+NK_LIB nk_bool
+nk_window_is_under_mouse(const struct nk_context *ctx, const struct nk_window *win)
+{
+    struct nk_rect bounds = win->bounds;
+    if (win->flags & NK_WINDOW_HIDDEN) return nk_false;
+    if (win->popup.active && win->popup.win &&
+        nk_input_is_mouse_hovering_rect(&ctx->input, win->popup.win->bounds))
+        return nk_true;
+    if (win->flags & NK_WINDOW_MINIMIZED)
+        bounds.h = ctx->style.font->height + 2 * ctx->style.window.header.padding.y;
+    return nk_input_is_mouse_hovering_rect(&ctx->input, bounds);
+}
 NK_API nk_bool
 nk_window_is_any_hovered(const struct nk_context *ctx)
 {
-    struct nk_window *iter;
+    const struct nk_window *iter;
     NK_ASSERT(ctx);
     if (!ctx) return 0;
-    iter = ctx->begin;
-    while (iter) {
-        /* check if window is being hovered */
-        if(!(iter->flags & NK_WINDOW_HIDDEN)) {
-            /* check if window popup is being hovered */
-            if (iter->popup.active && iter->popup.win && nk_input_is_mouse_hovering_rect(&ctx->input, iter->popup.win->bounds))
-                return 1;
-
-            if (iter->flags & NK_WINDOW_MINIMIZED) {
-                struct nk_rect header = iter->bounds;
-                header.h = ctx->style.font->height + 2 * ctx->style.window.header.padding.y;
-                if (nk_input_is_mouse_hovering_rect(&ctx->input, header))
-                    return 1;
-            } else if (nk_input_is_mouse_hovering_rect(&ctx->input, iter->bounds)) {
-                return 1;
-            }
-        }
-        iter = iter->next;
-    }
+    for (iter = ctx->begin; iter; iter = iter->next)
+        if (nk_window_is_under_mouse(ctx, iter)) return 1;
     return 0;
 }
 NK_API nk_bool

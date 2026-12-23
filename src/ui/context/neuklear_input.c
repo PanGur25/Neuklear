@@ -17,7 +17,8 @@ nk_input_begin(struct nk_context *ctx)
     for (i = 0; i < NK_BUTTON_MAX; ++i)
         in->mouse.buttons[i].clicked = 0;
 
-    in->keyboard.text_len = 0;
+    if (!ctx->keep_text) in->keyboard.text_len = 0;
+    ctx->keep_text = nk_false;
     in->mouse.scroll_delta = nk_vec2(0,0);
     in->mouse.prev.x = in->mouse.pos.x;
     in->mouse.prev.y = in->mouse.pos.y;
@@ -25,6 +26,27 @@ nk_input_begin(struct nk_context *ctx)
     in->mouse.delta.y = 0;
     for (i = 0; i < NK_KEY_MAX; i++)
         in->keyboard.keys[i].clicked = 0;
+    for (i = 0; i < NK_SCAN_MAX; i++)
+        in->keyboard.scans[i].clicked = 0;
+    for (i = 0; i < NK_PAD_MAX; i++)
+        in->pad.keys[i].clicked = 0;
+}
+/* Whoever is under the first button that goes down keeps the mouse. */
+NK_INTERN void
+nk_input_find_mouse(struct nk_context *ctx)
+{
+    nk_bool held = nk_false;
+    int i;
+    for (i = 0; i < NK_BUTTON_DOUBLE; ++i)
+        if (ctx->input.mouse.buttons[i].down) held = nk_true;
+    if (!ctx->mouse_held) {
+        const struct nk_window *win;
+        ctx->wants_mouse = nk_false;
+        for (win = ctx->begin; win; win = win->next)
+            if (!(win->flags & NK_WINDOW_NO_INPUT) && nk_window_is_under_mouse(ctx, win))
+                ctx->wants_mouse = nk_true;
+    }
+    ctx->mouse_held = held;
 }
 NK_API void
 nk_input_end(struct nk_context *ctx)
@@ -40,6 +62,8 @@ nk_input_end(struct nk_context *ctx)
         in->mouse.ungrab = 0;
         in->mouse.grab = 0;
     }
+    nk_input_find_mouse(ctx);
+    nk_focus_read_input(ctx);
 }
 NK_API void
 nk_input_motion(struct nk_context *ctx, int x, int y)
@@ -146,6 +170,18 @@ nk_input_caret(const struct nk_context *ctx, struct nk_rect *caret)
     if (!ctx || !ctx->has_caret) return nk_false;
     if (caret) *caret = ctx->caret;
     return nk_true;
+}
+NK_API nk_bool
+nk_wants_text_input(const struct nk_context *ctx)
+{
+    NK_ASSERT(ctx);
+    return (ctx && ctx->is_typing) ? nk_true : nk_false;
+}
+NK_API nk_bool
+nk_wants_mouse(const struct nk_context *ctx)
+{
+    NK_ASSERT(ctx);
+    return (ctx && ctx->wants_mouse) ? nk_true : nk_false;
 }
 NK_API void
 nk_input_compose(struct nk_context *ctx, const char *text, int len)

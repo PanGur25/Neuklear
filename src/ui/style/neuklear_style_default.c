@@ -755,6 +755,12 @@ nk_style_from_table(struct nk_context *ctx, const struct nk_color *table)
     win->tooltip_offset = nk_vec2(12, 12);
     win->tooltip_delay = 0.5f;
 
+    /* focus */
+    style->focus.color = table[NK_COLOR_TEXT];
+    style->focus.border = 2.0f;
+    style->focus.rounding = 3.0f;
+    style->focus.spacing = 1.0f;
+
     /* dock */
     dock = &style->dock;
     nk_zero_struct(*dock);

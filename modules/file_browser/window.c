@@ -176,7 +176,7 @@ nk_file_browser_show(struct nk_context *ctx, struct nk_file_browser *b)
     before = ctx->style;
     nkfb_look_apply(ctx);
     /* typing in another window is not meant for this one */
-    if (nk_window_has_focus(ctx)) nkfb_browser_keys(b, &ctx->input);
+    if (nk_window_has_focus(ctx)) nkfb_browser_keys(b, ctx);
     b->typed = 0;
 
     nk_fill_rect(nk_window_get_canvas(ctx), area, 0, nkfb_look_window);

@@ -48,6 +48,8 @@ font/neuklear_font_decompress.c
 font/neuklear_font_atlas.c
 
 ui/context/neuklear_input.c
+ui/context/neuklear_input_scan.c
+ui/context/neuklear_input_pad.c
 ui/style/neuklear_style_default.c
 ui/style/neuklear_style_theme.c
 ui/style/neuklear_style_fields.c
@@ -57,6 +59,12 @@ ui/context/neuklear_context.c
 ui/context/neuklear_pool.c
 ui/context/neuklear_page_element.c
 ui/context/neuklear_table.c
+
+ui/focus/neuklear_id.c
+ui/focus/neuklear_focus_input.c
+ui/focus/neuklear_focus_move.c
+ui/focus/neuklear_focus.c
+ui/focus/neuklear_hotkey.c
 
 ui/window/neuklear_panel.c
 ui/window/neuklear_window.c

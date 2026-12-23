@@ -834,12 +834,15 @@ NK_API void nk_set_display_bounds(struct nk_context *ctx, struct nk_rect bounds)
  * \ref nk_input_begin  | Begins the input mirroring process. Needs to be called before all other `nk_input_xxx` calls
  * \ref nk_input_motion | Mirrors mouse cursor position
  * \ref nk_input_key    | Mirrors key state with either pressed or released
+ * \ref nk_input_scan   | Mirrors a key by its place on the keyboard, for the program itself
  * \ref nk_input_button | Mirrors mouse button state with either pressed or released
  * \ref nk_input_scroll | Mirrors mouse scroll values
  * \ref nk_input_char   | Adds a single ASCII text character into an internal text buffer
  * \ref nk_input_glyph  | Adds a single multi-byte UTF-8 character into an internal text buffer
  * \ref nk_input_unicode| Adds a single unicode rune into an internal text buffer
  * \ref nk_input_caret  | Tells where text is being typed
+ * \ref nk_wants_text_input| Tells whether the keyboard belongs to a text field now
+ * \ref nk_wants_mouse  | Tells whether the mouse belongs to the interface now
  * \ref nk_input_compose| Shows text that an input method is still working on
  * \ref nk_input_end    | Ends the input mirroring process by calculating state changes. Don't call any `nk_input_xxx` function referenced above after this call
  */
@@ -1041,6 +1044,36 @@ NK_API void nk_input_unicode(struct nk_context*, nk_rune);
 NK_API nk_bool nk_input_caret(const struct nk_context*, struct nk_rect *caret);
 
 /**
+ * \brief Tells whether a text or number field took the keyboard in the last frame
+ *
+ * \details
+ * Ask it before a key does something of your own, or typing "w" into a field walks
+ * forward too. A field that can only be read does not count. May be called at any
+ * time after `nk_clear`.
+ *
+ * ```c
+ * if (!nk_wants_text_input(&ctx) && nk_input_is_scan_down(&ctx.input, NK_SCAN_W))
+ *     walk_forward();
+ * ```
+ *
+ * \param[in] ctx     | Must point to a previously initialized `nk_context` struct
+ */
+NK_API nk_bool nk_wants_text_input(const struct nk_context*);
+
+/**
+ * \brief Tells whether the mouse belongs to the interface: a camera must not turn
+ *
+ * \details
+ * True while it is over a window or popup, and, once a button is pressed there, until
+ * all buttons are up again, wherever the mouse goes. If the button is pressed beside
+ * the windows, it stays false on the way over them. Windows with NK_WINDOW_NO_INPUT
+ * do not count. May be called at any time after `nk_input_end`.
+ *
+ * \param[in] ctx     | Must point to a previously initialized `nk_context` struct
+ */
+NK_API nk_bool nk_wants_mouse(const struct nk_context*);
+
+/**
  * \brief Shows text at the text cursor that is not part of the text yet
  *
  * \details
@@ -1070,6 +1103,255 @@ NK_API void nk_input_compose(struct nk_context*, const char *text, int len);
  * \param[in] ctx     | Must point to a previously initialized `nk_context` struct
  */
 NK_API void nk_input_end(struct nk_context*);
+
+/* ===============================================================
+ *
+ *                      PLACES ON THE KEYBOARD
+ *
+ * ===============================================================*/
+/**
+ * Keys by their place, whatever the layout types there: NK_SCAN_W is the key above
+ * S in the Ukrainian and the French layout too. The names are those of a US
+ * keyboard. `nk_keys` are something else: what the interface has to do, "copy" for
+ * example. The interface itself does not use these keys, they are for the program:
+ * walking with W, A, S and D, or a tool for each number.
+ */
+enum nk_scans {
+    NK_SCAN_NONE,
+    NK_SCAN_A, NK_SCAN_B, NK_SCAN_C, NK_SCAN_D, NK_SCAN_E, NK_SCAN_F,
+    NK_SCAN_G, NK_SCAN_H, NK_SCAN_I, NK_SCAN_J, NK_SCAN_K, NK_SCAN_L,
+    NK_SCAN_M, NK_SCAN_N, NK_SCAN_O, NK_SCAN_P, NK_SCAN_Q, NK_SCAN_R,
+    NK_SCAN_S, NK_SCAN_T, NK_SCAN_U, NK_SCAN_V, NK_SCAN_W, NK_SCAN_X,
+    NK_SCAN_Y, NK_SCAN_Z,
+    NK_SCAN_0, NK_SCAN_1, NK_SCAN_2, NK_SCAN_3, NK_SCAN_4, NK_SCAN_5,
+    NK_SCAN_6, NK_SCAN_7, NK_SCAN_8, NK_SCAN_9,
+    NK_SCAN_SPACE, NK_SCAN_ENTER, NK_SCAN_TAB, NK_SCAN_BACKSPACE,
+    NK_SCAN_ESCAPE, NK_SCAN_CAPS_LOCK, /**< Caps Lock is not reported on macOS */
+    NK_SCAN_MINUS, NK_SCAN_EQUAL, NK_SCAN_LEFT_BRACKET, NK_SCAN_RIGHT_BRACKET,
+    NK_SCAN_BACKSLASH, NK_SCAN_SEMICOLON, NK_SCAN_APOSTROPHE, NK_SCAN_GRAVE,
+    NK_SCAN_COMMA, NK_SCAN_PERIOD, NK_SCAN_SLASH,
+    NK_SCAN_EXTRA, /**< beside the left Shift, only on European keyboards */
+    NK_SCAN_UP, NK_SCAN_DOWN, NK_SCAN_LEFT, NK_SCAN_RIGHT,
+    NK_SCAN_INSERT, NK_SCAN_DELETE, NK_SCAN_HOME, NK_SCAN_END,
+    NK_SCAN_PAGE_UP, NK_SCAN_PAGE_DOWN,
+    NK_SCAN_LEFT_SHIFT, NK_SCAN_RIGHT_SHIFT, NK_SCAN_LEFT_CTRL,
+    NK_SCAN_RIGHT_CTRL, NK_SCAN_LEFT_ALT, NK_SCAN_RIGHT_ALT,
+    NK_SCAN_LEFT_SUPER, NK_SCAN_RIGHT_SUPER, /**< Windows key, Command */
+    NK_SCAN_F1, NK_SCAN_F2, NK_SCAN_F3, NK_SCAN_F4, NK_SCAN_F5, NK_SCAN_F6,
+    NK_SCAN_F7, NK_SCAN_F8, NK_SCAN_F9, NK_SCAN_F10, NK_SCAN_F11, NK_SCAN_F12,
+    NK_SCAN_PAD_0, NK_SCAN_PAD_1, NK_SCAN_PAD_2, NK_SCAN_PAD_3, NK_SCAN_PAD_4,
+    NK_SCAN_PAD_5, NK_SCAN_PAD_6, NK_SCAN_PAD_7, NK_SCAN_PAD_8, NK_SCAN_PAD_9,
+    NK_SCAN_PAD_PERIOD, NK_SCAN_PAD_DIVIDE, NK_SCAN_PAD_MULTIPLY,
+    NK_SCAN_PAD_MINUS, NK_SCAN_PAD_PLUS, NK_SCAN_PAD_ENTER,
+    NK_SCAN_MAX
+};
+
+/**
+ * \brief Mirrors the state of a key by its place on the keyboard
+ *
+ * \details
+ * The windows of `src/system/neuklear_system.h` call it by themselves. A key that
+ * repeats while it is held counts as pressed only once.
+ *
+ * ```c
+ * void nk_input_scan(struct nk_context*, enum nk_scans key, nk_bool down);
+ * ```
+ *
+ * \param[in] ctx      Must point to a previously initialized `nk_context` struct
+ * \param[in] key      The place of the key; NK_SCAN_NONE is ignored
+ * \param[in] down     Must be 0 for key is up and 1 for key is down
+ */
+NK_API void nk_input_scan(struct nk_context*, enum nk_scans, nk_bool down);
+
+/**
+ * \brief The name of a place on a US keyboard: "W", "Left Shift", "Page Up"
+ *
+ * \details
+ * What the key says in the layout of the user, for a menu with the controls, is told
+ * by `nk_system_key_name` of `src/system/neuklear_system.h`.
+ */
+NK_API const char *nk_scan_name(enum nk_scans);
+
+/**
+ * \brief Tells which Latin letter a place types in the current layout
+ *
+ * \details
+ * Only \ref nk_hotkey needs it: Ctrl+Z is another place on a German keyboard. Without
+ * it, or with NK_SCAN_NONE for a layout without Latin letters, the place itself counts.
+ *
+ * \param[in] place   Where the key is
+ * \param[in] letter  From NK_SCAN_A to NK_SCAN_Z, or NK_SCAN_NONE
+ */
+NK_API void nk_input_scan_letter(struct nk_context*, enum nk_scans place, enum nk_scans letter);
+
+/* ===============================================================
+ *
+ *                              GAMEPAD
+ *
+ * ===============================================================*/
+/** Buttons by their place, since every maker has other names for them. */
+enum nk_pads {
+    NK_PAD_NONE,
+    NK_PAD_UP, NK_PAD_DOWN, NK_PAD_LEFT, NK_PAD_RIGHT, /**< the cross */
+    NK_PAD_SOUTH, /**< A on Xbox, cross on PlayStation */
+    NK_PAD_EAST,  /**< B, circle */
+    NK_PAD_WEST,  /**< X, square */
+    NK_PAD_NORTH, /**< Y, triangle */
+    NK_PAD_LEFT_SHOULDER, NK_PAD_RIGHT_SHOULDER,
+    NK_PAD_LEFT_TRIGGER, NK_PAD_RIGHT_TRIGGER,
+    NK_PAD_LEFT_STICK, NK_PAD_RIGHT_STICK, /**< pressed down */
+    NK_PAD_BACK, NK_PAD_START,
+    NK_PAD_MAX
+};
+
+/**
+ * \brief Mirrors the state of a button of the gamepad
+ *
+ * \details
+ * The windows of `src/system/neuklear_system.h` call it by themselves. It may be
+ * called in every frame, only changes count.
+ */
+NK_API void nk_input_pad(struct nk_context*, enum nk_pads, nk_bool down);
+
+/**
+ * \brief Mirrors a stick of the gamepad
+ *
+ * \param[in] right  0 for the left stick, 1 for the right one
+ * \param[in] x, y   From -1 to 1, to the right and down
+ */
+NK_API void nk_input_pad_stick(struct nk_context*, int right, float x, float y);
+
+/* ===============================================================
+ *
+ *                      NUMBERS OF THE ELEMENTS
+ *
+ * ===============================================================*/
+/**
+ * \page Ids
+ * Every element that can be used has a number. It stays the same from frame to
+ * frame, also when other elements appear above it. It is made of
+ *
+ *  1. the name given with \ref nk_id_next, or else
+ *  2. the label: buttons, checkboxes, trees, numbers and so on, or else
+ *  3. the address of the value: text fields, sliders and so on, and
+ *  4. the part of the interface: the window, the group, the open tree and
+ *     everything between \ref nk_id_push and \ref nk_id_pop.
+ *
+ * Elements with the same number are told apart by their order. In a list, where
+ * every row has the same button, give each row a part of its own:
+ *
+ * ```c
+ * for (i = 0; i < count; ++i) {
+ *     nk_id_push_int(ctx, items[i].number);
+ *     if (nk_button_label(ctx, "Delete")) ...
+ *     nk_id_pop(ctx);
+ * }
+ * ```
+ *
+ * A label that changes, "Pause" and "Continue", does no harm: if an element is gone
+ * and there is another one in its place, it is taken for the same. That does not
+ * hold for a name of \ref nk_id_next. A combo box made with one of the
+ * `nk_combo_begin` functions has no label of its own, only a name or a part helps
+ * there.
+ */
+#ifndef NK_ID_STACK_SIZE
+#define NK_ID_STACK_SIZE 32 /**< deeper parts share the one above them */
+#endif
+
+/** \brief The number of an element with this name or label in the current part */
+NK_API nk_hash nk_id(const struct nk_context*, const char *name);
+
+/** \brief Names the next element, whatever its label is */
+NK_API void nk_id_next(struct nk_context*, const char *name);
+
+/** \brief Begins a part of the interface with numbers of its own */
+NK_API void nk_id_push(struct nk_context*, const char *name);
+NK_API void nk_id_push_int(struct nk_context*, int number);
+NK_API void nk_id_push_ptr(struct nk_context*, const void *address);
+NK_API void nk_id_pop(struct nk_context*);
+
+/** \brief The number of the element that was built last */
+NK_API nk_hash nk_widget_id(const struct nk_context*);
+
+/* ===============================================================
+ *
+ *                              FOCUS
+ *
+ * ===============================================================*/
+/**
+ * \page Focus
+ * One element of the active window has the focus: the keyboard and the gamepad work
+ * with it. A frame shows which one, but only after they were used: a click with the
+ * mouse hides it. While it is hidden only Tab and the gamepad do something, so arrows,
+ * Enter and Space are free for the program.
+ *
+ * Keyboard             | Gamepad           | Meaning
+ * ---------------------|-------------------|------------------------------------------
+ * Tab, Shift+Tab       |                   | the next element, the one before
+ * arrows               | cross, left stick | the nearest neighbour on that side
+ * left, right          | the same          | change a slider, knob, number; open a tree
+ * Enter, Space         | lower button      | press, open, start typing
+ * Escape               | right button      | close a list or menu, stop typing
+ * Shift+F10            | left button       | the menu of the right mouse button
+ * Ctrl+Tab             | shoulders         | another window
+ *
+ * Space needs \ref nk_input_scan. The menu opens at the element if its area includes
+ * the element.
+ */
+/** \brief Turns the control without a mouse off or on again, it is on at first */
+NK_API void nk_focus_enable(struct nk_context*, nk_bool);
+
+/** \brief Whether the frame is visible: then arrows, Enter and Space are taken */
+NK_API nk_bool nk_focus_is_shown(const struct nk_context*);
+
+/** \brief Whether the element that was built last has the focus */
+NK_API nk_bool nk_widget_has_focus(const struct nk_context*);
+
+/**
+ * \brief Gives the focus to an element of the current window
+ *
+ * \details
+ * ```c
+ * nk_focus_set(ctx, nk_id(ctx, "Save"));
+ * ```
+ *
+ * \param[in] id  The number of the element, see \ref nk_id. From the next frame on it
+ *                has the focus; if there is no such element, nothing has.
+ */
+NK_API void nk_focus_set(struct nk_context*, nk_hash id);
+
+/* ===============================================================
+ *
+ *                             HOTKEYS
+ *
+ * ===============================================================*/
+enum nk_mods {
+    NK_MOD_NONE  = 0,
+    NK_MOD_CTRL  = NK_FLAG(0), /**< on macOS also Command */
+    NK_MOD_SHIFT = NK_FLAG(1),
+    NK_MOD_ALT   = NK_FLAG(2)
+};
+
+/**
+ * \brief Whether a combination of keys was pressed that is meant for this place
+ *
+ * \details
+ * ```c
+ * if (nk_begin(ctx, "Editor", ...)) {
+ *     if (nk_hotkey(ctx, NK_MOD_CTRL, NK_SCAN_S)) save_text();
+ * }
+ * nk_end(ctx);
+ * if (nk_hotkey(ctx, NK_MOD_CTRL, NK_SCAN_S)) save_project();
+ * ```
+ *
+ * Between `nk_begin` and `nk_end` it works only while that window is the active one.
+ * Outside it works always, except when the active window has the same combination.
+ * While somebody is typing, only combinations with Ctrl or Alt and the F keys work.
+ * The letters are those of the layout, if it has Latin ones.
+ *
+ * Needs \ref nk_input_scan. Holding the keys down counts only once.
+ */
+NK_API nk_bool nk_hotkey(struct nk_context*, nk_flags mods, enum nk_scans key);
 
 /* =============================================================================
  *
@@ -5109,13 +5391,20 @@ struct nk_key {
 };
 struct nk_keyboard {
     struct nk_key keys[NK_KEY_MAX];
+    struct nk_key scans[NK_SCAN_MAX];
+    unsigned char letters[NK_SCAN_MAX]; /**< see nk_input_scan_letter */
     char text[NK_INPUT_MAX];
     int text_len;
 };
 
+struct nk_pad {
+    struct nk_key keys[NK_PAD_MAX];
+    struct nk_vec2 sticks[2]; /**< left and right, -1 to 1, right and down */
+};
 struct nk_input {
     struct nk_keyboard keyboard;
     struct nk_mouse mouse;
+    struct nk_pad pad;
 };
 
 NK_API nk_bool nk_input_has_mouse_click(const struct nk_input*, enum nk_buttons);
@@ -5139,6 +5428,12 @@ NK_API nk_bool nk_input_is_mouse_released(const struct nk_input*, enum nk_button
 NK_API nk_bool nk_input_is_key_pressed(const struct nk_input*, enum nk_keys);
 NK_API nk_bool nk_input_is_key_released(const struct nk_input*, enum nk_keys);
 NK_API nk_bool nk_input_is_key_down(const struct nk_input*, enum nk_keys);
+NK_API nk_bool nk_input_is_scan_pressed(const struct nk_input*, enum nk_scans);
+NK_API nk_bool nk_input_is_scan_released(const struct nk_input*, enum nk_scans);
+NK_API nk_bool nk_input_is_scan_down(const struct nk_input*, enum nk_scans);
+NK_API nk_bool nk_input_is_pad_pressed(const struct nk_input*, enum nk_pads);
+NK_API nk_bool nk_input_is_pad_released(const struct nk_input*, enum nk_pads);
+NK_API nk_bool nk_input_is_pad_down(const struct nk_input*, enum nk_pads);
 
 /* ===============================================================
  *
@@ -5785,6 +6080,14 @@ struct nk_style_window {
     float tooltip_delay;
 };
 
+/* The frame around the element that the keyboard and the gamepad work with. */
+struct nk_style_focus {
+    struct nk_color color;
+    float border;
+    float rounding;
+    float spacing; /**< how far outside of the element it is */
+};
+
 /* Docked panels: tabs, borders between panels and the guides that appear
  * while a panel is dragged. */
 struct nk_style_dock {
@@ -5861,6 +6164,7 @@ struct nk_style {
     struct nk_style_combo combo;
     struct nk_style_window window;
     struct nk_style_dock dock;
+    struct nk_style_focus focus;
 };
 
 NK_API struct nk_style_item nk_style_item_color(struct nk_color);
@@ -5936,6 +6240,72 @@ NK_API struct nk_color *nk_style_value_color(const struct nk_style_value*);
 NK_API const char *nk_style_choice_name(enum nk_style_value_type, int choice);
 NK_API int nk_style_get_choice(const struct nk_style_value*); /* -1: none of them */
 NK_API void nk_style_set_choice(const struct nk_style_value*, int choice);
+
+/*==============================================================
+ *                          FOCUS
+ * =============================================================*/
+/** An element that has to be found again in the next frame. */
+struct nk_item {
+    nk_hash id;       /**< 0: none */
+    unsigned int nth; /**< which one of those with this number */
+    unsigned int order, old_count; /**< its place and their count in the last frame */
+    nk_bool named;    /**< with nk_id_next, never confused with another one */
+    nk_bool fresh;    /**< `nth` is not known yet */
+    nk_bool by_order; /**< its number changes, only the place counts */
+    /* the frame being built */
+    unsigned int count, same, now;
+    nk_hash instead;  /**< what is in its place */
+    nk_bool found;
+};
+
+/** A place the focus could move to. */
+struct nk_focus_target {
+    nk_hash id;
+    unsigned int order;
+    nk_bool named;
+    struct nk_rect bounds;
+};
+
+/** The focus of one window or popup. */
+struct nk_window_focus {
+    struct nk_item item;
+    struct nk_rect bounds; /**< stays when the element is gone */
+    nk_hash panel;         /**< the window or group it is in */
+    nk_bool reveal;        /**< has to be scrolled into view */
+    nk_bool begin;         /**< came with Tab: a field starts typing */
+    int scroll;            /**< nothing more on that side: -1 up, 1 down */
+    nk_bool draw;
+    struct nk_rect clip;
+};
+
+enum nk_focus_move {
+    NK_FOCUS_STAY,
+    NK_FOCUS_NEXT, NK_FOCUS_PREVIOUS,
+    NK_FOCUS_UP, NK_FOCUS_DOWN, NK_FOCUS_LEFT, NK_FOCUS_RIGHT
+};
+
+#define NK_HOTKEYS_MAX 32
+
+/** What the keyboard and the gamepad want from the interface. */
+struct nk_focus {
+    nk_bool off, shown;
+    nk_bool here;      /**< the element that was built last has it */
+    /* wishes, valid until somebody fulfils them or the frame ends */
+    enum nk_focus_move move;
+    nk_bool press, cancel, menu;
+    /* keys that are held */
+    nk_bool enter_held, escape_held, menu_held;
+    enum nk_focus_move held;
+    float held_time;
+    /* the search for the place to move to */
+    struct nk_window *searching;
+    struct nk_focus_target first, last, before, after, best;
+    float best_score;
+    nk_bool passed;
+    /* combinations of the active window, in this frame and the last one */
+    unsigned short hotkeys[NK_HOTKEYS_MAX], old_hotkeys[NK_HOTKEYS_MAX];
+    int hotkey_count, old_hotkey_count;
+};
 
 /*==============================================================
  *                          PANEL
@@ -6038,6 +6408,8 @@ struct nk_panel {
     struct nk_chart chart;
     struct nk_command_buffer *buffer;
     struct nk_panel *parent;
+    nk_hash scope; /**< goes into the numbers of the elements */
+    nk_hash own_scope; /**< the same without trees and nk_id_push */
 };
 
 /*==============================================================
@@ -6069,9 +6441,7 @@ struct nk_popup_state {
     struct nk_popup_buffer buf;
     nk_hash name;
     nk_bool active;
-    unsigned combo_count;
-    unsigned con_count, con_old;
-    unsigned active_con;
+    struct nk_item combo, contextual; /**< the element that opened it */
     struct nk_rect header;
     float drawn_h; /**< height of what was drawn, a dynamic popup is smaller than its bounds */
     float last_h; /**< last frame's content height; used to flip without a gap */
@@ -6079,10 +6449,9 @@ struct nk_popup_state {
 };
 
 struct nk_edit_state {
-    nk_hash name;
-    unsigned int seq;
-    unsigned int old;
-    int active, prev;
+    struct nk_item item;
+    nk_bool focus_next; /**< see nk_edit_focus */
+    int active;
     int cursor;
     int sel_start;
     int sel_end;
@@ -6092,18 +6461,16 @@ struct nk_edit_state {
 };
 
 struct nk_property_state {
-    int active, prev;
+    struct nk_item item;
+    int active;
     char buffer[NK_MAX_NUMBER_BUFFER];
     int length;
     int cursor;
     int select_start;
     int select_end;
-    nk_hash name;
-    unsigned int seq;
-    unsigned int old;
     int state;
     int prev_state;
-    nk_hash prev_name;
+    struct nk_item prev_item;
     char prev_buffer[NK_MAX_NUMBER_BUFFER];
     int prev_length;
 };
@@ -6125,6 +6492,7 @@ struct nk_window {
     struct nk_property_state property;
     struct nk_popup_state popup;
     struct nk_edit_state edit;
+    struct nk_window_focus focus;
     unsigned int scrolled;
     nk_bool widgets_disabled;
 
@@ -6321,6 +6689,18 @@ struct nk_context {
     struct nk_rect caret;
     nk_bool has_caret;   /**< as of the last frame */
     nk_bool caret_found; /**< in the current one */
+    nk_bool is_typing, typing_found; /**< the same for any field in use */
+    nk_bool keeps_tab, keeps_tab_found; /**< the field takes Tab for itself */
+    nk_bool wants_mouse, mouse_held;
+    nk_bool keep_text; /**< nobody could take it yet */
+
+    /** the element built last, the name for the next one and the parts */
+    nk_hash item_id, next_id;
+    nk_bool item_named;
+    const void *item_address; /**< of a value that is passed on as a copy */
+    nk_hash scopes[NK_ID_STACK_SIZE];
+    int scope_count;
+    struct nk_focus focus;
 
     /** windows */
     int build;
@@ -6878,9 +7258,35 @@ enum nk_window_insert_location {
 };
 NK_LIB void *nk_create_window(struct nk_context *ctx);
 NK_LIB void nk_remove_window(struct nk_context*, struct nk_window*);
+NK_LIB nk_bool nk_window_is_under_mouse(const struct nk_context *ctx, const struct nk_window *win);
 NK_LIB void nk_free_window(struct nk_context *ctx, struct nk_window *win);
 NK_LIB struct nk_window *nk_find_window(const struct nk_context *ctx, nk_hash hash, const char *name);
 NK_LIB void nk_insert_window(struct nk_context *ctx, struct nk_window *win, enum nk_window_insert_location loc);
+
+/* numbers of the elements */
+NK_LIB nk_hash nk_item_data(struct nk_context *ctx, const void *data, int len);
+NK_LIB nk_hash nk_item_address(struct nk_context *ctx, const void *address);
+NK_LIB nk_hash nk_item_image(struct nk_context *ctx, const struct nk_image *img);
+NK_LIB void nk_id_push_hash(struct nk_context *ctx, nk_hash part);
+NK_LIB nk_bool nk_item_find(struct nk_item *item, nk_hash id);
+NK_LIB void nk_item_pick(struct nk_item *item, nk_hash id, unsigned int order, nk_bool named);
+NK_LIB nk_bool nk_item_end(struct nk_item *item);
+
+/* focus */
+NK_LIB void nk_focus_read_input(struct nk_context *ctx);
+NK_LIB void nk_focus_forget(struct nk_context *ctx);
+NK_LIB void nk_focus_consider(struct nk_context *ctx, struct nk_window *win, const struct nk_focus_target *item, nk_bool visible, nk_bool usable, nk_bool mine);
+NK_LIB void nk_focus_finish_move(struct nk_context *ctx, struct nk_window *win);
+NK_LIB void nk_focus_reveal(struct nk_panel *layout, struct nk_rect bounds);
+NK_LIB void nk_focus_scroll(struct nk_panel *layout, float by);
+NK_LIB nk_bool nk_focus_item(struct nk_context *ctx, nk_hash id, struct nk_rect bounds, enum nk_widget_layout_states state);
+NK_LIB int nk_focus_step(struct nk_context *ctx);
+NK_LIB float nk_focus_step_value(struct nk_context *ctx, float min, float value, float max, float step);
+NK_LIB nk_bool nk_focus_begins(struct nk_context *ctx);
+NK_LIB nk_bool nk_focus_leaves(struct nk_context *ctx);
+NK_LIB nk_bool nk_focus_menu(struct nk_context *ctx, struct nk_rect area);
+NK_LIB void nk_focus_end(struct nk_context *ctx, struct nk_window *win);
+NK_LIB void nk_hotkey_end(struct nk_context *ctx);
 
 /* dock */
 NK_LIB nk_bool nk_dock_is_split(const struct nk_dock *dock, int index);
@@ -7058,6 +7464,7 @@ NK_LIB nk_bool nk_do_color_picker(nk_flags *state, struct nk_command_buffer *out
 enum nk_property_status {
     NK_PROPERTY_DEFAULT,
     NK_PROPERTY_EDIT,
+    NK_PROPERTY_BEGIN, /* starts typing, only within one call */
     NK_PROPERTY_DRAG
 };
 enum nk_property_filter {
@@ -9211,26 +9618,29 @@ nk_buffer_alloc(struct nk_buffer *b, enum nk_buffer_allocation_type type,
     nk_size size, nk_size align)
 {
     int full;
-    nk_size alignment;
+    nk_size alignment = 0;
     void *unaligned;
-    void *memory;
+    void *memory = 0;
 
     NK_ASSERT(b);
     NK_ASSERT(size);
     if (!b || !size) return 0;
     b->needed += size;
 
-    /* calculate total size with needed alignment + size */
-    if (type == NK_BUFFER_FRONT)
-        unaligned = nk_ptr_add(void, b->memory.ptr, b->allocated);
-    else unaligned = nk_ptr_add(void, b->memory.ptr, b->size - size);
-    memory = nk_buffer_align(unaligned, align, &alignment, type);
+    /* without room there is no address to calculate */
+    full = !b->memory.ptr || b->allocated > b->size || size > b->size - b->allocated;
+    if (!full) {
+        /* calculate total size with needed alignment + size */
+        if (type == NK_BUFFER_FRONT)
+            unaligned = nk_ptr_add(void, b->memory.ptr, b->allocated);
+        else unaligned = nk_ptr_add(void, b->memory.ptr, b->size - size);
+        memory = nk_buffer_align(unaligned, align, &alignment, type);
 
-    /* check if buffer has enough memory*/
-    if (type == NK_BUFFER_FRONT)
-        full = ((b->allocated + size + alignment) > b->size);
-    else full = ((b->size - NK_MIN(b->size,(size + alignment))) <= b->allocated);
-
+        /* check if buffer has enough memory*/
+        if (type == NK_BUFFER_FRONT)
+            full = ((b->allocated + size + alignment) > b->size);
+        else full = ((b->size - NK_MIN(b->size,(size + alignment))) <= b->allocated);
+    }
     if (full) {
         nk_size capacity;
         void *grown;
@@ -18999,7 +19409,8 @@ nk_input_begin(struct nk_context *ctx)
     for (i = 0; i < NK_BUTTON_MAX; ++i)
         in->mouse.buttons[i].clicked = 0;
 
-    in->keyboard.text_len = 0;
+    if (!ctx->keep_text) in->keyboard.text_len = 0;
+    ctx->keep_text = nk_false;
     in->mouse.scroll_delta = nk_vec2(0,0);
     in->mouse.prev.x = in->mouse.pos.x;
     in->mouse.prev.y = in->mouse.pos.y;
@@ -19007,6 +19418,27 @@ nk_input_begin(struct nk_context *ctx)
     in->mouse.delta.y = 0;
     for (i = 0; i < NK_KEY_MAX; i++)
         in->keyboard.keys[i].clicked = 0;
+    for (i = 0; i < NK_SCAN_MAX; i++)
+        in->keyboard.scans[i].clicked = 0;
+    for (i = 0; i < NK_PAD_MAX; i++)
+        in->pad.keys[i].clicked = 0;
+}
+/* Whoever is under the first button that goes down keeps the mouse. */
+NK_INTERN void
+nk_input_find_mouse(struct nk_context *ctx)
+{
+    nk_bool held = nk_false;
+    int i;
+    for (i = 0; i < NK_BUTTON_DOUBLE; ++i)
+        if (ctx->input.mouse.buttons[i].down) held = nk_true;
+    if (!ctx->mouse_held) {
+        const struct nk_window *win;
+        ctx->wants_mouse = nk_false;
+        for (win = ctx->begin; win; win = win->next)
+            if (!(win->flags & NK_WINDOW_NO_INPUT) && nk_window_is_under_mouse(ctx, win))
+                ctx->wants_mouse = nk_true;
+    }
+    ctx->mouse_held = held;
 }
 NK_API void
 nk_input_end(struct nk_context *ctx)
@@ -19022,6 +19454,8 @@ nk_input_end(struct nk_context *ctx)
         in->mouse.ungrab = 0;
         in->mouse.grab = 0;
     }
+    nk_input_find_mouse(ctx);
+    nk_focus_read_input(ctx);
 }
 NK_API void
 nk_input_motion(struct nk_context *ctx, int x, int y)
@@ -19128,6 +19562,18 @@ nk_input_caret(const struct nk_context *ctx, struct nk_rect *caret)
     if (!ctx || !ctx->has_caret) return nk_false;
     if (caret) *caret = ctx->caret;
     return nk_true;
+}
+NK_API nk_bool
+nk_wants_text_input(const struct nk_context *ctx)
+{
+    NK_ASSERT(ctx);
+    return (ctx && ctx->is_typing) ? nk_true : nk_false;
+}
+NK_API nk_bool
+nk_wants_mouse(const struct nk_context *ctx)
+{
+    NK_ASSERT(ctx);
+    return (ctx && ctx->wants_mouse) ? nk_true : nk_false;
 }
 NK_API void
 nk_input_compose(struct nk_context *ctx, const char *text, int len)
@@ -19426,6 +19872,127 @@ nk_input_is_key_down(const struct nk_input *i, enum nk_keys key)
     k = &i->keyboard.keys[key];
     if (k->down) return nk_true;
     return nk_false;
+}
+
+
+/* ===============================================================
+ *
+ *                      PLACES ON THE KEYBOARD
+ *
+ * ===============================================================*/
+NK_API void
+nk_input_scan(struct nk_context *ctx, enum nk_scans key, nk_bool down)
+{
+    struct nk_key *k;
+    NK_ASSERT(ctx);
+    if (!ctx || key <= NK_SCAN_NONE || key >= NK_SCAN_MAX) return;
+    k = &ctx->input.keyboard.scans[key];
+    down = down ? nk_true : nk_false;
+    if (k->down == down) return; /* repeats while it is held */
+    k->down = down;
+    k->clicked++;
+}
+NK_API const char*
+nk_scan_name(enum nk_scans key)
+{
+    NK_STORAGE const char *const names[NK_SCAN_MAX] = {
+        "", "A", "B", "C", "D", "E", "F", "G", "H", "I", "J", "K", "L", "M",
+        "N", "O", "P", "Q", "R", "S", "T", "U", "V", "W", "X", "Y", "Z", "0",
+        "1", "2", "3", "4", "5", "6", "7", "8", "9", "Space", "Enter", "Tab",
+        "Backspace", "Escape", "Caps Lock", "-", "=", "[", "]", "\\", ";",
+        "'", "`", ",", ".", "/", "Extra", "Up", "Down", "Left", "Right",
+        "Insert", "Delete", "Home", "End", "Page Up", "Page Down",
+        "Left Shift", "Right Shift", "Left Ctrl", "Right Ctrl", "Left Alt",
+        "Right Alt", "Left Super", "Right Super", "F1", "F2", "F3", "F4",
+        "F5", "F6", "F7", "F8", "F9", "F10", "F11", "F12", "Num 0", "Num 1",
+        "Num 2", "Num 3", "Num 4", "Num 5", "Num 6", "Num 7", "Num 8",
+        "Num 9", "Num .", "Num /", "Num *", "Num -", "Num +", "Num Enter"
+    };
+    return (key > NK_SCAN_NONE && key < NK_SCAN_MAX) ? names[key] : "";
+}
+NK_API void
+nk_input_scan_letter(struct nk_context *ctx, enum nk_scans place, enum nk_scans letter)
+{
+    NK_ASSERT(ctx);
+    if (!ctx || place <= NK_SCAN_NONE || place >= NK_SCAN_MAX) return;
+    if (letter < NK_SCAN_A || letter > NK_SCAN_Z) letter = NK_SCAN_NONE;
+    ctx->input.keyboard.letters[place] = (unsigned char)letter;
+}
+NK_API nk_bool
+nk_input_is_scan_down(const struct nk_input *i, enum nk_scans key)
+{
+    if (!i || key <= NK_SCAN_NONE || key >= NK_SCAN_MAX) return nk_false;
+    return i->keyboard.scans[key].down;
+}
+NK_API nk_bool
+nk_input_is_scan_pressed(const struct nk_input *i, enum nk_scans key)
+{
+    const struct nk_key *k;
+    if (!i || key <= NK_SCAN_NONE || key >= NK_SCAN_MAX) return nk_false;
+    k = &i->keyboard.scans[key];
+    return ((k->down && k->clicked) || k->clicked >= 2) ? nk_true : nk_false;
+}
+NK_API nk_bool
+nk_input_is_scan_released(const struct nk_input *i, enum nk_scans key)
+{
+    const struct nk_key *k;
+    if (!i || key <= NK_SCAN_NONE || key >= NK_SCAN_MAX) return nk_false;
+    k = &i->keyboard.scans[key];
+    return ((!k->down && k->clicked) || k->clicked >= 2) ? nk_true : nk_false;
+}
+
+
+/* ===============================================================
+ *
+ *                              GAMEPAD
+ *
+ * ===============================================================*/
+NK_INTERN nk_bool
+nk_pad_is_valid(enum nk_pads key)
+{
+    return key > NK_PAD_NONE && key < NK_PAD_MAX;
+}
+NK_API void
+nk_input_pad(struct nk_context *ctx, enum nk_pads key, nk_bool down)
+{
+    struct nk_key *k;
+    NK_ASSERT(ctx);
+    if (!ctx || !nk_pad_is_valid(key)) return;
+    k = &ctx->input.pad.keys[key];
+    down = down ? nk_true : nk_false;
+    if (k->down == down) return;
+    k->down = down;
+    k->clicked++;
+}
+NK_API void
+nk_input_pad_stick(struct nk_context *ctx, int right, float x, float y)
+{
+    NK_ASSERT(ctx);
+    if (!ctx) return;
+    ctx->input.pad.sticks[right ? 1 : 0] =
+        nk_vec2(NK_CLAMP(-1.0f, x, 1.0f), NK_CLAMP(-1.0f, y, 1.0f));
+}
+NK_API nk_bool
+nk_input_is_pad_down(const struct nk_input *i, enum nk_pads key)
+{
+    if (!i || !nk_pad_is_valid(key)) return nk_false;
+    return i->pad.keys[key].down;
+}
+NK_API nk_bool
+nk_input_is_pad_pressed(const struct nk_input *i, enum nk_pads key)
+{
+    const struct nk_key *k;
+    if (!i || !nk_pad_is_valid(key)) return nk_false;
+    k = &i->pad.keys[key];
+    return ((k->down && k->clicked) || k->clicked >= 2) ? nk_true : nk_false;
+}
+NK_API nk_bool
+nk_input_is_pad_released(const struct nk_input *i, enum nk_pads key)
+{
+    const struct nk_key *k;
+    if (!i || !nk_pad_is_valid(key)) return nk_false;
+    k = &i->pad.keys[key];
+    return ((!k->down && k->clicked) || k->clicked >= 2) ? nk_true : nk_false;
 }
 
 
@@ -20183,6 +20750,12 @@ nk_style_from_table(struct nk_context *ctx, const struct nk_color *table)
     win->tooltip_offset = nk_vec2(12, 12);
     win->tooltip_delay = 0.5f;
 
+    /* focus */
+    style->focus.color = table[NK_COLOR_TEXT];
+    style->focus.border = 2.0f;
+    style->focus.rounding = 3.0f;
+    style->focus.spacing = 1.0f;
+
     /* dock */
     dock = &style->dock;
     nk_zero_struct(*dock);
@@ -20930,6 +21503,13 @@ NK_GLOBAL const struct nk_style_field nk_style_window_fields[] = {
     NK_STYLE_FIELD(nk_style_window, tooltip_delay, FACTOR),
     NK_STYLE_LAST
 };
+NK_GLOBAL const struct nk_style_field nk_style_focus_fields[] = {
+    NK_STYLE_FIELD(nk_style_focus, color, COLOR),
+    NK_STYLE_FIELD(nk_style_focus, border, NUMBER),
+    NK_STYLE_FIELD(nk_style_focus, rounding, NUMBER),
+    NK_STYLE_FIELD(nk_style_focus, spacing, NUMBER),
+    NK_STYLE_LAST
+};
 NK_GLOBAL const struct nk_style_field nk_style_dock_fields[] = {
     NK_STYLE_FIELD(nk_style_dock, background, COLOR),
     NK_STYLE_FIELD(nk_style_dock, border_color, COLOR),
@@ -20989,6 +21569,7 @@ NK_GLOBAL const struct nk_style_field nk_style_fields[] = {
     NK_STYLE_PART(nk_style, combo, nk_style_combo_fields),
     NK_STYLE_PART(nk_style, window, nk_style_window_fields),
     NK_STYLE_PART(nk_style, dock, nk_style_dock_fields),
+    NK_STYLE_PART(nk_style, focus, nk_style_focus_fields),
     NK_STYLE_LAST
 };
 
@@ -21785,6 +22366,15 @@ nk_clear(struct nk_context *ctx)
     ctx->surface = ctx->mouse_surface = 0;
     ctx->has_caret = ctx->caret_found;
     ctx->caret_found = nk_false;
+    ctx->is_typing = ctx->typing_found;
+    ctx->typing_found = nk_false;
+    ctx->keeps_tab = ctx->keeps_tab_found;
+    ctx->keeps_tab_found = nk_false;
+    ctx->next_id = 0;
+    ctx->item_address = 0;
+    ctx->scope_count = 0;
+    nk_focus_forget(ctx);
+    nk_hotkey_end(ctx);
     if (!ctx->has_caret) ctx->composing_len = 0;
     ctx->memory.calls = 0;
     ctx->last_widget_state = 0;
@@ -22234,6 +22824,734 @@ nk_find_value(const struct nk_window *win, nk_hash name)
 
 /* ===============================================================
  *
+ *                      NUMBERS OF THE ELEMENTS
+ *
+ * ===============================================================*/
+NK_INTERN nk_hash
+nk_id_hash(const void *data, int len, nk_hash scope)
+{
+    const nk_hash id = nk_murmur_hash(data, len, scope);
+    return id ? id : 1; /* 0 stands for none */
+}
+NK_INTERN nk_hash
+nk_id_scope(const struct nk_context *ctx)
+{
+    return (ctx->current && ctx->current->layout) ?
+        ctx->current->layout->scope : 0;
+}
+NK_API nk_hash
+nk_id(const struct nk_context *ctx, const char *name)
+{
+    NK_ASSERT(ctx);
+    NK_ASSERT(name);
+    if (!ctx || !name) return 0;
+    return nk_id_hash(name, nk_strlen(name), nk_id_scope(ctx));
+}
+NK_API void
+nk_id_next(struct nk_context *ctx, const char *name)
+{
+    NK_ASSERT(ctx);
+    if (!ctx) return;
+    ctx->next_id = nk_id(ctx, name);
+}
+NK_API nk_hash
+nk_widget_id(const struct nk_context *ctx)
+{
+    NK_ASSERT(ctx);
+    return ctx ? ctx->item_id : 0;
+}
+/* The number of the next element, made of whatever does not change about it. */
+NK_LIB nk_hash
+nk_item_data(struct nk_context *ctx, const void *data, int len)
+{
+    ctx->item_named = ctx->next_id != 0;
+    ctx->item_id = ctx->item_named ? ctx->next_id :
+        nk_id_hash(data, len, nk_id_scope(ctx));
+    ctx->next_id = 0;
+    return ctx->item_id;
+}
+NK_LIB nk_hash
+nk_item_address(struct nk_context *ctx, const void *address)
+{
+    if (ctx->item_address) address = ctx->item_address;
+    ctx->item_address = 0;
+    return nk_item_data(ctx, &address, (int)sizeof(address));
+}
+NK_LIB nk_hash
+nk_item_image(struct nk_context *ctx, const struct nk_image *img)
+{
+    /* the unused part of the handle has no certain value */
+    struct {nk_size handle; unsigned short region[4];} data;
+    int i;
+    nk_zero_struct(data);
+    data.handle = (nk_size)img->handle.id;
+    for (i = 0; i < 4; ++i) data.region[i] = img->region[i];
+    return nk_item_data(ctx, &data, (int)sizeof(data));
+}
+
+/* ----------------------------------------------------------------- parts */
+NK_LIB void
+nk_id_push_hash(struct nk_context *ctx, nk_hash part)
+{
+    struct nk_panel *layout;
+    if (!ctx->current || !ctx->current->layout) return;
+    layout = ctx->current->layout;
+    if (ctx->scope_count < NK_ID_STACK_SIZE) {
+        ctx->scopes[ctx->scope_count] = layout->scope;
+        layout->scope = nk_id_hash(&part, (int)sizeof(part), layout->scope);
+    }
+    ctx->scope_count++;
+}
+NK_API void
+nk_id_push(struct nk_context *ctx, const char *name)
+{
+    NK_ASSERT(ctx);
+    if (!ctx) return;
+    nk_id_push_hash(ctx, nk_id(ctx, name));
+}
+NK_API void
+nk_id_push_int(struct nk_context *ctx, int number)
+{
+    NK_ASSERT(ctx);
+    if (!ctx) return;
+    nk_id_push_hash(ctx, nk_id_hash(&number, (int)sizeof(number), 0));
+}
+NK_API void
+nk_id_push_ptr(struct nk_context *ctx, const void *address)
+{
+    NK_ASSERT(ctx);
+    if (!ctx) return;
+    nk_id_push_hash(ctx, nk_id_hash(&address, (int)sizeof(address), 0));
+}
+NK_API void
+nk_id_pop(struct nk_context *ctx)
+{
+    NK_ASSERT(ctx);
+    if (!ctx || !ctx->current || !ctx->current->layout) return;
+    NK_ASSERT(ctx->scope_count > 0 && "nk_id_pop without nk_id_push");
+    if (ctx->scope_count <= 0) return;
+    ctx->scope_count--;
+    if (ctx->scope_count < NK_ID_STACK_SIZE)
+        ctx->current->layout->scope = ctx->scopes[ctx->scope_count];
+}
+
+/* ----------------------------------------------- finding an element again */
+/* Has to be called once for every element of the kind, also for invisible ones:
+ * equal numbers are told apart by counting them. */
+NK_LIB nk_bool
+nk_item_find(struct nk_item *item, nk_hash id)
+{
+    const unsigned int index = item->count++;
+    nk_bool mine = nk_false;
+    if (!item->id || item->found) return nk_false;
+    if (item->by_order) {
+        mine = index == item->order;
+    } else if (id == item->id) {
+        item->same++;
+        if (item->fresh) {
+            mine = index == item->order;
+            if (mine) item->nth = item->same - 1;
+        } else mine = item->same - 1 == item->nth;
+    }
+    if (mine) {
+        item->fresh = nk_false;
+        item->found = nk_true;
+        item->now = index;
+    } else if (index == item->order) item->instead = id;
+    return mine;
+}
+/* From now on it is this one. */
+NK_LIB void
+nk_item_pick(struct nk_item *item, nk_hash id, unsigned int order, nk_bool named)
+{
+    item->id = id;
+    item->order = item->now = order;
+    item->named = named;
+    item->fresh = nk_true;
+    item->by_order = nk_false;
+    item->found = nk_true;
+}
+/* The frame of the window is over. Returns false if the element was not there but
+ * is expected in the next frame. */
+NK_LIB nk_bool
+nk_item_end(struct nk_item *item)
+{
+    nk_bool there = nk_true;
+    if (item->id && item->found) {
+        item->order = item->now;
+    } else if (item->id && item->fresh && item->same) {
+        /* it moved right after it was picked: the first with that number */
+        item->fresh = nk_false;
+        item->nth = 0;
+        there = nk_false;
+    } else if (item->id && !item->named && item->instead &&
+        item->count == item->old_count) {
+        /* nothing but its number has changed, this can happen again */
+        item->id = item->instead;
+        item->by_order = nk_true;
+        there = nk_false;
+    } else item->id = 0;
+    item->old_count = item->count;
+    item->count = item->same = 0;
+    item->instead = 0;
+    item->found = nk_false;
+    return there;
+}
+
+
+/* ===============================================================
+ *
+ *                     FOCUS: KEYS AND THE GAMEPAD
+ *
+ * Turns them into wishes. The elements fulfil these while they are built, see
+ * neuklear_focus.c, except for the change of the window.
+ * ===============================================================*/
+#define NK_FOCUS_REPEAT_DELAY 0.4f
+#define NK_FOCUS_REPEAT_TIME 0.1f
+
+NK_INTERN nk_bool
+nk_focus_can_enter(const struct nk_window *win)
+{
+    const nk_flags no = (nk_flags)NK_WINDOW_HIDDEN | NK_WINDOW_CLOSED |
+        NK_WINDOW_NO_INPUT | NK_WINDOW_MINIMIZED;
+    return !(win->flags & no) && win->bounds.w > 0;
+}
+/* The windows lie in a list, the active one is the last. */
+NK_INTERN void
+nk_focus_change_window(struct nk_context *ctx, nk_bool back)
+{
+    struct nk_window *win, *old = ctx->active;
+    if (!old || (old->popup.win && old->popup.active)) return;
+    if (back) {
+        for (win = ctx->end; win; win = win->prev)
+            if (win != old && nk_focus_can_enter(win)) break;
+    } else {
+        for (win = ctx->begin; win; win = win->next)
+            if (win != old && nk_focus_can_enter(win)) break;
+    }
+    if (!win) return;
+    if (back && !(old->flags & NK_WINDOW_BACKGROUND)) {
+        nk_remove_window(ctx, old);
+        nk_insert_window(ctx, old, NK_INSERT_FRONT);
+    }
+    old->flags |= NK_WINDOW_ROM;
+    if (!(win->flags & NK_WINDOW_BACKGROUND) && ctx->end != win) {
+        nk_remove_window(ctx, win);
+        nk_insert_window(ctx, win, NK_INSERT_BACK);
+    }
+    win->flags &= ~(nk_flags)NK_WINDOW_ROM;
+    ctx->active = win;
+    if (old->flags & NK_WINDOW_BACKGROUND)
+        old->flags &= ~(nk_flags)NK_WINDOW_ROM; /* these are never locked */
+}
+NK_INTERN enum nk_focus_move
+nk_focus_pad_direction(const struct nk_input *in)
+{
+    const struct nk_vec2 stick = in->pad.sticks[0];
+    const float limit = 0.5f;
+    if (nk_input_is_pad_down(in, NK_PAD_UP)) return NK_FOCUS_UP;
+    if (nk_input_is_pad_down(in, NK_PAD_DOWN)) return NK_FOCUS_DOWN;
+    if (nk_input_is_pad_down(in, NK_PAD_LEFT)) return NK_FOCUS_LEFT;
+    if (nk_input_is_pad_down(in, NK_PAD_RIGHT)) return NK_FOCUS_RIGHT;
+    if (NK_ABS(stick.x) > NK_ABS(stick.y)) {
+        if (stick.x < -limit) return NK_FOCUS_LEFT;
+        if (stick.x > limit) return NK_FOCUS_RIGHT;
+    } else {
+        if (stick.y < -limit) return NK_FOCUS_UP;
+        if (stick.y > limit) return NK_FOCUS_DOWN;
+    }
+    return NK_FOCUS_STAY;
+}
+/* A direction that is held repeats, as the keyboard does by itself. */
+NK_INTERN enum nk_focus_move
+nk_focus_pad_move(struct nk_context *ctx)
+{
+    struct nk_focus *f = &ctx->focus;
+    const enum nk_focus_move to = nk_focus_pad_direction(&ctx->input);
+    if (to != f->held) {
+        f->held = to;
+        f->held_time = -NK_FOCUS_REPEAT_DELAY;
+        return to;
+    }
+    if (to == NK_FOCUS_STAY) return to;
+    f->held_time += ctx->delta_time_seconds;
+    if (f->held_time < 0) return NK_FOCUS_STAY;
+    f->held_time = -NK_FOCUS_REPEAT_TIME;
+    return to;
+}
+/* A key that repeats while it is held counts only once. */
+NK_INTERN nk_bool
+nk_focus_key(const struct nk_input *in, enum nk_keys key, nk_bool *held)
+{
+    const nk_bool pressed = nk_input_is_key_pressed(in, key) && !*held;
+    *held = in->keyboard.keys[key].down;
+    return pressed;
+}
+NK_LIB void
+nk_focus_read_input(struct nk_context *ctx)
+{
+    const struct nk_input *in = &ctx->input;
+    struct nk_focus *f = &ctx->focus;
+    const nk_bool typing = ctx->is_typing;
+    const nk_bool shift = in->keyboard.keys[NK_KEY_SHIFT].down;
+    const nk_bool ctrl = in->keyboard.keys[NK_KEY_CTRL].down;
+    const nk_bool alt = in->keyboard.keys[NK_KEY_ALT].down;
+    const nk_bool enter = nk_focus_key(in, NK_KEY_ENTER, &f->enter_held);
+    const nk_bool escape = nk_focus_key(in, NK_KEY_TEXT_RESET_MODE, &f->escape_held);
+    const nk_bool menu = nk_focus_key(in, NK_KEY_F10, &f->menu_held);
+    enum nk_focus_move to;
+    int i;
+
+    if (f->off) return;
+    for (i = 0; i < NK_BUTTON_MAX; ++i)
+        if (in->mouse.buttons[i].down && in->mouse.buttons[i].clicked)
+            f->shown = nk_false;
+
+    /* keyboard */
+    if (nk_input_is_key_pressed(in, NK_KEY_TAB) && !alt) {
+        if (ctrl) {
+            nk_focus_change_window(ctx, shift);
+            f->shown = nk_true;
+        } else if (!typing || !ctx->keeps_tab) {
+            f->move = shift ? NK_FOCUS_PREVIOUS : NK_FOCUS_NEXT;
+            f->shown = nk_true;
+        }
+    }
+    if (f->shown && !typing && !ctrl && !alt) {
+        if (nk_input_is_key_pressed(in, NK_KEY_UP)) f->move = NK_FOCUS_UP;
+        if (nk_input_is_key_pressed(in, NK_KEY_DOWN)) f->move = NK_FOCUS_DOWN;
+        if (nk_input_is_key_pressed(in, NK_KEY_LEFT)) f->move = NK_FOCUS_LEFT;
+        if (nk_input_is_key_pressed(in, NK_KEY_RIGHT)) f->move = NK_FOCUS_RIGHT;
+        if (enter || nk_input_is_scan_pressed(in, NK_SCAN_SPACE))
+            f->press = nk_true;
+    }
+    if (escape || nk_input_is_scan_pressed(in, NK_SCAN_ESCAPE))
+        f->cancel = nk_true;
+    if (shift && f->shown && (menu || nk_input_is_scan_pressed(in, NK_SCAN_F10)))
+        f->menu = nk_true;
+
+    /* gamepad; the first press only shows where the focus is */
+    to = nk_focus_pad_move(ctx);
+    if (to != NK_FOCUS_STAY) {
+        f->move = to;
+        f->shown = nk_true;
+    }
+    if (nk_input_is_pad_pressed(in, NK_PAD_LEFT_SHOULDER) ||
+        nk_input_is_pad_pressed(in, NK_PAD_RIGHT_SHOULDER)) {
+        nk_focus_change_window(ctx,
+            nk_input_is_pad_pressed(in, NK_PAD_LEFT_SHOULDER));
+        f->shown = nk_true;
+    }
+    if (nk_input_is_pad_pressed(in, NK_PAD_SOUTH)) {
+        if (typing) f->cancel = nk_true;
+        else if (f->shown) f->press = nk_true;
+        f->shown = nk_true;
+    }
+    if (nk_input_is_pad_pressed(in, NK_PAD_EAST)) f->cancel = nk_true;
+    if (nk_input_is_pad_pressed(in, NK_PAD_WEST) && f->shown) f->menu = nk_true;
+}
+/* What nobody wanted is forgotten with the frame. */
+NK_LIB void
+nk_focus_forget(struct nk_context *ctx)
+{
+    struct nk_focus *f = &ctx->focus;
+    f->move = NK_FOCUS_STAY;
+    f->press = f->cancel = f->menu = f->here = nk_false;
+    f->searching = 0;
+}
+
+
+/* ===============================================================
+ *
+ *                     FOCUS: WHERE IT MOVES TO
+ *
+ * Every element is looked at while it is built, at the end of the window the
+ * best one gets the focus.
+ * ===============================================================*/
+/* How far apart two stretches are, 0 if they overlap. */
+NK_INTERN float
+nk_focus_gap(float a, float a_size, float b, float b_size)
+{
+    if (b >= a + a_size) return b - (a + a_size);
+    if (a >= b + b_size) return a - (b + b_size);
+    return 0;
+}
+/* The less the better, below 0: not on that side at all. */
+NK_INTERN float
+nk_focus_distance(struct nk_rect from, struct nk_rect to, enum nk_focus_move move)
+{
+    const nk_bool upright = move == NK_FOCUS_UP || move == NK_FOCUS_DOWN;
+    const nk_bool ahead = move == NK_FOCUS_DOWN || move == NK_FOCUS_RIGHT;
+    float along, across, middle;
+    if (!upright) { /* turned, so that one calculation is enough */
+        from = nk_rect(from.y, from.x, from.h, from.w);
+        to = nk_rect(to.y, to.x, to.h, to.w);
+    }
+    along = (to.y + to.h * 0.5f) - (from.y + from.h * 0.5f);
+    if (!ahead) along = -along;
+    /* beside it does not count as above or below */
+    if (along < 1.0f || along < NK_MIN(from.h, to.h) * 0.5f) return -1;
+    along = nk_focus_gap(from.y, from.h, to.y, to.h);
+    across = nk_focus_gap(from.x, from.w, to.x, to.w);
+    /* the end of a row is the end, not the way into the next one */
+    if (!upright && nk_focus_gap(from.x, from.w, to.x, to.w) > 0) return -1;
+    middle = (to.x + to.w * 0.5f) - (from.x + from.w * 0.5f);
+    return along + 2.0f * across + 0.01f * NK_ABS(middle);
+}
+NK_LIB void
+nk_focus_consider(struct nk_context *ctx, struct nk_window *win,
+    const struct nk_focus_target *item, nk_bool visible, nk_bool usable, nk_bool mine)
+{
+    struct nk_focus *f = &ctx->focus;
+    const struct nk_window_focus *w = &win->focus;
+    if (f->move == NK_FOCUS_STAY) return;
+    if (f->searching != win) {
+        f->searching = win;
+        f->first.id = f->last.id = f->before.id = f->after.id = f->best.id = 0;
+        f->passed = nk_false;
+    }
+    if (mine) f->passed = nk_true;
+    if (!usable) return;
+    if (!f->first.id) f->first = *item;
+    f->last = *item;
+    if (!f->passed) f->before = *item;
+    else if (!mine && !f->after.id) f->after = *item;
+
+    if (f->move == NK_FOCUS_NEXT || f->move == NK_FOCUS_PREVIOUS || mine) return;
+    if (!w->bounds.w) {
+        if (visible && !f->best.id) f->best = *item;
+    } else if (visible || win->layout->own_scope == w->panel) {
+        /* what is scrolled away in another group only seems to be there */
+        const float score = nk_focus_distance(w->bounds, item->bounds, f->move);
+        if (score >= 0 && (!f->best.id || score < f->best_score)) {
+            f->best = *item;
+            f->best_score = score;
+        }
+    }
+}
+/* At the end of a window or popup. */
+NK_LIB void
+nk_focus_finish_move(struct nk_context *ctx, struct nk_window *win)
+{
+    struct nk_focus *f = &ctx->focus;
+    struct nk_window_focus *w = &win->focus;
+    const struct nk_focus_target *to = &f->best;
+    const enum nk_focus_move move = f->move;
+    if (move == NK_FOCUS_STAY || f->searching != win) return;
+    f->move = NK_FOCUS_STAY;
+    f->searching = 0;
+    if (move == NK_FOCUS_NEXT) to = f->after.id ? &f->after : &f->first;
+    if (move == NK_FOCUS_PREVIOUS)
+        to = (f->passed && f->before.id) ? &f->before : &f->last;
+    if (!to->id) {
+        if (move == NK_FOCUS_UP) w->scroll = -1;
+        if (move == NK_FOCUS_DOWN) w->scroll = 1;
+        return;
+    }
+    nk_item_pick(&w->item, to->id, to->order, to->named);
+    w->bounds = to->bounds;
+    w->reveal = nk_true;
+    w->begin = move == NK_FOCUS_NEXT || move == NK_FOCUS_PREVIOUS;
+}
+NK_INTERN float
+nk_focus_shift(float start, float size, float from, float length)
+{
+    if (size > length || start < from) return start - from;
+    if (start + size > from + length) return start + size - (from + length);
+    return 0;
+}
+NK_INTERN void
+nk_focus_add_offset(nk_uint *offset, float by)
+{
+    *offset = (nk_uint)NK_MAX(0.0f, (float)*offset + by);
+}
+/* Scrolls the group of the element, then the group around that one and so on. */
+NK_LIB void
+nk_focus_reveal(struct nk_panel *layout, struct nk_rect bounds)
+{
+    const float margin = 4;
+    bounds.y -= margin;
+    bounds.h += 2 * margin;
+    for (; layout; layout = layout->parent) {
+        const struct nk_rect area = layout->bounds;
+        if (!(layout->flags & NK_WINDOW_NO_SCROLLBAR) && layout->offset_y) {
+            const float x = nk_focus_shift(bounds.x, bounds.w, area.x, area.w);
+            const float y = nk_focus_shift(bounds.y, bounds.h, area.y, area.h);
+            if (bounds.w <= area.w) {
+                nk_focus_add_offset(layout->offset_x, x);
+                bounds.x -= x;
+            }
+            nk_focus_add_offset(layout->offset_y, y);
+            bounds.y -= y;
+        }
+        if (layout->type != NK_PANEL_GROUP) break;
+    }
+}
+NK_LIB void
+nk_focus_scroll(struct nk_panel *layout, float by)
+{
+    while (layout->type == NK_PANEL_GROUP && layout->parent &&
+        layout->flags & NK_WINDOW_NO_SCROLLBAR) layout = layout->parent;
+    if (!(layout->flags & NK_WINDOW_NO_SCROLLBAR) && layout->offset_y)
+        nk_focus_add_offset(layout->offset_y, by);
+}
+
+
+/* ===============================================================
+ *
+ *                              FOCUS
+ *
+ * ===============================================================*/
+NK_API void
+nk_focus_enable(struct nk_context *ctx, nk_bool on)
+{
+    NK_ASSERT(ctx);
+    if (!ctx) return;
+    ctx->focus.off = !on;
+    if (on) return;
+    ctx->focus.shown = nk_false;
+    nk_focus_forget(ctx);
+}
+NK_API nk_bool
+nk_focus_is_shown(const struct nk_context *ctx)
+{
+    NK_ASSERT(ctx);
+    return ctx ? ctx->focus.shown : nk_false;
+}
+NK_API nk_bool
+nk_widget_has_focus(const struct nk_context *ctx)
+{
+    NK_ASSERT(ctx);
+    return ctx ? ctx->focus.here : nk_false;
+}
+NK_API void
+nk_focus_set(struct nk_context *ctx, nk_hash id)
+{
+    struct nk_window_focus *w;
+    NK_ASSERT(ctx);
+    NK_ASSERT(ctx->current);
+    if (!ctx || !ctx->current) return;
+    w = &ctx->current->focus;
+    nk_item_pick(&w->item, id, 0, nk_true);
+    w->item.fresh = nk_false; /* its place is not known, the first one counts */
+    w->item.nth = 0;
+    w->reveal = nk_true;
+}
+/* The window that can become the active one, also for its popup. */
+NK_INTERN const struct nk_window*
+nk_focus_root(const struct nk_window *win)
+{
+    while (win->parent) win = win->parent;
+    return win;
+}
+/* Every element that can be used without a mouse passes here once per frame, also
+ * those that are scrolled away. Returns true if it is pressed. */
+NK_LIB nk_bool
+nk_focus_item(struct nk_context *ctx, nk_hash id, struct nk_rect bounds,
+    enum nk_widget_layout_states state)
+{
+    struct nk_window *win = ctx->current;
+    struct nk_panel *layout = win->layout;
+    struct nk_window_focus *w = &win->focus;
+    struct nk_focus *f = &ctx->focus;
+    struct nk_focus_target item;
+    const nk_bool usable = state != NK_WIDGET_DISABLED;
+    const nk_bool visible = state != NK_WIDGET_INVALID;
+    nk_bool mine;
+
+    item.id = id;
+    item.order = w->item.count;
+    item.named = ctx->item_named;
+    item.bounds = bounds;
+    mine = nk_item_find(&w->item, id);
+    f->here = nk_false;
+    if (layout->flags & (nk_flags)NK_WINDOW_NOT_INTERACTIVE ||
+        nk_focus_root(win) != ctx->active) return nk_false;
+
+    if ((state == NK_WIDGET_VALID &&
+        nk_input_is_mouse_pressed(&ctx->input, NK_BUTTON_LEFT)) ||
+        /* the first one, if the keyboard came into a window without a focus */
+        (f->shown && usable && visible && !w->item.id && !w->bounds.w &&
+        f->move == NK_FOCUS_STAY))
+    {
+        nk_item_pick(&w->item, id, item.order, item.named);
+        mine = nk_true;
+    }
+    nk_focus_consider(ctx, win, &item, visible, usable, mine);
+    if (!mine) return nk_false;
+
+    f->here = nk_true;
+    w->bounds = bounds;
+    w->panel = layout->own_scope;
+    if (f->press && usable && !visible) {
+        /* nobody should press what they do not see */
+        f->press = nk_false;
+        w->reveal = nk_true;
+    }
+    if (w->reveal) nk_focus_reveal(layout, bounds);
+    else if (w->scroll)
+        nk_focus_scroll(layout, (float)w->scroll * 3 * ctx->style.font->height);
+    w->reveal = nk_false;
+    w->scroll = 0;
+    if (f->shown && visible) {
+        w->draw = nk_true;
+        w->clip = layout->clip;
+    }
+    if (!f->press || !usable) return nk_false;
+    f->press = nk_false;
+    return nk_true;
+}
+/* For elements with a value: how many steps the last one has to go, -1, 0 or 1. */
+NK_LIB int
+nk_focus_step(struct nk_context *ctx)
+{
+    struct nk_focus *f = &ctx->focus;
+    int step;
+    if (!f->here || (f->move != NK_FOCUS_LEFT && f->move != NK_FOCUS_RIGHT))
+        return 0;
+    step = f->move == NK_FOCUS_LEFT ? -1 : 1;
+    f->move = NK_FOCUS_STAY;
+    f->searching = 0;
+    return step;
+}
+NK_LIB float
+nk_focus_step_value(struct nk_context *ctx, float min, float value, float max, float step)
+{
+    const int steps = nk_focus_step(ctx);
+    if (!steps) return value;
+    if (step <= 0) step = (max - min) * 0.05f;
+    value += (float)steps * step;
+    return NK_CLAMP(min, value, max);
+}
+/* Whether the last element, a field, has to start typing. */
+NK_LIB nk_bool
+nk_focus_begins(struct nk_context *ctx)
+{
+    struct nk_window_focus *w = &ctx->current->focus;
+    nk_bool begins;
+    if (!ctx->focus.here) return nk_false;
+    begins = w->begin;
+    w->begin = nk_false;
+    return begins;
+}
+/* Whether the last element, a field, has to stop typing. */
+NK_LIB nk_bool
+nk_focus_leaves(struct nk_context *ctx)
+{
+    struct nk_focus *f = &ctx->focus;
+    if (!f->here) return nk_false;
+    if (f->cancel && f->shown) {
+        f->cancel = nk_false;
+        return nk_true;
+    }
+    return f->move != NK_FOCUS_STAY;
+}
+/* Whether the menu of the right mouse button was asked for in this area. */
+NK_LIB nk_bool
+nk_focus_menu(struct nk_context *ctx, struct nk_rect area)
+{
+    const struct nk_rect b = ctx->current->focus.bounds;
+    if (!ctx->focus.menu || !ctx->current->focus.item.id) return nk_false;
+    if (!NK_INBOX(b.x + b.w * 0.5f, b.y + b.h * 0.5f, area.x, area.y, area.w, area.h))
+        return nk_false;
+    ctx->focus.menu = nk_false;
+    return nk_true;
+}
+/* At the end of a window or popup, over everything else in it. */
+NK_LIB void
+nk_focus_end(struct nk_context *ctx, struct nk_window *win)
+{
+    const struct nk_style_focus *style = &ctx->style.focus;
+    struct nk_window_focus *w = &win->focus;
+    if (w->draw && ctx->focus.shown) {
+        const struct nk_rect old_clip = win->buffer.clip;
+        const struct nk_rect frame = nk_shrink_rect(w->bounds, -style->spacing);
+        nk_push_scissor(&win->buffer, w->clip);
+        nk_stroke_rect(&win->buffer, frame, style->rounding, style->border, style->color);
+        nk_push_scissor(&win->buffer, old_clip);
+    }
+    w->draw = nk_false;
+    nk_focus_finish_move(ctx, win);
+    nk_item_end(&w->item);
+}
+
+
+/* ===============================================================
+ *
+ *                             HOTKEYS
+ *
+ * ===============================================================*/
+NK_INTERN nk_bool
+nk_hotkey_pressed(const struct nk_input *in, enum nk_scans key)
+{
+    int i;
+    if (key < NK_SCAN_A || key > NK_SCAN_Z)
+        return nk_input_is_scan_pressed(in, key);
+    /* a letter is where the layout has it */
+    for (i = NK_SCAN_A; i < NK_SCAN_MAX; ++i) {
+        const int letter = in->keyboard.letters[i];
+        if ((letter ? letter : i) == (int)key &&
+            nk_input_is_scan_pressed(in, (enum nk_scans)i)) return nk_true;
+    }
+    return nk_false;
+}
+/* A combination can be over before the frame is built. */
+NK_INTERN nk_bool
+nk_hotkey_mod(const struct nk_input *in, enum nk_keys key, nk_bool wanted)
+{
+    const struct nk_key *k = &in->keyboard.keys[key];
+    return wanted ? (k->down || k->clicked) : !k->down;
+}
+NK_INTERN nk_bool
+nk_hotkey_is_listed(const unsigned short *list, int count, unsigned short name)
+{
+    int i;
+    for (i = 0; i < count; ++i) if (list[i] == name) return nk_true;
+    return nk_false;
+}
+NK_API nk_bool
+nk_hotkey(struct nk_context *ctx, nk_flags mods, enum nk_scans key)
+{
+    const struct nk_input *in;
+    struct nk_focus *f;
+    unsigned short name;
+
+    NK_ASSERT(ctx);
+    if (!ctx || key <= NK_SCAN_NONE || key >= NK_SCAN_MAX) return nk_false;
+    in = &ctx->input;
+    f = &ctx->focus;
+    name = (unsigned short)((unsigned int)mods << 8 | (unsigned int)key);
+    if (ctx->current) {
+        const struct nk_window *win = ctx->current;
+        while (win->parent) win = win->parent;
+        if (win != ctx->active || (win->flags & NK_WINDOW_HIDDEN)) return nk_false;
+        if (f->hotkey_count < NK_HOTKEYS_MAX &&
+            !nk_hotkey_is_listed(f->hotkeys, f->hotkey_count, name))
+            f->hotkeys[f->hotkey_count++] = name;
+    } else if (nk_hotkey_is_listed(f->hotkeys, f->hotkey_count, name) ||
+        nk_hotkey_is_listed(f->old_hotkeys, f->old_hotkey_count, name))
+        return nk_false; /* the active window has it */
+
+    if (ctx->is_typing && !(mods & (NK_MOD_CTRL|NK_MOD_ALT)) &&
+        (key < NK_SCAN_F1 || key > NK_SCAN_F12)) return nk_false;
+    return nk_hotkey_mod(in, NK_KEY_CTRL, (mods & NK_MOD_CTRL) != 0) &&
+        nk_hotkey_mod(in, NK_KEY_SHIFT, (mods & NK_MOD_SHIFT) != 0) &&
+        nk_hotkey_mod(in, NK_KEY_ALT, (mods & NK_MOD_ALT) != 0) &&
+        nk_hotkey_pressed(in, key);
+}
+/* The frame is over. */
+NK_LIB void
+nk_hotkey_end(struct nk_context *ctx)
+{
+    struct nk_focus *f = &ctx->focus;
+    NK_MEMCPY(f->old_hotkeys, f->hotkeys, sizeof(f->hotkeys));
+    f->old_hotkey_count = f->hotkey_count;
+    f->hotkey_count = 0;
+}
+
+
+/* ===============================================================
+ *
  *                              PANEL
  *
  * ===============================================================*/
@@ -22382,6 +23700,12 @@ nk_panel_begin(struct nk_context *ctx, const char *title, enum nk_panel_type pan
 
     /* setup panel */
     layout->type = panel_type;
+    layout->scope = win->name;
+    if (win->parent && win->parent->layout) {
+        const int part = (int)panel_type;
+        layout->scope = nk_murmur_hash(&part, (int)sizeof(part), win->parent->layout->scope);
+    }
+    layout->own_scope = layout->scope;
     layout->flags = win->flags;
     layout->bounds = win->bounds;
     layout->bounds.x += panel_padding.x;
@@ -22552,6 +23876,30 @@ nk_panel_begin(struct nk_context *ctx, const char *title, enum nk_panel_type pan
     nk_push_scissor(out, clip);
     layout->clip = clip;}
     return !(layout->flags & NK_WINDOW_HIDDEN) && !(layout->flags & NK_WINDOW_MINIMIZED);
+}
+/* What is typed into or open: is it still there? */
+NK_INTERN void
+nk_panel_end_items(struct nk_context *ctx, struct nk_window *window)
+{
+    struct nk_property_state *property = &window->property;
+    struct nk_edit_state *edit = &window->edit;
+    struct nk_popup_state *popup = &window->popup;
+
+    if (!nk_item_end(&property->item) && property->state == NK_PROPERTY_EDIT)
+        ctx->typing_found = ctx->keep_text = nk_true;
+    nk_item_end(&property->prev_item);
+    if (!property->item.id) property->active = property->state = 0;
+    if (!property->prev_item.id) property->prev_state = 0;
+
+    if (!nk_item_end(&edit->item) && edit->active)
+        ctx->typing_found = ctx->keep_text = nk_true;
+    if (!edit->item.id) edit->active = 0;
+    edit->focus_next = nk_false;
+
+    if (!nk_item_end(&popup->combo) && popup->win &&
+        popup->type == NK_PANEL_COMBO)
+        popup->win->seq = ctx->seq; /* stays open until the next frame */
+    nk_item_end(&popup->contextual);
 }
 NK_LIB void
 nk_panel_end(struct nk_context *ctx)
@@ -22807,6 +24155,7 @@ nk_panel_end(struct nk_context *ctx)
             }
         }
     }
+    nk_focus_end(ctx, window);
     if (!nk_panel_is_sub(layout->type)) {
         /* window is hidden so clear command buffer  */
         if (layout->flags & NK_WINDOW_HIDDEN)
@@ -22836,34 +24185,7 @@ nk_panel_end(struct nk_context *ctx)
         window->parent->popup.drawn_h = bottom - window->bounds.y;
     }
 
-    /* property garbage collector */
-    if (window->property.active && window->property.old != window->property.seq &&
-        window->property.active == window->property.prev) {
-        nk_zero(&window->property, sizeof(window->property));
-    } else {
-        window->property.old = window->property.seq;
-        window->property.prev = window->property.active;
-        window->property.seq = 0;
-    }
-    /* edit garbage collector */
-    if (window->edit.active && window->edit.old != window->edit.seq &&
-       window->edit.active == window->edit.prev) {
-        nk_zero(&window->edit, sizeof(window->edit));
-    } else {
-        window->edit.old = window->edit.seq;
-        window->edit.prev = window->edit.active;
-        window->edit.seq = 0;
-    }
-    /* contextual garbage collector */
-    if (window->popup.active_con && window->popup.con_old != window->popup.con_count) {
-        window->popup.con_count = 0;
-        window->popup.con_old = 0;
-        window->popup.active_con = 0;
-    } else {
-        window->popup.con_old = window->popup.con_count;
-        window->popup.con_count = 0;
-    }
-    window->popup.combo_count = 0;
+    nk_panel_end_items(ctx, window);
     /* helper to make sure you have a 'nk_tree_push' for every 'nk_tree_pop' */
     NK_ASSERT(!layout->row.tree_depth);
 }
@@ -23105,6 +24427,9 @@ nk_begin_titled(struct nk_context *ctx, const char *name, const char *title,
         if (covered && ishovered && !(win->flags & NK_WINDOW_ROM))
             win->flags |= NK_WINDOW_ROM|NK_WINDOW_REMOVE_ROM; /* in this frame */
         ishovered = ishovered && !covered;
+        /* a mouse that only lies there takes nothing away from the keyboard */
+        if (ctx->focus.shown && !nk_input_is_mouse_moved(&ctx->input))
+            ishovered = nk_false;
         if ((win != ctx->active) && ishovered && !ctx->input.mouse.buttons[NK_BUTTON_LEFT].down) {
             iter = nk_next_on_surface(win);
             while (iter) {
@@ -23325,31 +24650,26 @@ nk_window_is_hovered(const struct nk_context *ctx)
         return nk_input_is_mouse_hovering_rect(&ctx->input, actual_bounds);
     }
 }
+NK_LIB nk_bool
+nk_window_is_under_mouse(const struct nk_context *ctx, const struct nk_window *win)
+{
+    struct nk_rect bounds = win->bounds;
+    if (win->flags & NK_WINDOW_HIDDEN) return nk_false;
+    if (win->popup.active && win->popup.win &&
+        nk_input_is_mouse_hovering_rect(&ctx->input, win->popup.win->bounds))
+        return nk_true;
+    if (win->flags & NK_WINDOW_MINIMIZED)
+        bounds.h = ctx->style.font->height + 2 * ctx->style.window.header.padding.y;
+    return nk_input_is_mouse_hovering_rect(&ctx->input, bounds);
+}
 NK_API nk_bool
 nk_window_is_any_hovered(const struct nk_context *ctx)
 {
-    struct nk_window *iter;
+    const struct nk_window *iter;
     NK_ASSERT(ctx);
     if (!ctx) return 0;
-    iter = ctx->begin;
-    while (iter) {
-        /* check if window is being hovered */
-        if(!(iter->flags & NK_WINDOW_HIDDEN)) {
-            /* check if window popup is being hovered */
-            if (iter->popup.active && iter->popup.win && nk_input_is_mouse_hovering_rect(&ctx->input, iter->popup.win->bounds))
-                return 1;
-
-            if (iter->flags & NK_WINDOW_MINIMIZED) {
-                struct nk_rect header = iter->bounds;
-                header.h = ctx->style.font->height + 2 * ctx->style.window.header.padding.y;
-                if (nk_input_is_mouse_hovering_rect(&ctx->input, header))
-                    return 1;
-            } else if (nk_input_is_mouse_hovering_rect(&ctx->input, iter->bounds)) {
-                return 1;
-            }
-        }
-        iter = iter->next;
-    }
+    for (iter = ctx->begin; iter; iter = iter->next)
+        if (nk_window_is_under_mouse(ctx, iter)) return 1;
     return 0;
 }
 NK_API nk_bool
@@ -23810,6 +25130,10 @@ nk_nonblock_begin(struct nk_context *ctx,
         in_header = nk_input_is_mouse_hovering_rect(&ctx->input, header);
         if (pressed && (!in_body || in_header))
             is_active = nk_false;
+        if (ctx->focus.cancel) {
+            ctx->focus.cancel = nk_false;
+            is_active = nk_false;
+        }
     }
     win->popup.header = header;
 
@@ -23952,6 +25276,10 @@ nk_contextual_begin(struct nk_context *ctx, nk_flags flags, struct nk_vec2 size,
     int is_clicked = 0;
     int is_open = 0;
     int ret = 0;
+    nk_bool by_focus, mine;
+    const nk_hash id = nk_id(ctx, "contextual"); /* it has no label */
+    struct nk_item *opened;
+    unsigned int index;
 
     NK_ASSERT(ctx);
     NK_ASSERT(ctx->current);
@@ -23960,7 +25288,9 @@ nk_contextual_begin(struct nk_context *ctx, nk_flags flags, struct nk_vec2 size,
         return 0;
 
     win = ctx->current;
-    ++win->popup.con_count;
+    opened = &win->popup.contextual;
+    index = opened->count;
+    mine = nk_item_find(opened, id);
     if (ctx->current != ctx->active)
         return 0;
 
@@ -23969,19 +25299,24 @@ nk_contextual_begin(struct nk_context *ctx, nk_flags flags, struct nk_vec2 size,
     is_open = (popup && win->popup.type == NK_PANEL_CONTEXTUAL);
     in = win->widgets_disabled ? 0 : &ctx->input;
     if (in) {
-        is_clicked = nk_input_mouse_clicked(in, NK_BUTTON_RIGHT, trigger_bounds);
-        if (win->popup.active_con && win->popup.con_count != win->popup.active_con)
+        by_focus = !is_open && nk_focus_menu(ctx, trigger_bounds);
+        is_clicked = by_focus ||
+            nk_input_mouse_clicked(in, NK_BUTTON_RIGHT, trigger_bounds);
+        if (opened->id && !mine)
             return 0;
-        if (!is_open && win->popup.active_con)
-            win->popup.active_con = 0;
+        if (!is_open)
+            opened->id = 0;
         if ((!is_open && !is_clicked))
             return 0;
 
         /* calculate contextual position on click; keep the click as the
          * anchor every frame (combo/menu re-fit from the trigger). */
-        win->popup.active_con = win->popup.con_count;
+        if (!opened->id) nk_item_pick(opened, id, index, nk_false);
         {struct nk_rect anchor;
-        if (is_clicked) {
+        if (by_focus) {
+            anchor.x = win->focus.bounds.x;
+            anchor.y = win->focus.bounds.y + win->focus.bounds.h;
+        } else if (is_clicked) {
             anchor.x = in->mouse.pos.x;
             anchor.y = in->mouse.pos.y;
         } else {
@@ -24009,7 +25344,7 @@ nk_contextual_begin(struct nk_context *ctx, nk_flags flags, struct nk_vec2 size,
             win->popup.type = NK_PANEL_CONTEXTUAL;
             win->popup.header = anchor;
         } else {
-            win->popup.active_con = 0;
+            opened->id = 0;
             win->popup.type = NK_PANEL_NONE;
             if (win->popup.win)
                 win->popup.win->flags = 0;
@@ -24027,6 +25362,7 @@ nk_contextual_item_text(struct nk_context *ctx, const char *text, int len,
 
     struct nk_rect bounds;
     enum nk_widget_layout_states state;
+    nk_bool pressed;
 
     NK_ASSERT(ctx);
     NK_ASSERT(ctx->current);
@@ -24037,11 +25373,12 @@ nk_contextual_item_text(struct nk_context *ctx, const char *text, int len,
     win = ctx->current;
     style = &ctx->style;
     state = nk_widget(&bounds, ctx);
+    pressed = nk_focus_item(ctx, nk_item_data(ctx, text, len), bounds, state);
     if (!state) return nk_false;
 
     in = (state == NK_WIDGET_ROM || win->layout->flags & NK_WINDOW_ROM) ? 0 : &ctx->input;
     if (nk_do_button_text(&ctx->last_widget_state, &win->buffer, bounds,
-        text, len, alignment, NK_BUTTON_DEFAULT, &style->contextual_button, in, style->font)) {
+        text, len, alignment, NK_BUTTON_DEFAULT, &style->contextual_button, in, style->font) || pressed) {
         nk_contextual_close(ctx);
         return nk_true;
     }
@@ -24062,6 +25399,7 @@ nk_contextual_item_image_text(struct nk_context *ctx, struct nk_image img,
 
     struct nk_rect bounds;
     enum nk_widget_layout_states state;
+    nk_bool pressed;
 
     NK_ASSERT(ctx);
     NK_ASSERT(ctx->current);
@@ -24072,11 +25410,12 @@ nk_contextual_item_image_text(struct nk_context *ctx, struct nk_image img,
     win = ctx->current;
     style = &ctx->style;
     state = nk_widget(&bounds, ctx);
+    pressed = nk_focus_item(ctx, nk_item_data(ctx, text, len), bounds, state);
     if (!state) return nk_false;
 
     in = (state == NK_WIDGET_ROM || win->layout->flags & NK_WINDOW_ROM) ? 0 : &ctx->input;
     if (nk_do_button_text_image(&ctx->last_widget_state, &win->buffer, bounds,
-        img, text, len, align, NK_BUTTON_DEFAULT, &style->contextual_button, style->font, in)){
+        img, text, len, align, NK_BUTTON_DEFAULT, &style->contextual_button, style->font, in) || pressed) {
         nk_contextual_close(ctx);
         return nk_true;
     }
@@ -24098,6 +25437,7 @@ nk_contextual_item_symbol_text(struct nk_context *ctx, enum nk_symbol_type symbo
 
     struct nk_rect bounds;
     enum nk_widget_layout_states state;
+    nk_bool pressed;
 
     NK_ASSERT(ctx);
     NK_ASSERT(ctx->current);
@@ -24108,11 +25448,12 @@ nk_contextual_item_symbol_text(struct nk_context *ctx, enum nk_symbol_type symbo
     win = ctx->current;
     style = &ctx->style;
     state = nk_widget(&bounds, ctx);
+    pressed = nk_focus_item(ctx, nk_item_data(ctx, text, len), bounds, state);
     if (!state) return nk_false;
 
     in = (state == NK_WIDGET_ROM || win->layout->flags & NK_WINDOW_ROM) ? 0 : &ctx->input;
     if (nk_do_button_text_symbol(&ctx->last_widget_state, &win->buffer, bounds,
-        symbol, text, len, align, NK_BUTTON_DEFAULT, &style->contextual_button, style->font, in)) {
+        symbol, text, len, align, NK_BUTTON_DEFAULT, &style->contextual_button, style->font, in) || pressed) {
         nk_contextual_close(ctx);
         return nk_true;
     }
@@ -24292,6 +25633,7 @@ nk_menu_begin(struct nk_context *ctx, struct nk_window *win,
             return 0;
         }
         ctx->input.mouse.buttons[NK_BUTTON_LEFT].clicked = clicks;
+        nk_zero(&win->popup.win->focus, sizeof(win->popup.win->focus));
         win->popup.type = NK_PANEL_MENU;
         win->popup.name = hash;
         return 1;
@@ -24308,6 +25650,8 @@ nk_menu_begin(struct nk_context *ctx, struct nk_window *win,
         flags = 0;
     if (!nk_nonblock_begin(ctx, flags, body, header, NK_PANEL_MENU))
         return 0;}
+    if (win->popup.name != hash) /* it was another menu */
+        nk_zero(&win->popup.win->focus, sizeof(win->popup.win->focus));
 
     win->popup.type = NK_PANEL_MENU;
     win->popup.name = hash;
@@ -24341,6 +25685,7 @@ nk_menu_begin_text(struct nk_context *ctx, const char *title, int len,
     const struct nk_input *in;
     struct nk_rect header;
     int is_clicked = nk_false;
+    nk_bool pressed;
     nk_flags state;
 
     NK_ASSERT(ctx);
@@ -24352,10 +25697,12 @@ nk_menu_begin_text(struct nk_context *ctx, const char *title, int len,
     win = ctx->current;
     nk_menu_title_hot(ctx, win);
     state = nk_widget(&header, ctx);
+    pressed = nk_focus_item(ctx, nk_item_data(ctx, title, len), header,
+        (enum nk_widget_layout_states)state);
     if (!state) return 0;
     in = (state == NK_WIDGET_ROM || state == NK_WIDGET_DISABLED || win->flags & NK_WINDOW_ROM) ? 0 : &ctx->input;
     if (nk_do_button_text(&ctx->last_widget_state, &win->buffer, header,
-        title, len, align, NK_BUTTON_DEFAULT, &ctx->style.menu_button, in, ctx->style.font))
+        title, len, align, NK_BUTTON_DEFAULT, &ctx->style.menu_button, in, ctx->style.font) || pressed)
         is_clicked = nk_true;
     return nk_menu_begin(ctx, win, title, is_clicked, header, size);
 }
@@ -24372,6 +25719,7 @@ nk_menu_begin_image(struct nk_context *ctx, const char *id, struct nk_image img,
     struct nk_rect header;
     const struct nk_input *in;
     int is_clicked = nk_false;
+    nk_bool pressed;
     nk_flags state;
 
     NK_ASSERT(ctx);
@@ -24383,10 +25731,12 @@ nk_menu_begin_image(struct nk_context *ctx, const char *id, struct nk_image img,
     win = ctx->current;
     nk_menu_title_hot(ctx, win);
     state = nk_widget(&header, ctx);
+    pressed = nk_focus_item(ctx, nk_item_data(ctx, id, nk_strlen(id)), header,
+        (enum nk_widget_layout_states)state);
     if (!state) return 0;
     in = (state == NK_WIDGET_ROM || state == NK_WIDGET_DISABLED || win->layout->flags & NK_WINDOW_ROM) ? 0 : &ctx->input;
     if (nk_do_button_image(&ctx->last_widget_state, &win->buffer, header,
-        img, NK_BUTTON_DEFAULT, &ctx->style.menu_button, in))
+        img, NK_BUTTON_DEFAULT, &ctx->style.menu_button, in) || pressed)
         is_clicked = nk_true;
     return nk_menu_begin(ctx, win, id, is_clicked, header, size);
 }
@@ -24398,6 +25748,7 @@ nk_menu_begin_symbol(struct nk_context *ctx, const char *id,
     const struct nk_input *in;
     struct nk_rect header;
     int is_clicked = nk_false;
+    nk_bool pressed;
     nk_flags state;
 
     NK_ASSERT(ctx);
@@ -24409,10 +25760,12 @@ nk_menu_begin_symbol(struct nk_context *ctx, const char *id,
     win = ctx->current;
     nk_menu_title_hot(ctx, win);
     state = nk_widget(&header, ctx);
+    pressed = nk_focus_item(ctx, nk_item_data(ctx, id, nk_strlen(id)), header,
+        (enum nk_widget_layout_states)state);
     if (!state) return 0;
     in = (state == NK_WIDGET_ROM || state == NK_WIDGET_DISABLED || win->layout->flags & NK_WINDOW_ROM) ? 0 : &ctx->input;
     if (nk_do_button_symbol(&ctx->last_widget_state,  &win->buffer, header,
-        sym, NK_BUTTON_DEFAULT, &ctx->style.menu_button, in, ctx->style.font))
+        sym, NK_BUTTON_DEFAULT, &ctx->style.menu_button, in, ctx->style.font) || pressed)
         is_clicked = nk_true;
     return nk_menu_begin(ctx, win, id, is_clicked, header, size);
 }
@@ -24424,6 +25777,7 @@ nk_menu_begin_image_text(struct nk_context *ctx, const char *title, int len,
     struct nk_rect header;
     const struct nk_input *in;
     int is_clicked = nk_false;
+    nk_bool pressed;
     nk_flags state;
 
     NK_ASSERT(ctx);
@@ -24435,11 +25789,13 @@ nk_menu_begin_image_text(struct nk_context *ctx, const char *title, int len,
     win = ctx->current;
     nk_menu_title_hot(ctx, win);
     state = nk_widget(&header, ctx);
+    pressed = nk_focus_item(ctx, nk_item_data(ctx, title, len), header,
+        (enum nk_widget_layout_states)state);
     if (!state) return 0;
     in = (state == NK_WIDGET_ROM || state == NK_WIDGET_DISABLED || win->layout->flags & NK_WINDOW_ROM) ? 0 : &ctx->input;
     if (nk_do_button_text_image(&ctx->last_widget_state, &win->buffer,
         header, img, title, len, align, NK_BUTTON_DEFAULT, &ctx->style.menu_button,
-        ctx->style.font, in))
+        ctx->style.font, in) || pressed)
         is_clicked = nk_true;
     return nk_menu_begin(ctx, win, title, is_clicked, header, size);
 }
@@ -24457,6 +25813,7 @@ nk_menu_begin_symbol_text(struct nk_context *ctx, const char *title, int len,
     struct nk_rect header;
     const struct nk_input *in;
     int is_clicked = nk_false;
+    nk_bool pressed;
     nk_flags state;
 
     NK_ASSERT(ctx);
@@ -24468,12 +25825,14 @@ nk_menu_begin_symbol_text(struct nk_context *ctx, const char *title, int len,
     win = ctx->current;
     nk_menu_title_hot(ctx, win);
     state = nk_widget(&header, ctx);
+    pressed = nk_focus_item(ctx, nk_item_data(ctx, title, len), header,
+        (enum nk_widget_layout_states)state);
     if (!state) return 0;
 
     in = (state == NK_WIDGET_ROM || state == NK_WIDGET_DISABLED || win->layout->flags & NK_WINDOW_ROM) ? 0 : &ctx->input;
     if (nk_do_button_text_symbol(&ctx->last_widget_state, &win->buffer,
         header, sym, title, len, align, NK_BUTTON_DEFAULT, &ctx->style.menu_button,
-        ctx->style.font, in)) is_clicked = nk_true;
+        ctx->style.font, in) || pressed) is_clicked = nk_true;
     return nk_menu_begin(ctx, win, title, is_clicked, header, size);
 }
 NK_API nk_bool
@@ -25297,9 +26656,19 @@ nk_spacer(struct nk_context *ctx )
  *                              TREE
  *
  * ===============================================================*/
+/* Left closes and right opens it. */
+NK_INTERN void
+nk_tree_focus(struct nk_context *ctx, enum nk_collapse_states *state)
+{
+    const enum nk_focus_move closing = *state == NK_MAXIMIZED ?
+        NK_FOCUS_LEFT : NK_FOCUS_RIGHT;
+    if (ctx->focus.move != closing || !nk_focus_step(ctx)) return;
+    *state = (*state == NK_MAXIMIZED) ? NK_MINIMIZED : NK_MAXIMIZED;
+}
 NK_INTERN int
 nk_tree_state_base(struct nk_context *ctx, enum nk_tree_type type,
-    struct nk_image *img, const char *title, enum nk_collapse_states *state)
+    struct nk_image *img, const char *title, nk_hash hash,
+    enum nk_collapse_states *state)
 {
     struct nk_window *win;
     struct nk_panel *layout;
@@ -25338,6 +26707,10 @@ nk_tree_state_base(struct nk_context *ctx, enum nk_tree_type type,
     nk_layout_reset_min_row_height(ctx);
 
     widget_state = nk_widget(&header, ctx);
+    if (!hash) hash = nk_murmur_hash(title, nk_strlen(title), 0);
+    if (nk_focus_item(ctx, nk_item_data(ctx, title, nk_strlen(title)), header, widget_state))
+        *state = (*state == NK_MAXIMIZED) ? NK_MINIMIZED : NK_MAXIMIZED;
+    nk_tree_focus(ctx, state);
     if (type == NK_TREE_TAB) {
         const struct nk_style_item *background = &style->tab.background;
 
@@ -25407,6 +26780,7 @@ nk_tree_state_base(struct nk_context *ctx, enum nk_tree_type type,
         layout->bounds.w = NK_MAX(layout->bounds.w, style->tab.indent);
         layout->bounds.w -= (style->tab.indent + style->window.padding.x);
         layout->row.tree_depth++;
+        nk_id_push_hash(ctx, hash);
         return nk_true;
     } else return nk_false;
 }
@@ -25432,19 +26806,19 @@ nk_tree_base(struct nk_context *ctx, enum nk_tree_type type,
         if (!state) return nk_false;
         *state = initial_state;
     }
-    return nk_tree_state_base(ctx, type, img, title, (enum nk_collapse_states*)state);
+    return nk_tree_state_base(ctx, type, img, title, tree_hash, (enum nk_collapse_states*)state);
 }
 NK_API nk_bool
 nk_tree_state_push(struct nk_context *ctx, enum nk_tree_type type,
     const char *title, enum nk_collapse_states *state)
 {
-    return nk_tree_state_base(ctx, type, 0, title, state);
+    return nk_tree_state_base(ctx, type, 0, title, 0, state);
 }
 NK_API nk_bool
 nk_tree_state_image_push(struct nk_context *ctx, enum nk_tree_type type,
     struct nk_image img, const char *title, enum nk_collapse_states *state)
 {
-    return nk_tree_state_base(ctx, type, &img, title, state);
+    return nk_tree_state_base(ctx, type, &img, title, 0, state);
 }
 NK_API void
 nk_tree_state_pop(struct nk_context *ctx)
@@ -25464,6 +26838,7 @@ nk_tree_state_pop(struct nk_context *ctx)
     layout->bounds.w += ctx->style.tab.indent + ctx->style.window.padding.x;
     NK_ASSERT(layout->row.tree_depth);
     layout->row.tree_depth--;
+    nk_id_pop(ctx);
 }
 NK_API nk_bool
 nk_tree_push_hashed(struct nk_context *ctx, enum nk_tree_type type,
@@ -25486,7 +26861,7 @@ nk_tree_pop(struct nk_context *ctx)
 }
 NK_INTERN int
 nk_tree_element_image_push_hashed_base(struct nk_context *ctx, enum nk_tree_type type,
-    struct nk_image *img, const char *title, int title_len,
+    struct nk_image *img, const char *title, int title_len, nk_hash hash,
     enum nk_collapse_states *state, nk_bool *selected)
 {
     struct nk_window *win;
@@ -25530,6 +26905,9 @@ nk_tree_element_image_push_hashed_base(struct nk_context *ctx, enum nk_tree_type
     nk_layout_reset_min_row_height(ctx);
 
     widget_state = nk_widget(&header, ctx);
+    if (nk_focus_item(ctx, nk_item_data(ctx, title, title_len), header, widget_state))
+        *selected = !*selected;
+    nk_tree_focus(ctx, state);
     if (type == NK_TREE_TAB) {
         const struct nk_style_item *background = &style->tab.background;
 
@@ -25597,6 +26975,7 @@ nk_tree_element_image_push_hashed_base(struct nk_context *ctx, enum nk_tree_type
         layout->bounds.w = NK_MAX(layout->bounds.w, style->tab.indent);
         layout->bounds.w -= (style->tab.indent + style->window.padding.x);
         layout->row.tree_depth++;
+        nk_id_push_hash(ctx, hash);
         return nk_true;
     } else return nk_false;
 }
@@ -25622,7 +27001,7 @@ nk_tree_element_base(struct nk_context *ctx, enum nk_tree_type type,
         if (!state) return nk_false;
         *state = initial_state;
     } return nk_tree_element_image_push_hashed_base(ctx, type, img, title,
-        nk_strlen(title), (enum nk_collapse_states*)state, selected);
+        nk_strlen(title), tree_hash, (enum nk_collapse_states*)state, selected);
 }
 NK_API nk_bool
 nk_tree_element_push_hashed(struct nk_context *ctx, enum nk_tree_type type,
@@ -25650,6 +27029,12 @@ nk_tree_element_pop(struct nk_context *ctx)
  *                          GROUP
  *
  * ===============================================================*/
+NK_INTERN void
+nk_group_set_scope(struct nk_panel *layout, const char *id)
+{
+    layout->scope = nk_murmur_hash(id, nk_strlen(id), layout->parent->scope);
+    layout->own_scope = layout->scope;
+}
 NK_API nk_bool
 nk_group_scrolled_offset_begin(struct nk_context *ctx,
     nk_uint *x_offset, nk_uint *y_offset, const char *title, nk_flags flags)
@@ -25685,6 +27070,7 @@ nk_group_scrolled_offset_begin(struct nk_context *ctx,
     panel.layout->offset_x = x_offset;
     panel.layout->offset_y = y_offset;
     panel.layout->parent = win->layout;
+    if (title) nk_group_set_scope(panel.layout, title);
     win->layout = panel.layout;
 
     ctx->current = win;
@@ -25777,6 +27163,7 @@ nk_group_begin_titled(struct nk_context *ctx, const char *id,
     struct nk_window *win;
     nk_uint *x_offset;
     nk_uint *y_offset;
+    nk_bool is_open;
 
     NK_ASSERT(ctx);
     NK_ASSERT(id);
@@ -25805,7 +27192,9 @@ nk_group_begin_titled(struct nk_context *ctx, const char *id,
         *x_offset = *y_offset = 0; /* I think this covers the degenerate case */
     }
 
-    return nk_group_scrolled_offset_begin(ctx, x_offset, y_offset, title, flags);
+    is_open = nk_group_scrolled_offset_begin(ctx, x_offset, y_offset, title, flags);
+    if (is_open == 1) nk_group_set_scope(win->layout, id); /* the title may change */
+    return is_open;
 }
 NK_API nk_bool
 nk_group_begin(struct nk_context *ctx, const char *title, nk_flags flags)
@@ -26815,6 +28204,7 @@ nk_link_text_styled(struct nk_context *ctx, const struct nk_style_link *style,
     const struct nk_input *in;
     struct nk_rect bounds;
     enum nk_widget_layout_states state;
+    nk_bool pressed;
 
     NK_ASSERT(ctx);
     NK_ASSERT(style);
@@ -26825,12 +28215,13 @@ nk_link_text_styled(struct nk_context *ctx, const struct nk_style_link *style,
     win = ctx->current;
     layout = win->layout;
     state = nk_widget(&bounds, ctx);
+    pressed = nk_focus_item(ctx, nk_item_data(ctx, title, len), bounds, state);
 
     if (!state) return 0;
     in = (state == NK_WIDGET_ROM || state == NK_WIDGET_DISABLED || layout->flags & NK_WINDOW_ROM) ? 0 : &ctx->input;
     return nk_do_link(&ctx->last_widget_state, &win->buffer, bounds,
                     title, len, align, style, in, ctx->style.font,
-                    ctx->style.window.background);
+                    ctx->style.window.background) || pressed;
 }
 NK_API nk_bool
 nk_link_text(struct nk_context *ctx, const char *title, int len, nk_flags align)
@@ -27889,6 +29280,7 @@ nk_button_text_styled(struct nk_context *ctx,
 
     struct nk_rect bounds;
     enum nk_widget_layout_states state;
+    nk_bool pressed;
 
     NK_ASSERT(ctx);
     NK_ASSERT(style);
@@ -27899,12 +29291,13 @@ nk_button_text_styled(struct nk_context *ctx,
     win = ctx->current;
     layout = win->layout;
     state = nk_widget(&bounds, ctx);
+    pressed = nk_focus_item(ctx, nk_item_data(ctx, title, len), bounds, state);
 
     if (!state) return 0;
     in = (state == NK_WIDGET_ROM || state == NK_WIDGET_DISABLED || layout->flags & NK_WINDOW_ROM) ? 0 : &ctx->input;
     return nk_do_button_text(&ctx->last_widget_state, &win->buffer, bounds,
                     title, len, style->text_alignment, ctx->button_behavior,
-                    style, in, ctx->style.font);
+                    style, in, ctx->style.font) || pressed;
 }
 NK_API nk_bool
 nk_button_text(struct nk_context *ctx, const char *title, int len)
@@ -27934,6 +29327,7 @@ nk_button_color(struct nk_context *ctx, struct nk_color color)
     struct nk_rect bounds;
     struct nk_rect content;
     enum nk_widget_layout_states state;
+    nk_bool pressed;
 
     NK_ASSERT(ctx);
     NK_ASSERT(ctx->current);
@@ -27945,6 +29339,7 @@ nk_button_color(struct nk_context *ctx, struct nk_color color)
     layout = win->layout;
 
     state = nk_widget(&bounds, ctx);
+    pressed = nk_focus_item(ctx, nk_item_data(ctx, &color, (int)sizeof(color)), bounds, state);
     if (!state) return 0;
     in = (state == NK_WIDGET_ROM || state == NK_WIDGET_DISABLED || layout->flags & NK_WINDOW_ROM) ? 0 : &ctx->input;
 
@@ -27955,7 +29350,7 @@ nk_button_color(struct nk_context *ctx, struct nk_color color)
     ret = nk_do_button(&ctx->last_widget_state, &win->buffer, bounds,
                 &button, in, ctx->button_behavior, &content);
     nk_draw_button(&win->buffer, &bounds, ctx->last_widget_state, &button);
-    return ret;
+    return ret || pressed;
 }
 NK_API nk_bool
 nk_button_symbol_styled(struct nk_context *ctx,
@@ -27967,6 +29362,7 @@ nk_button_symbol_styled(struct nk_context *ctx,
 
     struct nk_rect bounds;
     enum nk_widget_layout_states state;
+    nk_bool pressed;
 
     NK_ASSERT(ctx);
     NK_ASSERT(ctx->current);
@@ -27977,10 +29373,11 @@ nk_button_symbol_styled(struct nk_context *ctx,
     win = ctx->current;
     layout = win->layout;
     state = nk_widget(&bounds, ctx);
+    pressed = nk_focus_item(ctx, nk_item_data(ctx, &symbol, (int)sizeof(symbol)), bounds, state);
     if (!state) return 0;
     in = (state == NK_WIDGET_ROM || state == NK_WIDGET_DISABLED || layout->flags & NK_WINDOW_ROM) ? 0 : &ctx->input;
     return nk_do_button_symbol(&ctx->last_widget_state, &win->buffer, bounds,
-            symbol, ctx->button_behavior, style, in, ctx->style.font);
+            symbol, ctx->button_behavior, style, in, ctx->style.font) || pressed;
 }
 NK_API nk_bool
 nk_button_symbol(struct nk_context *ctx, enum nk_symbol_type symbol)
@@ -27999,6 +29396,7 @@ nk_button_image_styled(struct nk_context *ctx, const struct nk_style_button *sty
 
     struct nk_rect bounds;
     enum nk_widget_layout_states state;
+    nk_bool pressed;
 
     NK_ASSERT(ctx);
     NK_ASSERT(ctx->current);
@@ -28010,10 +29408,11 @@ nk_button_image_styled(struct nk_context *ctx, const struct nk_style_button *sty
     layout = win->layout;
 
     state = nk_widget(&bounds, ctx);
+    pressed = nk_focus_item(ctx, nk_item_image(ctx, &img), bounds, state);
     if (!state) return 0;
     in = (state == NK_WIDGET_ROM || state == NK_WIDGET_DISABLED || layout->flags & NK_WINDOW_ROM) ? 0 : &ctx->input;
     return nk_do_button_image(&ctx->last_widget_state, &win->buffer, bounds,
-                img, ctx->button_behavior, style, in);
+                img, ctx->button_behavior, style, in) || pressed;
 }
 NK_API nk_bool
 nk_button_image(struct nk_context *ctx, struct nk_image img)
@@ -28033,6 +29432,7 @@ nk_button_symbol_text_styled(struct nk_context *ctx,
 
     struct nk_rect bounds;
     enum nk_widget_layout_states state;
+    nk_bool pressed;
 
     NK_ASSERT(ctx);
     NK_ASSERT(ctx->current);
@@ -28044,11 +29444,12 @@ nk_button_symbol_text_styled(struct nk_context *ctx,
     layout = win->layout;
 
     state = nk_widget(&bounds, ctx);
+    pressed = nk_focus_item(ctx, nk_item_data(ctx, text, len), bounds, state);
     if (!state) return 0;
     in = (state == NK_WIDGET_ROM || state == NK_WIDGET_DISABLED || layout->flags & NK_WINDOW_ROM) ? 0 : &ctx->input;
     return nk_do_button_text_symbol(&ctx->last_widget_state, &win->buffer, bounds,
                 symbol, text, len, align, ctx->button_behavior,
-                style, ctx->style.font, in);
+                style, ctx->style.font, in) || pressed;
 }
 NK_API nk_bool
 nk_button_symbol_text(struct nk_context *ctx, enum nk_symbol_type symbol,
@@ -28080,6 +29481,7 @@ nk_button_image_text_styled(struct nk_context *ctx,
 
     struct nk_rect bounds;
     enum nk_widget_layout_states state;
+    nk_bool pressed;
 
     NK_ASSERT(ctx);
     NK_ASSERT(ctx->current);
@@ -28091,11 +29493,12 @@ nk_button_image_text_styled(struct nk_context *ctx,
     layout = win->layout;
 
     state = nk_widget(&bounds, ctx);
+    pressed = nk_focus_item(ctx, nk_item_data(ctx, text, len), bounds, state);
     if (!state) return 0;
     in = (state == NK_WIDGET_ROM || state == NK_WIDGET_DISABLED || layout->flags & NK_WINDOW_ROM) ? 0 : &ctx->input;
     return nk_do_button_text_image(&ctx->last_widget_state, &win->buffer,
             bounds, img, text, len, align, ctx->button_behavior,
-            style, ctx->style.font, in);
+            style, ctx->style.font, in) || pressed;
 }
 NK_API nk_bool
 nk_button_image_text(struct nk_context *ctx, struct nk_image img,
@@ -28345,6 +29748,8 @@ nk_check_text(struct nk_context *ctx, const char *text, int len, nk_bool active)
     layout = win->layout;
 
     state = nk_widget(&bounds, ctx);
+    if (nk_focus_item(ctx, nk_item_data(ctx, text, len), bounds, state))
+        active = !active;
     if (!state) return active;
     in = (state == NK_WIDGET_ROM || state == NK_WIDGET_DISABLED || layout->flags & NK_WINDOW_ROM) ? 0 : &ctx->input;
     nk_do_toggle(&ctx->last_widget_state, &win->buffer, bounds, &active,
@@ -28373,6 +29778,8 @@ nk_check_text_align(struct nk_context *ctx, const char *text, int len, nk_bool a
     layout = win->layout;
 
     state = nk_widget(&bounds, ctx);
+    if (nk_focus_item(ctx, nk_item_data(ctx, text, len), bounds, state))
+        active = !active;
     if (!state) return active;
     in = (state == NK_WIDGET_ROM || state == NK_WIDGET_DISABLED || layout->flags & NK_WINDOW_ROM) ? 0 : &ctx->input;
     nk_do_toggle(&ctx->last_widget_state, &win->buffer, bounds, &active,
@@ -28484,6 +29891,8 @@ nk_option_text(struct nk_context *ctx, const char *text, int len, nk_bool is_act
     layout = win->layout;
 
     state = nk_widget(&bounds, ctx);
+    if (nk_focus_item(ctx, nk_item_data(ctx, text, len), bounds, state))
+        is_active = !is_active;
     if (!state) return is_active;
     in = (state == NK_WIDGET_ROM || state == NK_WIDGET_DISABLED || layout->flags & NK_WINDOW_ROM) ? 0 : &ctx->input;
     nk_do_toggle(&ctx->last_widget_state, &win->buffer, bounds, &is_active,
@@ -28512,6 +29921,8 @@ nk_option_text_align(struct nk_context *ctx, const char *text, int len, nk_bool 
     layout = win->layout;
 
     state = nk_widget(&bounds, ctx);
+    if (nk_focus_item(ctx, nk_item_data(ctx, text, len), bounds, state))
+        is_active = !is_active;
     if (!state) return is_active;
     in = (state == NK_WIDGET_ROM || state == NK_WIDGET_DISABLED || layout->flags & NK_WINDOW_ROM) ? 0 : &ctx->input;
     nk_do_toggle(&ctx->last_widget_state, &win->buffer, bounds, &is_active,
@@ -28768,6 +30179,7 @@ nk_selectable_text(struct nk_context *ctx, const char *str, int len,
     const struct nk_style *style;
 
     enum nk_widget_layout_states state;
+    nk_bool pressed;
     struct nk_rect bounds;
 
     NK_ASSERT(ctx);
@@ -28782,10 +30194,12 @@ nk_selectable_text(struct nk_context *ctx, const char *str, int len,
     style = &ctx->style;
 
     state = nk_widget(&bounds, ctx);
+    pressed = nk_focus_item(ctx, nk_item_data(ctx, str, len), bounds, state);
+    if (pressed) *value = !*value;
     if (!state) return 0;
     in = (state == NK_WIDGET_ROM || state == NK_WIDGET_DISABLED || layout->flags & NK_WINDOW_ROM) ? 0 : &ctx->input;
     return nk_do_selectable(&ctx->last_widget_state, &win->buffer, bounds,
-                str, len, align, value, &style->selectable, in, style->font);
+                str, len, align, value, &style->selectable, in, style->font) || pressed;
 }
 NK_API nk_bool
 nk_selectable_image_text(struct nk_context *ctx, struct nk_image img,
@@ -28797,6 +30211,7 @@ nk_selectable_image_text(struct nk_context *ctx, struct nk_image img,
     const struct nk_style *style;
 
     enum nk_widget_layout_states state;
+    nk_bool pressed;
     struct nk_rect bounds;
 
     NK_ASSERT(ctx);
@@ -28811,10 +30226,12 @@ nk_selectable_image_text(struct nk_context *ctx, struct nk_image img,
     style = &ctx->style;
 
     state = nk_widget(&bounds, ctx);
+    pressed = nk_focus_item(ctx, nk_item_data(ctx, str, len), bounds, state);
+    if (pressed) *value = !*value;
     if (!state) return 0;
     in = (state == NK_WIDGET_ROM || state == NK_WIDGET_DISABLED || layout->flags & NK_WINDOW_ROM) ? 0 : &ctx->input;
     return nk_do_selectable_image(&ctx->last_widget_state, &win->buffer, bounds,
-                str, len, align, value, &img, &style->selectable, in, style->font);
+                str, len, align, value, &img, &style->selectable, in, style->font) || pressed;
 }
 NK_API nk_bool
 nk_selectable_symbol_text(struct nk_context *ctx, enum nk_symbol_type sym,
@@ -28826,6 +30243,7 @@ nk_selectable_symbol_text(struct nk_context *ctx, enum nk_symbol_type sym,
     const struct nk_style *style;
 
     enum nk_widget_layout_states state;
+    nk_bool pressed;
     struct nk_rect bounds;
 
     NK_ASSERT(ctx);
@@ -28840,10 +30258,12 @@ nk_selectable_symbol_text(struct nk_context *ctx, enum nk_symbol_type sym,
     style = &ctx->style;
 
     state = nk_widget(&bounds, ctx);
+    pressed = nk_focus_item(ctx, nk_item_data(ctx, str, len), bounds, state);
+    if (pressed) *value = !*value;
     if (!state) return 0;
     in = (state == NK_WIDGET_ROM || state == NK_WIDGET_DISABLED || layout->flags & NK_WINDOW_ROM) ? 0 : &ctx->input;
     return nk_do_selectable_symbol(&ctx->last_widget_state, &win->buffer, bounds,
-                str, len, align, value, sym, &style->selectable, in, style->font);
+                str, len, align, value, sym, &style->selectable, in, style->font) || pressed;
 }
 NK_API nk_bool
 nk_selectable_symbol_label(struct nk_context *ctx, enum nk_symbol_type sym,
@@ -29118,12 +30538,14 @@ nk_slider_float(struct nk_context *ctx, float min_value, float *value, float max
     layout = win->layout;
 
     state = nk_widget(&bounds, ctx);
+    nk_focus_item(ctx, nk_item_address(ctx, value), bounds, state);
     if (!state) return ret;
     in = (/*state == NK_WIDGET_ROM || */ state == NK_WIDGET_DISABLED || layout->flags & NK_WINDOW_ROM) ? 0 : &ctx->input;
 
     old_value = *value;
+    *value = nk_focus_step_value(ctx, min_value, *value, max_value, value_step);
     *value = nk_do_slider(&ctx->last_widget_state, &win->buffer, bounds, min_value,
-                old_value, max_value, value_step, &style->slider, in, style->font);
+                *value, max_value, value_step, &style->slider, in, style->font);
     return (old_value > *value || old_value < *value);
 }
 NK_API float
@@ -29143,6 +30565,7 @@ nk_slider_int(struct nk_context *ctx, int min, int *val, int max, int step)
 {
     int ret;
     float value = (float)*val;
+    ctx->item_address = val;
     ret = nk_slider_float(ctx, (float)min, &value, (float)max, (float)step);
     *val =  (int)value;
     return ret;
@@ -29379,12 +30802,14 @@ nk_knob_float(struct nk_context *ctx, float min_value, float *value, float max_v
     layout = win->layout;
 
     state = nk_widget(&bounds, ctx);
+    nk_focus_item(ctx, nk_item_address(ctx, value), bounds, state);
     if (!state) return ret;
     in = (state == NK_WIDGET_DISABLED || layout->flags & NK_WINDOW_ROM) ? 0 : &ctx->input;
 
     old_value = *value;
+    *value = nk_focus_step_value(ctx, min_value, *value, max_value, value_step);
     *value = nk_do_knob(&ctx->last_widget_state, &win->buffer, bounds, min_value,
-                old_value, max_value, value_step, zero_direction, dead_zone_degrees / 360.0f, &style->knob, in);
+                *value, max_value, value_step, zero_direction, dead_zone_degrees / 360.0f, &style->knob, in);
 
     return (old_value > *value || old_value < *value);
 }
@@ -29394,6 +30819,7 @@ nk_knob_int(struct nk_context *ctx, int min, int *val, int max, int step,
 {
     int ret;
     float value = (float)*val;
+    ctx->item_address = val;
     ret = nk_knob_float(ctx, (float)min, &value, (float)max, (float)step, zero_direction, dead_zone_degrees);
     *val =  (int)value;
     return ret;
@@ -29540,10 +30966,18 @@ nk_progress(struct nk_context *ctx, nk_size *cur, nk_size max, nk_bool is_modify
     style = &ctx->style;
     layout = win->layout;
     state = nk_widget(&bounds, ctx);
+    if (is_modifyable)
+        nk_focus_item(ctx, nk_item_address(ctx, cur), bounds, state);
     if (!state) return 0;
 
     in = (state == NK_WIDGET_ROM || state == NK_WIDGET_DISABLED || layout->flags & NK_WINDOW_ROM) ? 0 : &ctx->input;
     old_value = *cur;
+    if (is_modifyable) {
+        const nk_size step = NK_MAX(max / 20, 1);
+        const int steps = nk_focus_step(ctx);
+        if (steps < 0) *cur = *cur > step ? *cur - step : 0;
+        if (steps > 0) *cur = NK_MIN(*cur + step, max);
+    }
     *cur = nk_do_progress(&ctx->last_widget_state, &win->buffer, bounds,
             *cur, max, is_modifyable, &style->progress, in);
     return (*cur != old_value);
@@ -31635,7 +33069,6 @@ nk_do_edit(nk_flags *state, struct nk_command_buffer *out,
 NK_API void
 nk_edit_focus(struct nk_context *ctx, nk_flags flags)
 {
-    nk_hash hash;
     struct nk_window *win;
 
     NK_ASSERT(ctx);
@@ -31643,9 +33076,7 @@ nk_edit_focus(struct nk_context *ctx, nk_flags flags)
     if (!ctx || !ctx->current) return;
 
     win = ctx->current;
-    hash = win->edit.seq;
-    win->edit.active = nk_true;
-    win->edit.name = hash;
+    win->edit.focus_next = nk_true;
     if (flags & NK_EDIT_ALWAYS_INSERT_MODE)
         win->edit.mode = NK_TEXT_EDIT_MODE_INSERT;
 }
@@ -31659,14 +33090,52 @@ nk_edit_unfocus(struct nk_context *ctx)
 
     win = ctx->current;
     win->edit.active = nk_false;
-    win->edit.name = 0;
+    win->edit.focus_next = nk_false;
+    win->edit.item.id = 0;
 }
+/* A field before anything is done with it. */
+struct nk_edit_place {
+    struct nk_rect bounds;
+    enum nk_widget_layout_states state;
+    nk_hash id;
+    unsigned int index;
+    nk_bool active, begins, leaves;
+};
+NK_INTERN struct nk_edit_place
+nk_edit_begin(struct nk_context *ctx, nk_flags flags, const void *address)
+{
+    struct nk_window *win = ctx->current;
+    struct nk_edit_state *s = &win->edit;
+    struct nk_edit_place p;
+    nk_bool usable, pressed = nk_false;
+
+    p.state = nk_widget(&p.bounds, ctx);
+    p.id = nk_item_address(ctx, address);
+    p.index = s->item.count;
+    p.active = nk_item_find(&s->item, p.id) && s->active;
+    p.begins = p.leaves = nk_false;
+    usable = !(flags & NK_EDIT_READ_ONLY) && p.state != NK_WIDGET_DISABLED;
+    if (usable) pressed = nk_focus_item(ctx, p.id, p.bounds, p.state);
+    if (usable && p.active) p.leaves = nk_focus_leaves(ctx);
+    if (usable && p.state && !p.active)
+        p.begins = nk_focus_begins(ctx) || pressed;
+    if (s->focus_next || p.begins) {
+        s->focus_next = nk_false;
+        if (!p.active) nk_item_pick(&s->item, p.id, p.index, ctx->item_named);
+        s->active = p.active = nk_true;
+        if (p.begins) s->mode = NK_TEXT_EDIT_MODE_VIEW;
+    }
+    return p;
+}
+NK_INTERN nk_flags nk_edit_run(struct nk_context *ctx, nk_flags flags,
+    struct nk_text_edit *edit, nk_plugin_filter filter, const struct nk_edit_place *p);
+
 NK_API nk_flags
 nk_edit_string(struct nk_context *ctx, nk_flags flags,
     char *memory, int *len, int max, nk_plugin_filter filter)
 {
-    nk_hash hash;
     nk_flags state;
+    struct nk_edit_place place;
     struct nk_text_edit *edit;
     struct nk_window *win;
 
@@ -31678,12 +33147,18 @@ nk_edit_string(struct nk_context *ctx, nk_flags flags,
 
     filter = (!filter) ? nk_filter_default: filter;
     win = ctx->current;
-    hash = win->edit.seq;
     edit = &ctx->text_edit;
+    place = nk_edit_begin(ctx, flags, memory);
     nk_textedit_clear_state(&ctx->text_edit, (flags & NK_EDIT_MULTILINE)?
         NK_TEXT_EDIT_MULTI_LINE: NK_TEXT_EDIT_SINGLE_LINE, filter);
 
-    if (win->edit.active && hash == win->edit.name) {
+    if (place.begins) {
+        /* all of it is selected, like in other programs */
+        win->edit.cursor = win->edit.sel_end = nk_utf_len(memory, *len);
+        win->edit.sel_start = 0;
+        win->edit.scrollbar.x = win->edit.scrollbar.y = 0;
+    }
+    if (place.active) {
         if (flags & NK_EDIT_NO_CURSOR)
             edit->cursor = nk_utf_len(memory, *len);
         else edit->cursor = win->edit.cursor;
@@ -31705,7 +33180,7 @@ nk_edit_string(struct nk_context *ctx, nk_flags flags,
     nk_str_init_fixed(&edit->string, memory, (nk_size)max);
     edit->string.buffer.allocated = (nk_size)*len;
     edit->string.len = nk_utf_len(memory, *len);
-    state = nk_edit_buffer(ctx, flags, edit, filter);
+    state = nk_edit_run(ctx, flags, edit, filter, &place);
     *len = (int)edit->string.buffer.allocated;
 
     if (edit->active) {
@@ -31751,36 +33226,40 @@ NK_API nk_flags
 nk_edit_buffer(struct nk_context *ctx, nk_flags flags,
     struct nk_text_edit *edit, nk_plugin_filter filter)
 {
-    struct nk_window *win;
-    struct nk_style *style;
-    struct nk_input *in;
-
-    enum nk_widget_layout_states state;
-    struct nk_rect bounds;
-
-    nk_flags ret_flags = 0;
-    unsigned char prev_state;
-    nk_hash hash;
-
-    /* make sure correct values */
+    struct nk_edit_place place;
     NK_ASSERT(ctx);
     NK_ASSERT(edit);
     NK_ASSERT(ctx->current);
     NK_ASSERT(ctx->current->layout);
     if (!ctx || !ctx->current || !ctx->current->layout)
         return 0;
+    place = nk_edit_begin(ctx, flags, edit);
+    if (place.begins) nk_textedit_select_all(edit);
+    return nk_edit_run(ctx, flags, edit, filter, &place);
+}
+NK_INTERN nk_flags
+nk_edit_run(struct nk_context *ctx, nk_flags flags,
+    struct nk_text_edit *edit, nk_plugin_filter filter, const struct nk_edit_place *p)
+{
+    struct nk_window *win = ctx->current;
+    struct nk_style *style = &ctx->style;
+    struct nk_input *in;
+    nk_flags ret_flags = 0;
+    unsigned char prev_state;
 
-    win = ctx->current;
-    style = &ctx->style;
-    state = nk_widget(&bounds, ctx);
-    if (!state) return state;
-    else if (state == NK_WIDGET_DISABLED)
+    if (p->active && !p->leaves) {
+        /* also while it is scrolled away: the letters are not for others */
+        ctx->typing_found = nk_true;
+        if (flags & NK_EDIT_ALLOW_TAB) ctx->keeps_tab_found = nk_true;
+    }
+    if (p->leaves) win->edit.active = nk_false;
+    if (!p->state) return 0;
+    if (p->state == NK_WIDGET_DISABLED)
         flags |= NK_EDIT_READ_ONLY;
     in = (win->layout->flags & NK_WINDOW_ROM) ? 0 : &ctx->input;
 
     /* check if edit is currently hot item */
-    hash = win->edit.seq++;
-    if (win->edit.active && hash == win->edit.name) {
+    if (p->active && !p->leaves) {
         if (flags & NK_EDIT_NO_CURSOR)
             edit->cursor = edit->string.len;
         if (!(flags & NK_EDIT_SELECTABLE)) {
@@ -31796,16 +33275,20 @@ nk_edit_buffer(struct nk_context *ctx, nk_flags flags,
     filter = (!filter) ? nk_filter_default: filter;
     prev_state = (unsigned char)edit->active;
     in = (flags & NK_EDIT_READ_ONLY) ? 0: in;
-    ret_flags = nk_do_edit(&ctx->last_widget_state, &win->buffer, bounds, flags,
+    if (p->begins || p->leaves) in = 0; /* that key was not for the text */
+    ret_flags = nk_do_edit(&ctx->last_widget_state, &win->buffer, p->bounds, flags,
                     filter, edit, &style->edit, in, style->font);
 
-    if (edit->active && prev_state && in) nk_edit_compose(ctx, edit, bounds);
+    if (edit->active && in) ctx->typing_found = nk_true;
+    if (edit->active && prev_state && in) nk_edit_compose(ctx, edit, p->bounds);
+    if (p->begins) ret_flags |= NK_EDIT_ACTIVATED;
+    if (p->leaves) ret_flags |= NK_EDIT_DEACTIVATED;
     if (ctx->last_widget_state & NK_WIDGET_STATE_HOVER)
         ctx->style.cursor_active = ctx->style.cursors[NK_CURSOR_TEXT];
     if (edit->active && prev_state != edit->active) {
         /* current edit is now hot */
         win->edit.active = nk_true;
-        win->edit.name = hash;
+        nk_item_pick(&win->edit.item, p->id, p->index, ctx->item_named);
     } else if (prev_state && !edit->active) {
         /* current edit is now cold */
         win->edit.active = nk_false;
@@ -31974,6 +33457,20 @@ nk_property_save(struct nk_property_variant *variant, char *buffer, int len)
         break;
     }
 }
+NK_INTERN void
+nk_property_step(struct nk_property_variant *variant, int steps)
+{
+    if (!steps) return;
+    switch (variant->kind) {
+    default: break;
+    case NK_PROPERTY_INT:
+        variant->value.i = NK_CLAMP(variant->min_value.i, variant->value.i + steps * variant->step.i, variant->max_value.i); break;
+    case NK_PROPERTY_FLOAT:
+        variant->value.f = NK_CLAMP(variant->min_value.f, variant->value.f + (float)steps * variant->step.f, variant->max_value.f); break;
+    case NK_PROPERTY_DOUBLE:
+        variant->value.d = NK_CLAMP(variant->min_value.d, variant->value.d + steps * variant->step.d, variant->max_value.d); break;
+    }
+}
 NK_LIB void
 nk_do_property(nk_flags *ws,
     struct nk_command_buffer *out, struct nk_rect property,
@@ -32067,36 +33564,19 @@ nk_do_property(nk_flags *ws,
     /* update property */
     old = (*state == NK_PROPERTY_EDIT);
     nk_property_behavior(ws, in, property, label, edit, empty, state, variant, inc_per_pixel);
+    if (*state == NK_PROPERTY_BEGIN) *state = NK_PROPERTY_EDIT;
 
     /* draw property */
     if (style->draw_begin) style->draw_begin(out, style->userdata);
     nk_draw_property(out, style, &property, &label, *ws, name, name_len, font);
     if (style->draw_end) style->draw_end(out, style->userdata);
 
-    /* execute right button  */
-    if (nk_do_button_symbol(ws, out, left, style->sym_left, behavior, &style->dec_button, in, font)) {
-        switch (variant->kind) {
-        default: break;
-        case NK_PROPERTY_INT:
-            variant->value.i = NK_CLAMP(variant->min_value.i, variant->value.i - variant->step.i, variant->max_value.i); break;
-        case NK_PROPERTY_FLOAT:
-            variant->value.f = NK_CLAMP(variant->min_value.f, variant->value.f - variant->step.f, variant->max_value.f); break;
-        case NK_PROPERTY_DOUBLE:
-            variant->value.d = NK_CLAMP(variant->min_value.d, variant->value.d - variant->step.d, variant->max_value.d); break;
-        }
-    }
     /* execute left button  */
-    if (nk_do_button_symbol(ws, out, right, style->sym_right, behavior, &style->inc_button, in, font)) {
-        switch (variant->kind) {
-        default: break;
-        case NK_PROPERTY_INT:
-            variant->value.i = NK_CLAMP(variant->min_value.i, variant->value.i + variant->step.i, variant->max_value.i); break;
-        case NK_PROPERTY_FLOAT:
-            variant->value.f = NK_CLAMP(variant->min_value.f, variant->value.f + variant->step.f, variant->max_value.f); break;
-        case NK_PROPERTY_DOUBLE:
-            variant->value.d = NK_CLAMP(variant->min_value.d, variant->value.d + variant->step.d, variant->max_value.d); break;
-        }
-    }
+    if (nk_do_button_symbol(ws, out, left, style->sym_left, behavior, &style->dec_button, in, font))
+        nk_property_step(variant, -1);
+    /* execute right button  */
+    if (nk_do_button_symbol(ws, out, right, style->sym_right, behavior, &style->inc_button, in, font))
+        nk_property_step(variant, 1);
     if (!old && (*state == NK_PROPERTY_EDIT)) {
         /* property has been activated so setup buffer */
         NK_MEMCPY(buffer, dst, (nk_size)*length);
@@ -32180,7 +33660,8 @@ nk_property(struct nk_context *ctx, const char *name, struct nk_property_variant
 
     struct nk_rect bounds;
     enum nk_widget_layout_states s;
-    nk_bool hot;
+    nk_bool hot, was_hot, begin;
+    unsigned int index;
 
     int *state = 0;
     nk_hash hash = 0;
@@ -32209,22 +33690,23 @@ nk_property(struct nk_context *ctx, const char *name, struct nk_property_variant
     layout = win->layout;
     style = &ctx->style;
     s = nk_widget(&bounds, ctx);
-    if (!s) return;
+    hash = nk_item_data(ctx, name, nk_strlen(name));
+    begin = nk_focus_item(ctx, hash, bounds, s);
+    index = win->property.item.count;
+    was_hot = nk_item_find(&win->property.prev_item, hash);
+    hot = nk_item_find(&win->property.item, hash) && win->property.active;
 
-    /* calculate hash from name */
-    if (name[0] == '#') {
-        hash = nk_murmur_hash(name, (int)nk_strlen(name), win->property.seq++);
-        name++; /* special number hash */
-    } else hash = nk_murmur_hash(name, (int)nk_strlen(name), 42);
+    if (!s) return;
+    if (name[0] == '#') name++; /* means that the name is not shown */
 
     /* check if property is previously hot */
-    if (win->property.prev_state == NK_PROPERTY_EDIT && hash == win->property.prev_name) {
+    if (win->property.prev_state == NK_PROPERTY_EDIT && was_hot) {
         nk_property_save(variant, win->property.prev_buffer, win->property.prev_length);
         win->property.prev_state = NK_PROPERTY_DEFAULT;
+        win->property.prev_item.id = 0;
     }
 
     /* check if property is currently hot item */
-    hot = win->property.active && hash == win->property.name;
     if (hot) {
         buffer = win->property.buffer;
         len = &win->property.length;
@@ -32241,22 +33723,41 @@ nk_property(struct nk_context *ctx, const char *name, struct nk_property_variant
         select_end = &dummy_select_end;
     }
 
+    /* keyboard and gamepad */
+    if (hot && *state == NK_PROPERTY_EDIT && nk_focus_leaves(ctx)) {
+        nk_property_save(variant, buffer, *len);
+        *state = NK_PROPERTY_DEFAULT;
+        win->property.active = 0;
+        hot = nk_false;
+    }
+    if (s == NK_WIDGET_DISABLED || *state != NK_PROPERTY_DEFAULT) begin = nk_false;
+    else {
+        if (nk_focus_begins(ctx)) begin = nk_true;
+        nk_property_step(variant, nk_focus_step(ctx));
+    }
+
     /* execute property widget */
     old_state = *state;
     prev_state = win->property.state;
     ctx->text_edit.clip = ctx->clip;
-    in = ((s == NK_WIDGET_ROM && !win->property.active) ||
+    in = ((s == NK_WIDGET_ROM && !win->property.active && !begin) ||
         layout->flags & NK_WINDOW_ROM || s == NK_WIDGET_DISABLED) ? 0 : &ctx->input;
+    if (begin && in) *state = NK_PROPERTY_BEGIN;
     nk_do_property(&ctx->last_widget_state, &win->buffer, bounds, name,
         variant, inc_per_pixel, buffer, len, state, cursor, select_begin,
         select_end, &style->property, filter, in, style->font, &ctx->text_edit,
         ctx->button_behavior);
+    if (begin && in) { /* the first letter replaces the old number */
+        *select_begin = 0;
+        *select_end = *len;
+    }
+    if (in && *state == NK_PROPERTY_EDIT) ctx->typing_found = nk_true;
 
     if (in && *state != NK_PROPERTY_DEFAULT && !hot) {
         /* another property was active */
-        if (win->property.active /* && hash != win->property.name */) {
+        if (win->property.active) {
             win->property.prev_state = prev_state;
-            win->property.prev_name = win->property.name;
+            win->property.prev_item = win->property.item;
             win->property.prev_length = win->property.length;
             NK_MEMCPY(win->property.prev_buffer, win->property.buffer, (nk_size)win->property.length);
         }
@@ -32266,7 +33767,7 @@ nk_property(struct nk_context *ctx, const char *name, struct nk_property_variant
         win->property.length = *len;
         win->property.cursor = *cursor;
         win->property.state = *state;
-        win->property.name = hash;
+        nk_item_pick(&win->property.item, hash, index, ctx->item_named);
         win->property.select_start = *select_begin;
         win->property.select_end = *select_end;
         if (*state == NK_PROPERTY_DRAG) {
@@ -32945,6 +34446,8 @@ nk_combo_begin(struct nk_context *ctx, struct nk_window *win,
     int is_active = 0;
     struct nk_rect body;
     nk_hash hash;
+    unsigned int index;
+    nk_bool mine;
 
     NK_ASSERT(ctx);
     NK_ASSERT(ctx->current);
@@ -32958,9 +34461,11 @@ nk_combo_begin(struct nk_context *ctx, struct nk_window *win,
     body.y = header.y + header.h-ctx->style.window.combo_border;
     body.h = size.y;
 
-    hash = win->popup.combo_count++;
+    hash = ctx->item_id;
+    index = win->popup.combo.count;
+    mine = nk_item_find(&win->popup.combo, hash);
     is_open = (popup) ? nk_true:nk_false;
-    is_active = (popup && (win->popup.name == hash) && win->popup.type == NK_PANEL_COMBO);
+    is_active = (popup && mine && win->popup.type == NK_PANEL_COMBO);
     if ((is_clicked && is_open && !is_active) || (is_open && !is_active) ||
         (!is_open && !is_active && !is_clicked)) return 0;
     {nk_flags flags = NK_WINDOW_NO_SCROLLBAR;
@@ -32977,6 +34482,7 @@ nk_combo_begin(struct nk_context *ctx, struct nk_window *win,
 
     win->popup.type = NK_PANEL_COMBO;
     win->popup.name = hash;
+    if (!mine) nk_item_pick(&win->popup.combo, hash, index, ctx->item_named);
     return 1;
 }
 NK_API nk_bool
@@ -32989,6 +34495,7 @@ nk_combo_begin_text(struct nk_context *ctx, const char *selected, int len,
 
     enum nk_widget_layout_states s;
     int is_clicked = nk_false;
+    nk_bool pressed;
     struct nk_rect header;
     const struct nk_style_item *background;
     struct nk_text text;
@@ -33003,11 +34510,12 @@ nk_combo_begin_text(struct nk_context *ctx, const char *selected, int len,
     win = ctx->current;
     style = &ctx->style;
     s = nk_widget(&header, ctx);
+    pressed = nk_focus_item(ctx, nk_item_data(ctx, "combo", 5), header, s);
     if (s == NK_WIDGET_INVALID)
         return 0;
 
     in = (win->layout->flags & NK_WINDOW_ROM || s == NK_WIDGET_DISABLED || s == NK_WIDGET_ROM)? 0: &ctx->input;
-    if (nk_button_behavior(&ctx->last_widget_state, header, in, NK_BUTTON_DEFAULT))
+    if (nk_button_behavior(&ctx->last_widget_state, header, in, NK_BUTTON_DEFAULT) || pressed)
         is_clicked = nk_true;
 
     /* draw combo box header background and border */
@@ -33101,6 +34609,7 @@ nk_combo_begin_color(struct nk_context *ctx, struct nk_color color, struct nk_ve
 
     struct nk_rect header;
     int is_clicked = nk_false;
+    nk_bool pressed;
     enum nk_widget_layout_states s;
     const struct nk_style_item *background;
 
@@ -33113,11 +34622,12 @@ nk_combo_begin_color(struct nk_context *ctx, struct nk_color color, struct nk_ve
     win = ctx->current;
     style = &ctx->style;
     s = nk_widget(&header, ctx);
+    pressed = nk_focus_item(ctx, nk_item_data(ctx, "combo", 5), header, s);
     if (s == NK_WIDGET_INVALID)
         return 0;
 
     in = (win->layout->flags & NK_WINDOW_ROM || s == NK_WIDGET_DISABLED || s == NK_WIDGET_ROM)? 0: &ctx->input;
-    if (nk_button_behavior(&ctx->last_widget_state, header, in, NK_BUTTON_DEFAULT))
+    if (nk_button_behavior(&ctx->last_widget_state, header, in, NK_BUTTON_DEFAULT) || pressed)
         is_clicked = nk_true;
 
     /* draw combo box header background and border */
@@ -33192,6 +34702,7 @@ nk_combo_begin_symbol(struct nk_context *ctx, enum nk_symbol_type symbol, struct
 
     struct nk_rect header;
     int is_clicked = nk_false;
+    nk_bool pressed;
     enum nk_widget_layout_states s;
     const struct nk_style_item *background;
     struct nk_color sym_background;
@@ -33206,11 +34717,12 @@ nk_combo_begin_symbol(struct nk_context *ctx, enum nk_symbol_type symbol, struct
     win = ctx->current;
     style = &ctx->style;
     s = nk_widget(&header, ctx);
+    pressed = nk_focus_item(ctx, nk_item_data(ctx, "combo", 5), header, s);
     if (s == NK_WIDGET_INVALID)
         return 0;
 
     in = (win->layout->flags & NK_WINDOW_ROM || s == NK_WIDGET_DISABLED || s == NK_WIDGET_ROM)? 0: &ctx->input;
-    if (nk_button_behavior(&ctx->last_widget_state, header, in, NK_BUTTON_DEFAULT))
+    if (nk_button_behavior(&ctx->last_widget_state, header, in, NK_BUTTON_DEFAULT) || pressed)
         is_clicked = nk_true;
 
     /* draw combo box header background and border */
@@ -33288,6 +34800,7 @@ nk_combo_begin_symbol_text(struct nk_context *ctx, const char *selected, int len
 
     struct nk_rect header;
     int is_clicked = nk_false;
+    nk_bool pressed;
     enum nk_widget_layout_states s;
     const struct nk_style_item *background;
     struct nk_color symbol_color;
@@ -33302,10 +34815,11 @@ nk_combo_begin_symbol_text(struct nk_context *ctx, const char *selected, int len
     win = ctx->current;
     style = &ctx->style;
     s = nk_widget(&header, ctx);
+    pressed = nk_focus_item(ctx, nk_item_data(ctx, "combo", 5), header, s);
     if (!s) return 0;
 
     in = (win->layout->flags & NK_WINDOW_ROM || s == NK_WIDGET_DISABLED || s == NK_WIDGET_ROM)? 0: &ctx->input;
-    if (nk_button_behavior(&ctx->last_widget_state, header, in, NK_BUTTON_DEFAULT))
+    if (nk_button_behavior(&ctx->last_widget_state, header, in, NK_BUTTON_DEFAULT) || pressed)
         is_clicked = nk_true;
 
     /* draw combo box header background and border */
@@ -33393,6 +34907,7 @@ nk_combo_begin_image(struct nk_context *ctx, struct nk_image img, struct nk_vec2
 
     struct nk_rect header;
     int is_clicked = nk_false;
+    nk_bool pressed;
     enum nk_widget_layout_states s;
     const struct nk_style_item *background;
 
@@ -33405,11 +34920,12 @@ nk_combo_begin_image(struct nk_context *ctx, struct nk_image img, struct nk_vec2
     win = ctx->current;
     style = &ctx->style;
     s = nk_widget(&header, ctx);
+    pressed = nk_focus_item(ctx, nk_item_data(ctx, "combo", 5), header, s);
     if (s == NK_WIDGET_INVALID)
         return 0;
 
     in = (win->layout->flags & NK_WINDOW_ROM || s == NK_WIDGET_DISABLED || s == NK_WIDGET_ROM)? 0: &ctx->input;
-    if (nk_button_behavior(&ctx->last_widget_state, header, in, NK_BUTTON_DEFAULT))
+    if (nk_button_behavior(&ctx->last_widget_state, header, in, NK_BUTTON_DEFAULT) || pressed)
         is_clicked = nk_true;
 
     /* draw combo box header background and border */
@@ -33485,6 +35001,7 @@ nk_combo_begin_image_text(struct nk_context *ctx, const char *selected, int len,
 
     struct nk_rect header;
     int is_clicked = nk_false;
+    nk_bool pressed;
     enum nk_widget_layout_states s;
     const struct nk_style_item *background;
     struct nk_text text;
@@ -33498,10 +35015,11 @@ nk_combo_begin_image_text(struct nk_context *ctx, const char *selected, int len,
     win = ctx->current;
     style = &ctx->style;
     s = nk_widget(&header, ctx);
+    pressed = nk_focus_item(ctx, nk_item_data(ctx, "combo", 5), header, s);
     if (!s) return 0;
 
     in = (win->layout->flags & NK_WINDOW_ROM || s == NK_WIDGET_DISABLED || s == NK_WIDGET_ROM)? 0: &ctx->input;
-    if (nk_button_behavior(&ctx->last_widget_state, header, in, NK_BUTTON_DEFAULT))
+    if (nk_button_behavior(&ctx->last_widget_state, header, in, NK_BUTTON_DEFAULT) || pressed)
         is_clicked = nk_true;
 
     /* draw combo box header background and border */
@@ -33638,6 +35156,14 @@ NK_API void nk_combo_close(struct nk_context *ctx)
 {
     nk_contextual_close(ctx);
 }
+/* The first entry tells one list from another; the selected one changes. */
+NK_INTERN void
+nk_combo_name(struct nk_context *ctx, const char *first, int len)
+{
+    if (ctx->next_id) return;
+    nk_item_data(ctx, first, len);
+    ctx->next_id = ctx->item_id;
+}
 NK_API int
 nk_combo(struct nk_context *ctx, const char *const *items, int count,
     int selected, int item_height, struct nk_vec2 size)
@@ -33653,6 +35179,7 @@ nk_combo(struct nk_context *ctx, const char *const *items, int count,
 
     max_height = nk_combo_calc_max_height(ctx, count, item_height);
     size.y = NK_MIN(size.y, max_height);
+    nk_combo_name(ctx, items[0], nk_strlen(items[0]));
     if (nk_combo_begin_label(ctx, items[selected], size)) {
         nk_layout_row_dynamic(ctx, (float)item_height, 1);
         for (i = 0; i < count; ++i) {
@@ -33683,6 +35210,9 @@ nk_combo_separator(struct nk_context *ctx, const char *items_separated_by_separa
 
     /* find selected item */
     current_item = items_separated_by_separator;
+    while (current_item[length] && current_item[length] != separator) length++;
+    nk_combo_name(ctx, current_item, length);
+    length = 0;
     for (i = 0; i < count; ++i) {
         iter = current_item;
         while (*iter && *iter != separator) iter++;
@@ -33728,6 +35258,8 @@ nk_combo_callback(struct nk_context *ctx, void(*item_getter)(void*, int, const c
     max_height = nk_combo_calc_max_height(ctx, count, item_height);
     size.y = NK_MIN(size.y, max_height);
 
+    item_getter(userdata, 0, &item);
+    nk_combo_name(ctx, item, nk_strlen(item));
     item_getter(userdata, selected, &item);
     if (nk_combo_begin_label(ctx, item, size)) {
         nk_layout_row_dynamic(ctx, (float)item_height, 1);

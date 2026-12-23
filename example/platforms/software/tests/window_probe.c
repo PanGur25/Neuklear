@@ -49,6 +49,12 @@ static void report_input(const struct nk_input *in)
             printf("key %s %s%s\n", key_names[i],
                 in->keyboard.keys[i].clicked > 1 ? "tap " : "",
                 in->keyboard.keys[i].down ? "down" : "up");
+    /* letters and numbers by their place, with PROBE_SCANS only */
+    for (i = NK_SCAN_A; i < NK_SCAN_SPACE && getenv("PROBE_SCANS"); ++i)
+        if (in->keyboard.scans[i].clicked)
+            printf("scan %c %s\n",
+                "?abcdefghijklmnopqrstuvwxyz0123456789"[i],
+                in->keyboard.scans[i].down ? "down" : "up");
     for (i = 0; i < NK_BUTTON_MAX; ++i)
         if (in->mouse.buttons[i].clicked)
             printf("button %d %s %d %d\n", i,

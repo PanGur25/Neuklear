@@ -129,6 +129,20 @@ are UTF-8 everywhere. `modules/file_browser` uses all of it.
 system. On Linux this needs X11 or XWayland; a window manager that places all
 windows by itself may put them elsewhere.
 
+### Keys and gamepad
+
+The windows of `neuklear_system.h` tell each key by its place (`nk_input_is_scan_down()`)
+besides the text it types, and `nk_system_key_name()` tells what is written on it. All
+keys are up when another program gets the keyboard.
+
+A gamepad is found by itself, also when it is plugged in later. Windows: XInput, so those
+of the Xbox and those that act like one. Linux: `/dev/input/event*`; the user needs the
+right to read them, which desktops give. macOS: GameController, not yet checked on a real
+Mac. Nothing has to be linked.
+
+The other files of this folder, with their own window code, do not know gamepads; only
+`neuklear_software_x11.h` tells the places of the keys.
+
 ### Input methods
 
 Accents that take two presses and languages like Chinese work through the input

@@ -156,6 +156,7 @@ nk_link_text_styled(struct nk_context *ctx, const struct nk_style_link *style,
     const struct nk_input *in;
     struct nk_rect bounds;
     enum nk_widget_layout_states state;
+    nk_bool pressed;
 
     NK_ASSERT(ctx);
     NK_ASSERT(style);
@@ -166,12 +167,13 @@ nk_link_text_styled(struct nk_context *ctx, const struct nk_style_link *style,
     win = ctx->current;
     layout = win->layout;
     state = nk_widget(&bounds, ctx);
+    pressed = nk_focus_item(ctx, nk_item_data(ctx, title, len), bounds, state);
 
     if (!state) return 0;
     in = (state == NK_WIDGET_ROM || state == NK_WIDGET_DISABLED || layout->flags & NK_WINDOW_ROM) ? 0 : &ctx->input;
     return nk_do_link(&ctx->last_widget_state, &win->buffer, bounds,
                     title, len, align, style, in, ctx->style.font,
-                    ctx->style.window.background);
+                    ctx->style.window.background) || pressed;
 }
 NK_API nk_bool
 nk_link_text(struct nk_context *ctx, const char *title, int len, nk_flags align)

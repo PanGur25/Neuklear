@@ -97,6 +97,15 @@ NK_API int nk_system_begin_frame(struct nk_system *p);
 NK_API void nk_system_end_frame(struct nk_system *p,
     struct nk_color background);
 
+/* ------------------------------------------------------------------ keys */
+
+/* What is written on a key in the layout the user has now, for a menu with the
+ * controls of a game: NK_SCAN_W is "W", "Z" on a French keyboard, and a Cyrillic
+ * letter on a Ukrainian one. Keys that type nothing, and those whose letter is not
+ * known, have the name of nk_scan_name(). On macOS that is so for all of them.
+ * UTF-8; the text stays valid until the next call. */
+NK_API const char *nk_system_key_name(struct nk_system *p, enum nk_scans key);
+
 /* ------------------------------------------------------------------ time */
 
 /* Seconds since some fixed moment. Never goes back. */
@@ -203,6 +212,22 @@ nkp_wait_for_next_frame(double frame_start)
     const double left = frame_start + 1.0 / NK_SYSTEM_FPS -
         nk_system_time();
     if (left > 0) nk_system_sleep(left);
+}
+
+/* The keys whose name depends on the layout. */
+static int
+nkp_key_types(enum nk_scans key)
+{
+    return (key >= NK_SCAN_A && key <= NK_SCAN_9) ||
+        (key >= NK_SCAN_MINUS && key <= NK_SCAN_EXTRA);
+}
+
+static const char*
+nkp_key_name(char name[NK_UTF_SIZE + 1], enum nk_scans key, nk_rune character)
+{
+    if (!character) return nk_scan_name(key);
+    name[nk_utf_encode(character, name, NK_UTF_SIZE)] = 0;
+    return name;
 }
 
 NK_API void*

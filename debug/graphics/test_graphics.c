@@ -441,29 +441,7 @@ test_way(void)
 }
 
 #ifdef _WIN32
-/* Runs this program once more, on a desktop that is never shown: there the mouse
- * of the user cannot reach it. */
-static int
-run_hidden(void)
-{
-    static char desktop[] = "neuklear_test_graphics";
-    STARTUPINFOA start;
-    PROCESS_INFORMATION process;
-    DWORD code = EXIT_FAILURE;
-    HDESK hidden = CreateDesktopA(desktop, 0, 0, 0, GENERIC_ALL, 0);
-    memset(&start, 0, sizeof(start));
-    start.cb = sizeof(start);
-    start.lpDesktop = desktop;
-    SetEnvironmentVariableA("NEUKLEAR_TEST_HIDDEN", "1");
-    if (hidden && CreateProcessA(0, GetCommandLineA(), 0, 0, TRUE, 0, 0, 0,
-        &start, &process)) {
-        WaitForSingleObject(process.hProcess, INFINITE);
-        GetExitCodeProcess(process.hProcess, &code);
-    } else {
-        printf("no hidden desktop\n");
-    }
-    return (int)code;
-}
+#include "../hidden_desktop.h"
 #endif
 
 int
@@ -472,7 +450,7 @@ main(int argc, char **argv)
     int i;
     if (argc > 1) save_as = argv[1];
 #ifdef _WIN32
-    if (!getenv("NEUKLEAR_TEST_HIDDEN")) return run_hidden();
+    if (!is_hidden()) return run_hidden();
 #endif
     for (i = 0; ways[i]; ++i) {
         way = ways[i];

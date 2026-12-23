@@ -353,6 +353,13 @@ NK_GLOBAL const struct nk_style_field nk_style_window_fields[] = {
     NK_STYLE_FIELD(nk_style_window, tooltip_delay, FACTOR),
     NK_STYLE_LAST
 };
+NK_GLOBAL const struct nk_style_field nk_style_focus_fields[] = {
+    NK_STYLE_FIELD(nk_style_focus, color, COLOR),
+    NK_STYLE_FIELD(nk_style_focus, border, NUMBER),
+    NK_STYLE_FIELD(nk_style_focus, rounding, NUMBER),
+    NK_STYLE_FIELD(nk_style_focus, spacing, NUMBER),
+    NK_STYLE_LAST
+};
 NK_GLOBAL const struct nk_style_field nk_style_dock_fields[] = {
     NK_STYLE_FIELD(nk_style_dock, background, COLOR),
     NK_STYLE_FIELD(nk_style_dock, border_color, COLOR),
@@ -412,6 +419,7 @@ NK_GLOBAL const struct nk_style_field nk_style_fields[] = {
     NK_STYLE_PART(nk_style, combo, nk_style_combo_fields),
     NK_STYLE_PART(nk_style, window, nk_style_window_fields),
     NK_STYLE_PART(nk_style, dock, nk_style_dock_fields),
+    NK_STYLE_PART(nk_style, focus, nk_style_focus_fields),
     NK_STYLE_LAST
 };
 

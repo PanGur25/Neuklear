@@ -141,10 +141,18 @@ nk_progress(struct nk_context *ctx, nk_size *cur, nk_size max, nk_bool is_modify
     style = &ctx->style;
     layout = win->layout;
     state = nk_widget(&bounds, ctx);
+    if (is_modifyable)
+        nk_focus_item(ctx, nk_item_address(ctx, cur), bounds, state);
     if (!state) return 0;
 
     in = (state == NK_WIDGET_ROM || state == NK_WIDGET_DISABLED || layout->flags & NK_WINDOW_ROM) ? 0 : &ctx->input;
     old_value = *cur;
+    if (is_modifyable) {
+        const nk_size step = NK_MAX(max / 20, 1);
+        const int steps = nk_focus_step(ctx);
+        if (steps < 0) *cur = *cur > step ? *cur - step : 0;
+        if (steps > 0) *cur = NK_MIN(*cur + step, max);
+    }
     *cur = nk_do_progress(&ctx->last_widget_state, &win->buffer, bounds,
             *cur, max, is_modifyable, &style->progress, in);
     return (*cur != old_value);

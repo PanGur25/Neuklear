@@ -31,6 +31,8 @@ nk_combo_begin(struct nk_context *ctx, struct nk_window *win,
     int is_active = 0;
     struct nk_rect body;
     nk_hash hash;
+    unsigned int index;
+    nk_bool mine;
 
     NK_ASSERT(ctx);
     NK_ASSERT(ctx->current);
@@ -44,9 +46,11 @@ nk_combo_begin(struct nk_context *ctx, struct nk_window *win,
     body.y = header.y + header.h-ctx->style.window.combo_border;
     body.h = size.y;
 
-    hash = win->popup.combo_count++;
+    hash = ctx->item_id;
+    index = win->popup.combo.count;
+    mine = nk_item_find(&win->popup.combo, hash);
     is_open = (popup) ? nk_true:nk_false;
-    is_active = (popup && (win->popup.name == hash) && win->popup.type == NK_PANEL_COMBO);
+    is_active = (popup && mine && win->popup.type == NK_PANEL_COMBO);
     if ((is_clicked && is_open && !is_active) || (is_open && !is_active) ||
         (!is_open && !is_active && !is_clicked)) return 0;
     {nk_flags flags = NK_WINDOW_NO_SCROLLBAR;
@@ -63,6 +67,7 @@ nk_combo_begin(struct nk_context *ctx, struct nk_window *win,
 
     win->popup.type = NK_PANEL_COMBO;
     win->popup.name = hash;
+    if (!mine) nk_item_pick(&win->popup.combo, hash, index, ctx->item_named);
     return 1;
 }
 NK_API nk_bool
@@ -75,6 +80,7 @@ nk_combo_begin_text(struct nk_context *ctx, const char *selected, int len,
 
     enum nk_widget_layout_states s;
     int is_clicked = nk_false;
+    nk_bool pressed;
     struct nk_rect header;
     const struct nk_style_item *background;
     struct nk_text text;
@@ -89,11 +95,12 @@ nk_combo_begin_text(struct nk_context *ctx, const char *selected, int len,
     win = ctx->current;
     style = &ctx->style;
     s = nk_widget(&header, ctx);
+    pressed = nk_focus_item(ctx, nk_item_data(ctx, "combo", 5), header, s);
     if (s == NK_WIDGET_INVALID)
         return 0;
 
     in = (win->layout->flags & NK_WINDOW_ROM || s == NK_WIDGET_DISABLED || s == NK_WIDGET_ROM)? 0: &ctx->input;
-    if (nk_button_behavior(&ctx->last_widget_state, header, in, NK_BUTTON_DEFAULT))
+    if (nk_button_behavior(&ctx->last_widget_state, header, in, NK_BUTTON_DEFAULT) || pressed)
         is_clicked = nk_true;
 
     /* draw combo box header background and border */
@@ -187,6 +194,7 @@ nk_combo_begin_color(struct nk_context *ctx, struct nk_color color, struct nk_ve
 
     struct nk_rect header;
     int is_clicked = nk_false;
+    nk_bool pressed;
     enum nk_widget_layout_states s;
     const struct nk_style_item *background;
 
@@ -199,11 +207,12 @@ nk_combo_begin_color(struct nk_context *ctx, struct nk_color color, struct nk_ve
     win = ctx->current;
     style = &ctx->style;
     s = nk_widget(&header, ctx);
+    pressed = nk_focus_item(ctx, nk_item_data(ctx, "combo", 5), header, s);
     if (s == NK_WIDGET_INVALID)
         return 0;
 
     in = (win->layout->flags & NK_WINDOW_ROM || s == NK_WIDGET_DISABLED || s == NK_WIDGET_ROM)? 0: &ctx->input;
-    if (nk_button_behavior(&ctx->last_widget_state, header, in, NK_BUTTON_DEFAULT))
+    if (nk_button_behavior(&ctx->last_widget_state, header, in, NK_BUTTON_DEFAULT) || pressed)
         is_clicked = nk_true;
 
     /* draw combo box header background and border */
@@ -278,6 +287,7 @@ nk_combo_begin_symbol(struct nk_context *ctx, enum nk_symbol_type symbol, struct
 
     struct nk_rect header;
     int is_clicked = nk_false;
+    nk_bool pressed;
     enum nk_widget_layout_states s;
     const struct nk_style_item *background;
     struct nk_color sym_background;
@@ -292,11 +302,12 @@ nk_combo_begin_symbol(struct nk_context *ctx, enum nk_symbol_type symbol, struct
     win = ctx->current;
     style = &ctx->style;
     s = nk_widget(&header, ctx);
+    pressed = nk_focus_item(ctx, nk_item_data(ctx, "combo", 5), header, s);
     if (s == NK_WIDGET_INVALID)
         return 0;
 
     in = (win->layout->flags & NK_WINDOW_ROM || s == NK_WIDGET_DISABLED || s == NK_WIDGET_ROM)? 0: &ctx->input;
-    if (nk_button_behavior(&ctx->last_widget_state, header, in, NK_BUTTON_DEFAULT))
+    if (nk_button_behavior(&ctx->last_widget_state, header, in, NK_BUTTON_DEFAULT) || pressed)
         is_clicked = nk_true;
 
     /* draw combo box header background and border */
@@ -374,6 +385,7 @@ nk_combo_begin_symbol_text(struct nk_context *ctx, const char *selected, int len
 
     struct nk_rect header;
     int is_clicked = nk_false;
+    nk_bool pressed;
     enum nk_widget_layout_states s;
     const struct nk_style_item *background;
     struct nk_color symbol_color;
@@ -388,10 +400,11 @@ nk_combo_begin_symbol_text(struct nk_context *ctx, const char *selected, int len
     win = ctx->current;
     style = &ctx->style;
     s = nk_widget(&header, ctx);
+    pressed = nk_focus_item(ctx, nk_item_data(ctx, "combo", 5), header, s);
     if (!s) return 0;
 
     in = (win->layout->flags & NK_WINDOW_ROM || s == NK_WIDGET_DISABLED || s == NK_WIDGET_ROM)? 0: &ctx->input;
-    if (nk_button_behavior(&ctx->last_widget_state, header, in, NK_BUTTON_DEFAULT))
+    if (nk_button_behavior(&ctx->last_widget_state, header, in, NK_BUTTON_DEFAULT) || pressed)
         is_clicked = nk_true;
 
     /* draw combo box header background and border */
@@ -479,6 +492,7 @@ nk_combo_begin_image(struct nk_context *ctx, struct nk_image img, struct nk_vec2
 
     struct nk_rect header;
     int is_clicked = nk_false;
+    nk_bool pressed;
     enum nk_widget_layout_states s;
     const struct nk_style_item *background;
 
@@ -491,11 +505,12 @@ nk_combo_begin_image(struct nk_context *ctx, struct nk_image img, struct nk_vec2
     win = ctx->current;
     style = &ctx->style;
     s = nk_widget(&header, ctx);
+    pressed = nk_focus_item(ctx, nk_item_data(ctx, "combo", 5), header, s);
     if (s == NK_WIDGET_INVALID)
         return 0;
 
     in = (win->layout->flags & NK_WINDOW_ROM || s == NK_WIDGET_DISABLED || s == NK_WIDGET_ROM)? 0: &ctx->input;
-    if (nk_button_behavior(&ctx->last_widget_state, header, in, NK_BUTTON_DEFAULT))
+    if (nk_button_behavior(&ctx->last_widget_state, header, in, NK_BUTTON_DEFAULT) || pressed)
         is_clicked = nk_true;
 
     /* draw combo box header background and border */
@@ -571,6 +586,7 @@ nk_combo_begin_image_text(struct nk_context *ctx, const char *selected, int len,
 
     struct nk_rect header;
     int is_clicked = nk_false;
+    nk_bool pressed;
     enum nk_widget_layout_states s;
     const struct nk_style_item *background;
     struct nk_text text;
@@ -584,10 +600,11 @@ nk_combo_begin_image_text(struct nk_context *ctx, const char *selected, int len,
     win = ctx->current;
     style = &ctx->style;
     s = nk_widget(&header, ctx);
+    pressed = nk_focus_item(ctx, nk_item_data(ctx, "combo", 5), header, s);
     if (!s) return 0;
 
     in = (win->layout->flags & NK_WINDOW_ROM || s == NK_WIDGET_DISABLED || s == NK_WIDGET_ROM)? 0: &ctx->input;
-    if (nk_button_behavior(&ctx->last_widget_state, header, in, NK_BUTTON_DEFAULT))
+    if (nk_button_behavior(&ctx->last_widget_state, header, in, NK_BUTTON_DEFAULT) || pressed)
         is_clicked = nk_true;
 
     /* draw combo box header background and border */
@@ -724,6 +741,14 @@ NK_API void nk_combo_close(struct nk_context *ctx)
 {
     nk_contextual_close(ctx);
 }
+/* The first entry tells one list from another; the selected one changes. */
+NK_INTERN void
+nk_combo_name(struct nk_context *ctx, const char *first, int len)
+{
+    if (ctx->next_id) return;
+    nk_item_data(ctx, first, len);
+    ctx->next_id = ctx->item_id;
+}
 NK_API int
 nk_combo(struct nk_context *ctx, const char *const *items, int count,
     int selected, int item_height, struct nk_vec2 size)
@@ -739,6 +764,7 @@ nk_combo(struct nk_context *ctx, const char *const *items, int count,
 
     max_height = nk_combo_calc_max_height(ctx, count, item_height);
     size.y = NK_MIN(size.y, max_height);
+    nk_combo_name(ctx, items[0], nk_strlen(items[0]));
     if (nk_combo_begin_label(ctx, items[selected], size)) {
         nk_layout_row_dynamic(ctx, (float)item_height, 1);
         for (i = 0; i < count; ++i) {
@@ -769,6 +795,9 @@ nk_combo_separator(struct nk_context *ctx, const char *items_separated_by_separa
 
     /* find selected item */
     current_item = items_separated_by_separator;
+    while (current_item[length] && current_item[length] != separator) length++;
+    nk_combo_name(ctx, current_item, length);
+    length = 0;
     for (i = 0; i < count; ++i) {
         iter = current_item;
         while (*iter && *iter != separator) iter++;
@@ -814,6 +843,8 @@ nk_combo_callback(struct nk_context *ctx, void(*item_getter)(void*, int, const c
     max_height = nk_combo_calc_max_height(ctx, count, item_height);
     size.y = NK_MIN(size.y, max_height);
 
+    item_getter(userdata, 0, &item);
+    nk_combo_name(ctx, item, nk_strlen(item));
     item_getter(userdata, selected, &item);
     if (nk_combo_begin_label(ctx, item, size)) {
         nk_layout_row_dynamic(ctx, (float)item_height, 1);

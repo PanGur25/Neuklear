@@ -19,6 +19,10 @@ nk_contextual_begin(struct nk_context *ctx, nk_flags flags, struct nk_vec2 size,
     int is_clicked = 0;
     int is_open = 0;
     int ret = 0;
+    nk_bool by_focus, mine;
+    const nk_hash id = nk_id(ctx, "contextual"); /* it has no label */
+    struct nk_item *opened;
+    unsigned int index;
 
     NK_ASSERT(ctx);
     NK_ASSERT(ctx->current);
@@ -27,7 +31,9 @@ nk_contextual_begin(struct nk_context *ctx, nk_flags flags, struct nk_vec2 size,
         return 0;
 
     win = ctx->current;
-    ++win->popup.con_count;
+    opened = &win->popup.contextual;
+    index = opened->count;
+    mine = nk_item_find(opened, id);
     if (ctx->current != ctx->active)
         return 0;
 
@@ -36,19 +42,24 @@ nk_contextual_begin(struct nk_context *ctx, nk_flags flags, struct nk_vec2 size,
     is_open = (popup && win->popup.type == NK_PANEL_CONTEXTUAL);
     in = win->widgets_disabled ? 0 : &ctx->input;
     if (in) {
-        is_clicked = nk_input_mouse_clicked(in, NK_BUTTON_RIGHT, trigger_bounds);
-        if (win->popup.active_con && win->popup.con_count != win->popup.active_con)
+        by_focus = !is_open && nk_focus_menu(ctx, trigger_bounds);
+        is_clicked = by_focus ||
+            nk_input_mouse_clicked(in, NK_BUTTON_RIGHT, trigger_bounds);
+        if (opened->id && !mine)
             return 0;
-        if (!is_open && win->popup.active_con)
-            win->popup.active_con = 0;
+        if (!is_open)
+            opened->id = 0;
         if ((!is_open && !is_clicked))
             return 0;
 
         /* calculate contextual position on click; keep the click as the
          * anchor every frame (combo/menu re-fit from the trigger). */
-        win->popup.active_con = win->popup.con_count;
+        if (!opened->id) nk_item_pick(opened, id, index, nk_false);
         {struct nk_rect anchor;
-        if (is_clicked) {
+        if (by_focus) {
+            anchor.x = win->focus.bounds.x;
+            anchor.y = win->focus.bounds.y + win->focus.bounds.h;
+        } else if (is_clicked) {
             anchor.x = in->mouse.pos.x;
             anchor.y = in->mouse.pos.y;
         } else {
@@ -76,7 +87,7 @@ nk_contextual_begin(struct nk_context *ctx, nk_flags flags, struct nk_vec2 size,
             win->popup.type = NK_PANEL_CONTEXTUAL;
             win->popup.header = anchor;
         } else {
-            win->popup.active_con = 0;
+            opened->id = 0;
             win->popup.type = NK_PANEL_NONE;
             if (win->popup.win)
                 win->popup.win->flags = 0;
@@ -94,6 +105,7 @@ nk_contextual_item_text(struct nk_context *ctx, const char *text, int len,
 
     struct nk_rect bounds;
     enum nk_widget_layout_states state;
+    nk_bool pressed;
 
     NK_ASSERT(ctx);
     NK_ASSERT(ctx->current);
@@ -104,11 +116,12 @@ nk_contextual_item_text(struct nk_context *ctx, const char *text, int len,
     win = ctx->current;
     style = &ctx->style;
     state = nk_widget(&bounds, ctx);
+    pressed = nk_focus_item(ctx, nk_item_data(ctx, text, len), bounds, state);
     if (!state) return nk_false;
 
     in = (state == NK_WIDGET_ROM || win->layout->flags & NK_WINDOW_ROM) ? 0 : &ctx->input;
     if (nk_do_button_text(&ctx->last_widget_state, &win->buffer, bounds,
-        text, len, alignment, NK_BUTTON_DEFAULT, &style->contextual_button, in, style->font)) {
+        text, len, alignment, NK_BUTTON_DEFAULT, &style->contextual_button, in, style->font) || pressed) {
         nk_contextual_close(ctx);
         return nk_true;
     }
@@ -129,6 +142,7 @@ nk_contextual_item_image_text(struct nk_context *ctx, struct nk_image img,
 
     struct nk_rect bounds;
     enum nk_widget_layout_states state;
+    nk_bool pressed;
 
     NK_ASSERT(ctx);
     NK_ASSERT(ctx->current);
@@ -139,11 +153,12 @@ nk_contextual_item_image_text(struct nk_context *ctx, struct nk_image img,
     win = ctx->current;
     style = &ctx->style;
     state = nk_widget(&bounds, ctx);
+    pressed = nk_focus_item(ctx, nk_item_data(ctx, text, len), bounds, state);
     if (!state) return nk_false;
 
     in = (state == NK_WIDGET_ROM || win->layout->flags & NK_WINDOW_ROM) ? 0 : &ctx->input;
     if (nk_do_button_text_image(&ctx->last_widget_state, &win->buffer, bounds,
-        img, text, len, align, NK_BUTTON_DEFAULT, &style->contextual_button, style->font, in)){
+        img, text, len, align, NK_BUTTON_DEFAULT, &style->contextual_button, style->font, in) || pressed) {
         nk_contextual_close(ctx);
         return nk_true;
     }
@@ -165,6 +180,7 @@ nk_contextual_item_symbol_text(struct nk_context *ctx, enum nk_symbol_type symbo
 
     struct nk_rect bounds;
     enum nk_widget_layout_states state;
+    nk_bool pressed;
 
     NK_ASSERT(ctx);
     NK_ASSERT(ctx->current);
@@ -175,11 +191,12 @@ nk_contextual_item_symbol_text(struct nk_context *ctx, enum nk_symbol_type symbo
     win = ctx->current;
     style = &ctx->style;
     state = nk_widget(&bounds, ctx);
+    pressed = nk_focus_item(ctx, nk_item_data(ctx, text, len), bounds, state);
     if (!state) return nk_false;
 
     in = (state == NK_WIDGET_ROM || win->layout->flags & NK_WINDOW_ROM) ? 0 : &ctx->input;
     if (nk_do_button_text_symbol(&ctx->last_widget_state, &win->buffer, bounds,
-        symbol, text, len, align, NK_BUTTON_DEFAULT, &style->contextual_button, style->font, in)) {
+        symbol, text, len, align, NK_BUTTON_DEFAULT, &style->contextual_button, style->font, in) || pressed) {
         nk_contextual_close(ctx);
         return nk_true;
     }

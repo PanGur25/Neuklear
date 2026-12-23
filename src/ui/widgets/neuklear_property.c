@@ -152,6 +152,20 @@ nk_property_save(struct nk_property_variant *variant, char *buffer, int len)
         break;
     }
 }
+NK_INTERN void
+nk_property_step(struct nk_property_variant *variant, int steps)
+{
+    if (!steps) return;
+    switch (variant->kind) {
+    default: break;
+    case NK_PROPERTY_INT:
+        variant->value.i = NK_CLAMP(variant->min_value.i, variant->value.i + steps * variant->step.i, variant->max_value.i); break;
+    case NK_PROPERTY_FLOAT:
+        variant->value.f = NK_CLAMP(variant->min_value.f, variant->value.f + (float)steps * variant->step.f, variant->max_value.f); break;
+    case NK_PROPERTY_DOUBLE:
+        variant->value.d = NK_CLAMP(variant->min_value.d, variant->value.d + steps * variant->step.d, variant->max_value.d); break;
+    }
+}
 NK_LIB void
 nk_do_property(nk_flags *ws,
     struct nk_command_buffer *out, struct nk_rect property,
@@ -245,36 +259,19 @@ nk_do_property(nk_flags *ws,
     /* update property */
     old = (*state == NK_PROPERTY_EDIT);
     nk_property_behavior(ws, in, property, label, edit, empty, state, variant, inc_per_pixel);
+    if (*state == NK_PROPERTY_BEGIN) *state = NK_PROPERTY_EDIT;
 
     /* draw property */
     if (style->draw_begin) style->draw_begin(out, style->userdata);
     nk_draw_property(out, style, &property, &label, *ws, name, name_len, font);
     if (style->draw_end) style->draw_end(out, style->userdata);
 
-    /* execute right button  */
-    if (nk_do_button_symbol(ws, out, left, style->sym_left, behavior, &style->dec_button, in, font)) {
-        switch (variant->kind) {
-        default: break;
-        case NK_PROPERTY_INT:
-            variant->value.i = NK_CLAMP(variant->min_value.i, variant->value.i - variant->step.i, variant->max_value.i); break;
-        case NK_PROPERTY_FLOAT:
-            variant->value.f = NK_CLAMP(variant->min_value.f, variant->value.f - variant->step.f, variant->max_value.f); break;
-        case NK_PROPERTY_DOUBLE:
-            variant->value.d = NK_CLAMP(variant->min_value.d, variant->value.d - variant->step.d, variant->max_value.d); break;
-        }
-    }
     /* execute left button  */
-    if (nk_do_button_symbol(ws, out, right, style->sym_right, behavior, &style->inc_button, in, font)) {
-        switch (variant->kind) {
-        default: break;
-        case NK_PROPERTY_INT:
-            variant->value.i = NK_CLAMP(variant->min_value.i, variant->value.i + variant->step.i, variant->max_value.i); break;
-        case NK_PROPERTY_FLOAT:
-            variant->value.f = NK_CLAMP(variant->min_value.f, variant->value.f + variant->step.f, variant->max_value.f); break;
-        case NK_PROPERTY_DOUBLE:
-            variant->value.d = NK_CLAMP(variant->min_value.d, variant->value.d + variant->step.d, variant->max_value.d); break;
-        }
-    }
+    if (nk_do_button_symbol(ws, out, left, style->sym_left, behavior, &style->dec_button, in, font))
+        nk_property_step(variant, -1);
+    /* execute right button  */
+    if (nk_do_button_symbol(ws, out, right, style->sym_right, behavior, &style->inc_button, in, font))
+        nk_property_step(variant, 1);
     if (!old && (*state == NK_PROPERTY_EDIT)) {
         /* property has been activated so setup buffer */
         NK_MEMCPY(buffer, dst, (nk_size)*length);
@@ -358,7 +355,8 @@ nk_property(struct nk_context *ctx, const char *name, struct nk_property_variant
 
     struct nk_rect bounds;
     enum nk_widget_layout_states s;
-    nk_bool hot;
+    nk_bool hot, was_hot, begin;
+    unsigned int index;
 
     int *state = 0;
     nk_hash hash = 0;
@@ -387,22 +385,23 @@ nk_property(struct nk_context *ctx, const char *name, struct nk_property_variant
     layout = win->layout;
     style = &ctx->style;
     s = nk_widget(&bounds, ctx);
-    if (!s) return;
+    hash = nk_item_data(ctx, name, nk_strlen(name));
+    begin = nk_focus_item(ctx, hash, bounds, s);
+    index = win->property.item.count;
+    was_hot = nk_item_find(&win->property.prev_item, hash);
+    hot = nk_item_find(&win->property.item, hash) && win->property.active;
 
-    /* calculate hash from name */
-    if (name[0] == '#') {
-        hash = nk_murmur_hash(name, (int)nk_strlen(name), win->property.seq++);
-        name++; /* special number hash */
-    } else hash = nk_murmur_hash(name, (int)nk_strlen(name), 42);
+    if (!s) return;
+    if (name[0] == '#') name++; /* means that the name is not shown */
 
     /* check if property is previously hot */
-    if (win->property.prev_state == NK_PROPERTY_EDIT && hash == win->property.prev_name) {
+    if (win->property.prev_state == NK_PROPERTY_EDIT && was_hot) {
         nk_property_save(variant, win->property.prev_buffer, win->property.prev_length);
         win->property.prev_state = NK_PROPERTY_DEFAULT;
+        win->property.prev_item.id = 0;
     }
 
     /* check if property is currently hot item */
-    hot = win->property.active && hash == win->property.name;
     if (hot) {
         buffer = win->property.buffer;
         len = &win->property.length;
@@ -419,22 +418,41 @@ nk_property(struct nk_context *ctx, const char *name, struct nk_property_variant
         select_end = &dummy_select_end;
     }
 
+    /* keyboard and gamepad */
+    if (hot && *state == NK_PROPERTY_EDIT && nk_focus_leaves(ctx)) {
+        nk_property_save(variant, buffer, *len);
+        *state = NK_PROPERTY_DEFAULT;
+        win->property.active = 0;
+        hot = nk_false;
+    }
+    if (s == NK_WIDGET_DISABLED || *state != NK_PROPERTY_DEFAULT) begin = nk_false;
+    else {
+        if (nk_focus_begins(ctx)) begin = nk_true;
+        nk_property_step(variant, nk_focus_step(ctx));
+    }
+
     /* execute property widget */
     old_state = *state;
     prev_state = win->property.state;
     ctx->text_edit.clip = ctx->clip;
-    in = ((s == NK_WIDGET_ROM && !win->property.active) ||
+    in = ((s == NK_WIDGET_ROM && !win->property.active && !begin) ||
         layout->flags & NK_WINDOW_ROM || s == NK_WIDGET_DISABLED) ? 0 : &ctx->input;
+    if (begin && in) *state = NK_PROPERTY_BEGIN;
     nk_do_property(&ctx->last_widget_state, &win->buffer, bounds, name,
         variant, inc_per_pixel, buffer, len, state, cursor, select_begin,
         select_end, &style->property, filter, in, style->font, &ctx->text_edit,
         ctx->button_behavior);
+    if (begin && in) { /* the first letter replaces the old number */
+        *select_begin = 0;
+        *select_end = *len;
+    }
+    if (in && *state == NK_PROPERTY_EDIT) ctx->typing_found = nk_true;
 
     if (in && *state != NK_PROPERTY_DEFAULT && !hot) {
         /* another property was active */
-        if (win->property.active /* && hash != win->property.name */) {
+        if (win->property.active) {
             win->property.prev_state = prev_state;
-            win->property.prev_name = win->property.name;
+            win->property.prev_item = win->property.item;
             win->property.prev_length = win->property.length;
             NK_MEMCPY(win->property.prev_buffer, win->property.buffer, (nk_size)win->property.length);
         }
@@ -444,7 +462,7 @@ nk_property(struct nk_context *ctx, const char *name, struct nk_property_variant
         win->property.length = *len;
         win->property.cursor = *cursor;
         win->property.state = *state;
-        win->property.name = hash;
+        nk_item_pick(&win->property.item, hash, index, ctx->item_named);
         win->property.select_start = *select_begin;
         win->property.select_end = *select_end;
         if (*state == NK_PROPERTY_DRAG) {

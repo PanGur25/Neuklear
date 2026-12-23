@@ -14,7 +14,7 @@ for i in $(seq 50); do xdotool getdisplaygeometry >/dev/null 2>&1 && break; slee
 openbox >$DIR/openbox 2>&1 & WM=$!
 xev -geometry 100x100+600+400 >/dev/null 2>&1 & OTHER=$!
 setxkbmap -layout us,ua -option grp:caps_toggle
-"$@" >$LOG 2>$ERR & PROBE=$!
+PROBE_SCANS=1 "$@" >$LOG 2>$ERR & PROBE=$!
 WID=$(xdotool search --sync --onlyvisible --name '^Probe' | head -1)
 xdotool windowfocus --sync $WID
 
@@ -39,6 +39,16 @@ K() { xdotool "$@"; }
 
 mark; for k in a b c; do K key $k; done
 expect "Latin text" "text [abc]"
+if [ $KIND = xlib ]; then # keys by their place, in both layouts
+  mark; $RAW d25; sleep .1; $RAW d40; sleep .1; $RAW u25; sleep .1; $RAW u40
+  expect "W and D held together" "scan w down" "scan d down" "scan w up" "scan d up"
+  mark; $RAW k66; $RAW k25 k10; $RAW k66
+  expect "W and 1 in the Ukrainian layout" "scan w up" "scan 1 up"
+  mark; $RAW d25; sleep .1
+  xdotool windowfocus --sync $(xdotool search --name 'Event Tester' | head -1)
+  expect "released with the focus" "scan w down" "scan w up"
+  $RAW u25; xdotool windowfocus --sync $WID; sleep .2
+fi
 sleep 1; mark; $RAW d37 k54 u37
 expect "Ctrl+C" "key ctrl down" "key copy down" "key copy up" "key ctrl up"
 mark; K keydown 37; K keydown 55; K keyup 37; sleep .1; K keyup 55

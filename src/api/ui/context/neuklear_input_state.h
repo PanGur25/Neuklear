@@ -28,13 +28,20 @@ struct nk_key {
 };
 struct nk_keyboard {
     struct nk_key keys[NK_KEY_MAX];
+    struct nk_key scans[NK_SCAN_MAX];
+    unsigned char letters[NK_SCAN_MAX]; /**< see nk_input_scan_letter */
     char text[NK_INPUT_MAX];
     int text_len;
 };
 
+struct nk_pad {
+    struct nk_key keys[NK_PAD_MAX];
+    struct nk_vec2 sticks[2]; /**< left and right, -1 to 1, right and down */
+};
 struct nk_input {
     struct nk_keyboard keyboard;
     struct nk_mouse mouse;
+    struct nk_pad pad;
 };
 
 NK_API nk_bool nk_input_has_mouse_click(const struct nk_input*, enum nk_buttons);
@@ -58,3 +65,9 @@ NK_API nk_bool nk_input_is_mouse_released(const struct nk_input*, enum nk_button
 NK_API nk_bool nk_input_is_key_pressed(const struct nk_input*, enum nk_keys);
 NK_API nk_bool nk_input_is_key_released(const struct nk_input*, enum nk_keys);
 NK_API nk_bool nk_input_is_key_down(const struct nk_input*, enum nk_keys);
+NK_API nk_bool nk_input_is_scan_pressed(const struct nk_input*, enum nk_scans);
+NK_API nk_bool nk_input_is_scan_released(const struct nk_input*, enum nk_scans);
+NK_API nk_bool nk_input_is_scan_down(const struct nk_input*, enum nk_scans);
+NK_API nk_bool nk_input_is_pad_pressed(const struct nk_input*, enum nk_pads);
+NK_API nk_bool nk_input_is_pad_released(const struct nk_input*, enum nk_pads);
+NK_API nk_bool nk_input_is_pad_down(const struct nk_input*, enum nk_pads);

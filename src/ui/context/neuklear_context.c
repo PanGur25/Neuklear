@@ -143,6 +143,15 @@ nk_clear(struct nk_context *ctx)
     ctx->surface = ctx->mouse_surface = 0;
     ctx->has_caret = ctx->caret_found;
     ctx->caret_found = nk_false;
+    ctx->is_typing = ctx->typing_found;
+    ctx->typing_found = nk_false;
+    ctx->keeps_tab = ctx->keeps_tab_found;
+    ctx->keeps_tab_found = nk_false;
+    ctx->next_id = 0;
+    ctx->item_address = 0;
+    ctx->scope_count = 0;
+    nk_focus_forget(ctx);
+    nk_hotkey_end(ctx);
     if (!ctx->has_caret) ctx->composing_len = 0;
     ctx->memory.calls = 0;
     ctx->last_widget_state = 0;

@@ -46,6 +46,9 @@ test:
 	$(CC) -g -O1 -Wall -Wextra -Wno-unused-function -fsanitize=address,undefined debug/test_memory.c -o debug/bin/test_memory -lm
 	$(CC) -g -O1 -Wall -Wextra -Wno-unused-function -fsanitize=address,undefined debug/test_text.c -o debug/bin/test_text -lm
 	$(CC) -g -O1 -Wall -Wextra -Wno-unused-function -fsanitize=address,undefined debug/test_input.c -o debug/bin/test_input -lm
+	$(CC) -g -O1 -Wall -Wextra -Wno-unused-function -fsanitize=address,undefined debug/test_keys.c -o debug/bin/test_keys -lm
+	$(CC) -g -O1 -Wall -Wextra -Wno-unused-function -fsanitize=address,undefined debug/test_focus.c -o debug/bin/test_focus -lm
+	$(CC) -g -O1 -Wall -Wextra -Wno-unused-function -fsanitize=address,undefined debug/test_focus_random.c -o debug/bin/test_focus_random -lm
 	$(CC) -g -O1 -Wall -Wextra -Wno-unused-function -fsanitize=address,undefined debug/test_software.c -o debug/bin/test_software -lm
 	$(CC) -g -O1 -Wall -Wextra -Wno-unused-function -fsanitize=address,undefined debug/test_dock.c -o debug/bin/test_dock -lm
 	$(CC) -g -O1 -Wall -Wextra -Wno-unused-function -fsanitize=address,undefined debug/test_style.c -o debug/bin/test_style -lm
@@ -56,6 +59,9 @@ test:
 	debug/bin/test_memory
 	debug/bin/test_text
 	debug/bin/test_input
+	debug/bin/test_keys
+	debug/bin/test_focus
+	debug/bin/test_focus_random
 	debug/bin/test_software
 	debug/bin/test_dock
 	debug/bin/test_style

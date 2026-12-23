@@ -28,6 +28,8 @@ additional library either.
 - Customizable library modules (you can compile and use only what you need)
 - Optional font baker and vertex buffer output
 - Docking: panels as tabs, side by side, floating or hidden at the edge
+- Works without a mouse too: keyboard and gamepad, with a frame around the element
+- Keys by their place for games, hotkeys that act in the window with the focus
 - Styles as text files that can be changed while the program runs
 - Smooth vector symbols in every size
 - Latin letters in the built-in font, Cyrillic ones as an option
@@ -114,13 +116,14 @@ With `--platform NAME` the script writes
 | `src/font/stb` | stb_truetype and stb_rect_pack, used only by the fonts |
 | `src/ui` | everything the user sees and touches: |
 | `src/ui/context` | context, input, stored state of windows, panels and tables |
+| `src/ui/focus` | numbers of the elements, the focus and its frame, hotkeys |
 | `src/ui/window` | windows, panels, layout, popups, menus, trees |
 | `src/ui/dock` | docking of panels: split tree, tabs, dragging, floating windows, auto-hide, saved layout |
 | `src/ui/widgets` | buttons, text fields and all other widgets |
 | `src/ui/style` | default theme, ready-made themes, style stacks, the style as text |
 | `src/system` | window, input, drawing on Windows, Linux and macOS, drawing with OpenGL, Direct3D and Vulkan; not part of `neuklear.h`, see [src/system/README.md](src/system/README.md) |
 | `modules` | finished parts for your own program: file browser, node editor, text editor, style editor; not part of `neuklear.h`, see [modules/README.md](modules/README.md) |
-| `debug` | tests of `neuklear.h`, its input, docking, styles and default font, of `neuklear_software.h` and of the modules; `graphics` compares the graphics card with the processor; `live.py` clicks through a program on a hidden Windows desktop |
+| `debug` | tests of `neuklear.h`, its input, focus, docking, styles and default font, of `neuklear_software.h` and of the modules; `graphics` compares the graphics card with the processor; `live.py` clicks through a program on a hidden Windows desktop |
 | `example` | example programs, see [example/README.md](example/README.md) |
 | `resource` | fonts and styles for the programs; a build takes only the files its program reads |
 | `resource/CC0_fonts`, `resource/extra_font` | fonts; Dzvin Sans is the default one, `src/font/embed_font.py` puts it into the code |
@@ -418,6 +421,8 @@ int main(void)
 | 2 | `cl main.c user32.lib gdi32.lib msimg32.lib` (Windows) |
 | 3 | with your own code in place of `your_...` |
 
+An own backend also tells the keys by their place with `nk_input_scan()`, and a
+gamepad with `nk_input_pad()` and `nk_input_pad_stick()`.
 An own backend that supports input methods, for Chinese for example, also uses
 `nk_input_caret()` and `nk_input_compose()`.
 
@@ -429,6 +434,32 @@ or both, e.g.:
 ```sh
 make -C example/platforms/software/native
 ```
+
+### Keyboard, gamepad and games
+
+The windows of `src/system` and every backend that reports the keys give a program:
+
+```c
+const struct nk_input *in = &ctx->input;
+
+/* a camera: by place, so W, A, S, D are right in every layout */
+if (!nk_wants_text_input(ctx)) {
+    if (nk_input_is_scan_down(in, NK_SCAN_W)) forward();
+    if (nk_input_is_scan_pressed(in, NK_SCAN_SPACE)) jump();
+}
+if (!nk_wants_mouse(ctx)) turn_camera(in->mouse.delta);
+
+/* between nk_begin() and nk_end() only for this window, outside for all of them */
+if (nk_hotkey(ctx, NK_MOD_CTRL, NK_SCAN_S)) save();
+
+/* equal rows: each has numbers of its own */
+nk_id_push_int(ctx, row);
+if (nk_button_label(ctx, "Delete")) remove_row(row);
+nk_id_pop(ctx);
+```
+
+Tab, arrows, Enter and Escape, or the cross and the buttons of a gamepad, control the
+interface without a mouse. `nk_focus_enable(ctx, nk_false)` turns that off.
 
 More programs, among them a file browser, are in
 [example/features](example/features/).

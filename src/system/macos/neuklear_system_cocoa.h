@@ -25,6 +25,7 @@ struct nkp_pane {
     void *pixels;
 };
 #include "../portable/neuklear_system_dock.h"
+#include "neuklear_system_cocoa_pad.h"
 
 struct nk_system {
     id window, view, delegate;
@@ -52,6 +53,7 @@ struct nk_system {
 
     unsigned char atlas[512 * 512];
     int input_open; /* between nk_input_begin() and nk_input_end() */
+    struct nkp_pad pad;
 };
 
 /* The one that a view or a delegate of ours belongs to. */
@@ -179,11 +181,22 @@ nkp_translate(struct nk_system *p, unsigned int key, char letter,
     }
 }
 
+#include "neuklear_system_cocoa_scans.h"
+
+NK_API const char*
+nk_system_key_name(struct nk_system *p, enum nk_scans key)
+{
+    char name[NK_UTF_SIZE + 1];
+    (void)p; (void)nkp_key_types;
+    return nkp_key_name(name, key, 0);
+}
+
 static void
 nkp_key_up(struct nk_system *p, unsigned int key)
 {
     int i;
     if (key > 255) return;
+    nk_input_scan(&p->gui->ctx, nkp_scan_from_code(key), 0);
     for (i = 0; i < 2; ++i) {
         const unsigned char action = p->held[key][i];
         p->held[key][i] = NK_KEY_NONE;
@@ -200,9 +213,14 @@ nkp_key_down(struct nk_system *p, id event, unsigned int key,
     unsigned char *held;
     int i;
     if (key > 255) return;
+    if (letter >= 'A' && letter <= 'Z') letter = (char)(letter - 'A' + 'a');
+    /* the letter first: a hotkey asks for it when the key goes down */
+    nk_input_scan_letter(&p->gui->ctx, nkp_scan_from_code(key),
+        letter >= 'a' && letter <= 'z' ?
+        (enum nk_scans)(NK_SCAN_A + (letter - 'a')) : NK_SCAN_NONE);
+    nk_input_scan(&p->gui->ctx, nkp_scan_from_code(key), 1);
     if (!(modifiers & (NKP_COMMAND | NKP_CONTROL)) &&
         !nkp_offer_key(p, event, text)) return;
-    if (letter >= 'A' && letter <= 'Z') letter = (char)(letter - 'A' + 'a');
     held = p->held[key];
     /* already down: automatic repeat of the same action */
     if (!held[0]) nkp_translate(p, key, letter, modifiers, held);
@@ -219,6 +237,7 @@ nkp_modifiers(struct nk_system *p, unsigned long modifiers)
     /* Command does here what Ctrl does on the other systems */
     nk_input_key(ctx, NK_KEY_CTRL,
         (modifiers & (NKP_COMMAND | NKP_CONTROL)) != 0);
+    nkp_scan_modifiers(ctx, modifiers);
 }
 
 /* ----------------------------------------------------------------- mouse */
@@ -760,6 +779,7 @@ nk_system_begin_frame(struct nk_system *p)
         nkp_handle_event(app, event);
     }
     nkp_fix_pointer(p);
+    nkp_pad_read(&p->pad, ctx, nkp_get_bool(app, "isActive"));
     nk_input_end(ctx);
     p->input_open = 0;
     nkp_resize(p);

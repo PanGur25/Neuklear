@@ -490,6 +490,14 @@ struct nk_style_window {
     float tooltip_delay;
 };
 
+/* The frame around the element that the keyboard and the gamepad work with. */
+struct nk_style_focus {
+    struct nk_color color;
+    float border;
+    float rounding;
+    float spacing; /**< how far outside of the element it is */
+};
+
 /* Docked panels: tabs, borders between panels and the guides that appear
  * while a panel is dragged. */
 struct nk_style_dock {
@@ -566,6 +574,7 @@ struct nk_style {
     struct nk_style_combo combo;
     struct nk_style_window window;
     struct nk_style_dock dock;
+    struct nk_style_focus focus;
 };
 
 NK_API struct nk_style_item nk_style_item_color(struct nk_color);

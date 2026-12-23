@@ -231,12 +231,14 @@ nk_knob_float(struct nk_context *ctx, float min_value, float *value, float max_v
     layout = win->layout;
 
     state = nk_widget(&bounds, ctx);
+    nk_focus_item(ctx, nk_item_address(ctx, value), bounds, state);
     if (!state) return ret;
     in = (state == NK_WIDGET_DISABLED || layout->flags & NK_WINDOW_ROM) ? 0 : &ctx->input;
 
     old_value = *value;
+    *value = nk_focus_step_value(ctx, min_value, *value, max_value, value_step);
     *value = nk_do_knob(&ctx->last_widget_state, &win->buffer, bounds, min_value,
-                old_value, max_value, value_step, zero_direction, dead_zone_degrees / 360.0f, &style->knob, in);
+                *value, max_value, value_step, zero_direction, dead_zone_degrees / 360.0f, &style->knob, in);
 
     return (old_value > *value || old_value < *value);
 }
@@ -246,6 +248,7 @@ nk_knob_int(struct nk_context *ctx, int min, int *val, int max, int step,
 {
     int ret;
     float value = (float)*val;
+    ctx->item_address = val;
     ret = nk_knob_float(ctx, (float)min, &value, (float)max, (float)step, zero_direction, dead_zone_degrees);
     *val =  (int)value;
     return ret;

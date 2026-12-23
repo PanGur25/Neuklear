@@ -1,0 +1,721 @@
+/*
+ * Tests of the control without a mouse: every element keeps its number, the focus
+ * moves with Tab, arrows and a gamepad, and a hotkey acts where the focus is.
+ *
+ *     cl /Zi /fsanitize=address debug\test_focus.c
+ *     cc -g -fsanitize=address,undefined debug/test_focus.c -lm
+ */
+#define _CRT_SECURE_NO_WARNINGS
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#define NK_INCLUDE_FIXED_TYPES
+#define NK_INCLUDE_DEFAULT_ALLOCATOR
+#define NK_IMPLEMENTATION
+#include "../neuklear.h"
+
+static int failures, checks;
+#define CHECK(e) do { ++checks; if (!(e)) { ++failures; \
+    printf("  FAILED %s:%d: %s\n", __FILE__, __LINE__, #e); } } while (0)
+
+static struct nk_context context, *const ctx = &context;
+static struct nk_user_font font;
+
+static float
+text_width(nk_handle handle, float height, const char *text, int length)
+{
+    (void)handle; (void)height; (void)text;
+    return 7.0f * (float)length;
+}
+
+/* Which element has the focus, by the name the test gives it. */
+static char focused[32];
+
+static void
+note(const char *name)
+{
+    if (nk_widget_has_focus(ctx)) strcpy(focused, name);
+}
+
+typedef void (*interface)(void);
+static interface shown;
+
+static void
+frame(void)
+{
+    focused[0] = 0;
+    shown();
+    nk_clear(ctx);
+}
+
+static void
+start(interface what)
+{
+    CHECK(nk_init_default(ctx, &font));
+    shown = what;
+    frame();
+}
+
+/* A key goes down in one frame and up in the next. The focus moves at the end of a
+ * frame, so there is one more. */
+static void
+press(enum nk_keys key, nk_bool shift)
+{
+    int step;
+    for (step = 0; step < 3; ++step) {
+        nk_input_begin(ctx);
+        if (shift) nk_input_key(ctx, NK_KEY_SHIFT, step == 0);
+        if (step < 2) nk_input_key(ctx, key, step == 0);
+        nk_input_end(ctx);
+        frame();
+    }
+}
+
+static void
+press_pad(enum nk_pads button)
+{
+    int step;
+    for (step = 0; step < 3; ++step) {
+        nk_input_begin(ctx);
+        nk_input_pad(ctx, button, step == 0);
+        nk_input_end(ctx);
+        frame();
+    }
+}
+
+static void
+type(const char *text)
+{
+    nk_input_begin(ctx);
+    for (; *text; ++text) nk_input_char(ctx, *text);
+    nk_input_end(ctx);
+    frame();
+}
+
+static void
+click(struct nk_rect at)
+{
+    const int x = (int)(at.x + at.w / 2), y = (int)(at.y + at.h / 2);
+    int step;
+    for (step = 0; step < 4; ++step) {
+        nk_input_begin(ctx);
+        nk_input_motion(ctx, x, y);
+        if (step == 1 || step == 2)
+            nk_input_button(ctx, NK_BUTTON_LEFT, x, y, step == 1);
+        nk_input_end(ctx);
+        frame();
+    }
+}
+
+#define EXPECT(name) do { ++checks; if (strcmp(focused, name)) { ++failures; \
+    printf("  FAILED %s:%d: focus is on \"%s\", not \"%s\"\n", __FILE__, \
+        __LINE__, focused, name); } } while (0)
+
+/* ---------------------------------------------------------- one of a kind */
+
+static char text[32];
+static struct nk_rect text_place;
+static int number, slider_value, chosen, presses, extra_rows;
+static nk_bool checked, tree_open, list_open, menu_open;
+static nk_size progress;
+
+static void
+all_kinds(void)
+{
+    static const char *const items[] = {"One", "Two", "Three"};
+    int i;
+    list_open = menu_open = tree_open = nk_false;
+    if (nk_begin(ctx, "All", nk_rect(0, 0, 300, 600), 0)) {
+        nk_layout_row_dynamic(ctx, 25, 2);
+        for (i = 0; i < extra_rows; ++i) {
+            static char other[8];
+            nk_edit_string_zero_terminated(ctx, NK_EDIT_FIELD, other, 8, 0);
+            nk_label(ctx, "row", NK_TEXT_LEFT);
+        }
+        if (nk_button_label(ctx, "Left")) ++presses;
+        note("left");
+        if (nk_button_label(ctx, "Right")) presses += 100;
+        note("right");
+        nk_layout_row_dynamic(ctx, 25, 1);
+        nk_checkbox_label(ctx, "Check", &checked);
+        note("check");
+        text_place = nk_widget_bounds(ctx);
+        nk_edit_string_zero_terminated(ctx, NK_EDIT_FIELD, text, sizeof(text), 0);
+        note("text");
+        nk_property_int(ctx, "Number", 0, &number, 100, 5, 1);
+        note("number");
+        nk_slider_int(ctx, 0, &slider_value, 100, 10);
+        note("slider");
+        nk_progress(ctx, &progress, 100, nk_true);
+        note("progress");
+        chosen = nk_combo(ctx, items, 3, chosen, 25, nk_vec2(200, 200));
+        note("list");
+        list_open = ctx->current->popup.win != 0;
+        if (nk_tree_push(ctx, NK_TREE_TAB, "Tree", NK_MINIMIZED)) {
+            tree_open = nk_true;
+            nk_button_label(ctx, "Left"); /* the same name as above */
+            note("inner");
+            nk_tree_pop(ctx);
+        }
+        nk_layout_row_dynamic(ctx, 25, 1);
+        if (nk_contextual_begin(ctx, 0, nk_vec2(100, 100), nk_widget_bounds(ctx))) {
+            menu_open = nk_true;
+            nk_layout_row_dynamic(ctx, 25, 1);
+            if (nk_contextual_item_label(ctx, "Do it", NK_TEXT_LEFT)) presses += 1000;
+            nk_contextual_end(ctx);
+        }
+        nk_button_label(ctx, "Last");
+        note("last");
+    }
+    nk_end(ctx);
+}
+
+static void
+test_tab(void)
+{
+    static const char *const order[] = {"left", "right", "check", "text",
+        "number", "slider", "progress", "list"};
+    int i;
+    printf("tab\n");
+    start(all_kinds);
+    EXPECT("");
+    press(NK_KEY_DOWN, nk_false); /* does nothing before Tab */
+    press(NK_KEY_ENTER, nk_false);
+    EXPECT("");
+    CHECK(!nk_focus_is_shown(ctx) && !presses);
+    for (i = 0; i < 8; ++i) {
+        press(NK_KEY_TAB, nk_false);
+        EXPECT(order[i]);
+        CHECK(nk_wants_text_input(ctx) == (i == 3 || i == 4));
+    }
+    for (i = 6; i >= 0; --i) {
+        press(NK_KEY_TAB, nk_true);
+        EXPECT(order[i]);
+    }
+    press(NK_KEY_TAB, nk_true); /* around the edge and back */
+    EXPECT("last");
+    press(NK_KEY_TAB, nk_false);
+    EXPECT("left");
+    nk_free(ctx);
+}
+
+static void
+test_elements(void)
+{
+    printf("elements\n");
+    presses = 0;
+    start(all_kinds);
+    press(NK_KEY_TAB, nk_false);
+    press(NK_KEY_ENTER, nk_false);
+    CHECK(presses == 1);
+    press(NK_KEY_RIGHT, nk_false);
+    EXPECT("right");
+    press(NK_KEY_RIGHT, nk_false); /* the row ends here */
+    EXPECT("right");
+    nk_input_begin(ctx);
+    nk_input_scan(ctx, NK_SCAN_SPACE, nk_true);
+    nk_input_end(ctx);
+    frame();
+    CHECK(presses == 101);
+    press(NK_KEY_DOWN, nk_false);
+    EXPECT("check");
+    press(NK_KEY_ENTER, nk_false);
+    CHECK(checked);
+
+    /* arrows only select the field, Enter starts typing, Escape ends it */
+    press(NK_KEY_DOWN, nk_false);
+    EXPECT("text");
+    CHECK(!nk_wants_text_input(ctx));
+    press(NK_KEY_ENTER, nk_false);
+    CHECK(nk_wants_text_input(ctx) && !text[0]);
+    type("word");
+    CHECK(!strcmp(text, "word"));
+    press(NK_KEY_TEXT_RESET_MODE, nk_false);
+    CHECK(!nk_wants_text_input(ctx) && nk_focus_is_shown(ctx));
+    EXPECT("text");
+    press(NK_KEY_ENTER, nk_false); /* everything is selected now */
+    type("new");
+    CHECK(!strcmp(text, "new"));
+
+    /* a number: Tab keeps what was typed */
+    press(NK_KEY_TAB, nk_false);
+    EXPECT("number");
+    type("42");
+    press(NK_KEY_TAB, nk_false);
+    EXPECT("slider");
+    CHECK(number == 42);
+    press(NK_KEY_UP, nk_false);
+    EXPECT("number");
+    press(NK_KEY_RIGHT, nk_false);
+    CHECK(number == 47);
+    press(NK_KEY_LEFT, nk_false);
+    CHECK(number == 42);
+
+    press(NK_KEY_DOWN, nk_false);
+    press(NK_KEY_RIGHT, nk_false);
+    press(NK_KEY_RIGHT, nk_false);
+    EXPECT("slider");
+    CHECK(slider_value == 20);
+    press(NK_KEY_DOWN, nk_false);
+    press(NK_KEY_RIGHT, nk_false);
+    EXPECT("progress");
+    CHECK(progress == 5);
+    nk_free(ctx);
+}
+
+static void
+test_lists(void)
+{
+    printf("lists\n");
+    presses = 0;
+    start(all_kinds);
+    press(NK_KEY_TAB, nk_true);
+    press(NK_KEY_UP, nk_false);
+    press(NK_KEY_UP, nk_false);
+    EXPECT("list");
+    press(NK_KEY_ENTER, nk_false);
+    CHECK(list_open);
+    press(NK_KEY_DOWN, nk_false);
+    press(NK_KEY_DOWN, nk_false);
+    CHECK(chosen == 0);
+    press(NK_KEY_ENTER, nk_false);
+    CHECK(chosen == 2 && !list_open);
+    EXPECT("list");
+    press(NK_KEY_ENTER, nk_false);
+    CHECK(list_open);
+    press(NK_KEY_TEXT_RESET_MODE, nk_false);
+    CHECK(chosen == 2 && !list_open);
+    EXPECT("list");
+
+    /* the tree opens to the right and closes to the left */
+    press(NK_KEY_DOWN, nk_false);
+    press(NK_KEY_RIGHT, nk_false);
+    CHECK(tree_open);
+    press(NK_KEY_DOWN, nk_false);
+    EXPECT("inner");
+    press(NK_KEY_UP, nk_false);
+    press(NK_KEY_LEFT, nk_false);
+    CHECK(!tree_open);
+
+    /* the menu of the right mouse button */
+    press(NK_KEY_DOWN, nk_false);
+    EXPECT("last");
+    press(NK_KEY_F10, nk_true);
+    CHECK(menu_open);
+    press(NK_KEY_ENTER, nk_false);
+    CHECK(!menu_open && presses == 1000);
+    nk_free(ctx);
+}
+
+/* ---------------------------------------------------------------- numbers */
+
+static void
+test_numbers(void)
+{
+    printf("numbers\n");
+    extra_rows = 0;
+    start(all_kinds);
+    click(text_place);
+    CHECK(nk_wants_text_input(ctx) && !nk_focus_is_shown(ctx));
+    EXPECT("text");
+    press(NK_KEY_TEXT_END, nk_false);
+    strcpy(text, "a");
+    extra_rows = 2; /* fields appear above the one that is typed into */
+    type("b");
+    type("c");
+    CHECK(strlen(text) == 3);
+    EXPECT("text");
+    extra_rows = 0;
+    type("d");
+    CHECK(strlen(text) == 4);
+    EXPECT("text");
+    nk_free(ctx);
+
+    /* an open list keeps being that list */
+    start(all_kinds);
+    press(NK_KEY_TAB, nk_true);
+    press(NK_KEY_UP, nk_false);
+    press(NK_KEY_UP, nk_false);
+    press(NK_KEY_ENTER, nk_false);
+    extra_rows = 1;
+    frame();
+    frame();
+    CHECK(list_open);
+    extra_rows = 0;
+    nk_free(ctx);
+}
+
+/* Memory of its own for the same text in every frame, as programs do that build
+ * their data anew. */
+static void
+moving_memory(void)
+{
+    static char memory[4][32];
+    static int turn;
+    turn = (turn + 1) % 4;
+    strcpy(memory[turn], text);
+    if (nk_begin(ctx, "Moving", nk_rect(0, 0, 300, 200), 0)) {
+        nk_layout_row_dynamic(ctx, 25, 1);
+        text_place = nk_widget_bounds(ctx);
+        nk_edit_string_zero_terminated(ctx, NK_EDIT_FIELD, memory[turn], 32, 0);
+    }
+    nk_end(ctx);
+    strcpy(text, memory[turn]);
+}
+
+static int rows[4], deleted;
+
+static void
+equal_rows(void)
+{
+    static char label[16];
+    static int count;
+    int i;
+    sprintf(label, "Times %d", ++count);
+    if (nk_begin(ctx, "Rows", nk_rect(0, 0, 300, 300), 0)) {
+        nk_layout_row_dynamic(ctx, 25, 1);
+        nk_button_label(ctx, label); /* another number in every frame */
+        note("times");
+        nk_id_next(ctx, "named");
+        nk_button_label(ctx, label);
+        CHECK(nk_widget_id(ctx) == nk_id(ctx, "named"));
+        note("named");
+        for (i = 0; i < 4; ++i) {
+            char name[8];
+            if (!rows[i]) continue;
+            sprintf(name, "row %d", rows[i]);
+            nk_id_push_int(ctx, rows[i]);
+            if (nk_button_label(ctx, "Delete")) deleted = rows[i];
+            note(name);
+            nk_id_pop(ctx);
+        }
+    }
+    nk_end(ctx);
+}
+
+static void
+test_changing_numbers(void)
+{
+    int i;
+    printf("changing numbers\n");
+    text[0] = 0;
+    start(moving_memory);
+    click(text_place);
+    for (i = 0; i < 5; ++i) type("x");
+    CHECK(!strcmp(text, "xxxxx"));
+    nk_free(ctx);
+
+    for (i = 0; i < 4; ++i) rows[i] = i + 1;
+    start(equal_rows);
+    press(NK_KEY_TAB, nk_false);
+    EXPECT("times");
+    press(NK_KEY_TAB, nk_false);
+    EXPECT("named");
+    for (i = 0; i < 3; ++i) press(NK_KEY_TAB, nk_false);
+    EXPECT("row 3");
+    rows[0] = 0; /* the first row disappears */
+    frame();
+    EXPECT("row 3");
+    press(NK_KEY_ENTER, nk_false);
+    CHECK(deleted == 3);
+    rows[2] = 0; /* now the row itself; the next one is the nearest */
+    frame();
+    EXPECT("");
+    press(NK_KEY_UP, nk_false);
+    EXPECT("row 2");
+    nk_free(ctx);
+}
+
+/* ------------------------------------------------- groups and scrolling */
+
+static int seen_row;
+
+static void
+long_group(void)
+{
+    int i;
+    char name[16];
+    if (nk_begin(ctx, "Long", nk_rect(0, 0, 400, 200), 0)) {
+        nk_layout_row_dynamic(ctx, 150, 2);
+        if (nk_group_begin(ctx, "Left", 0)) {
+            nk_layout_row_dynamic(ctx, 25, 1);
+            for (i = 0; i < 20; ++i) {
+                struct nk_rect place = nk_widget_bounds(ctx);
+                const struct nk_rect clip = ctx->current->layout->clip;
+                sprintf(name, "row %d", i);
+                nk_button_label(ctx, name);
+                if (nk_widget_has_focus(ctx) && place.y >= clip.y &&
+                    place.y + place.h <= clip.y + clip.h) seen_row = i;
+                note(name);
+            }
+            nk_group_end(ctx);
+        }
+        if (nk_group_begin(ctx, "Right", 0)) {
+            nk_layout_row_dynamic(ctx, 25, 1);
+            nk_button_label(ctx, "row 0"); /* the same name, another group */
+            note("other");
+            nk_group_end(ctx);
+        }
+    }
+    nk_end(ctx);
+}
+
+static void
+test_scrolling(void)
+{
+    int i;
+    char name[16];
+    printf("scrolling\n");
+    start(long_group);
+    press(NK_KEY_TAB, nk_false);
+    for (i = 1; i < 20; ++i) {
+        press(NK_KEY_DOWN, nk_false);
+        sprintf(name, "row %d", i);
+        EXPECT(name);
+        CHECK(seen_row == i); /* it was scrolled into view */
+    }
+    for (i = 0; i < 19; ++i) press(NK_KEY_UP, nk_false);
+    EXPECT("row 0");
+    press(NK_KEY_RIGHT, nk_false);
+    EXPECT("other");
+    press(NK_KEY_LEFT, nk_false);
+    EXPECT("row 0");
+    nk_free(ctx);
+}
+
+/* ------------------------------------------------- windows and hotkeys */
+
+static int saved_in[3];
+static char field[16];
+
+static void
+two_windows(void)
+{
+    int i;
+    for (i = 0; i < 2; ++i) {
+        const char *name = i ? "Second" : "First";
+        if (nk_begin(ctx, name, nk_rect((float)i * 200, 0, 190, 200), NK_WINDOW_TITLE)) {
+            nk_layout_row_dynamic(ctx, 25, 1);
+            if (i) nk_edit_string_zero_terminated(ctx, NK_EDIT_FIELD, field, 16, 0);
+            if (i) note("field");
+            nk_button_label(ctx, "Button");
+            note(name);
+            if (nk_hotkey(ctx, NK_MOD_CTRL, NK_SCAN_S)) ++saved_in[i];
+            if (i && nk_hotkey(ctx, NK_MOD_NONE, NK_SCAN_Q)) saved_in[i] += 10;
+        }
+        nk_end(ctx);
+    }
+    if (nk_hotkey(ctx, NK_MOD_CTRL, NK_SCAN_S)) ++saved_in[2];
+    if (nk_hotkey(ctx, NK_MOD_CTRL, NK_SCAN_O)) saved_in[2] += 100;
+}
+
+static void
+press_scan(enum nk_scans key, nk_bool ctrl)
+{
+    int step;
+    for (step = 0; step < 2; ++step) {
+        nk_input_begin(ctx);
+        if (ctrl) nk_input_key(ctx, NK_KEY_CTRL, step == 0);
+        nk_input_scan(ctx, key, step == 0);
+        nk_input_end(ctx);
+        frame();
+    }
+}
+
+static void
+test_hotkeys(void)
+{
+    struct nk_rect place;
+    printf("hotkeys\n");
+    start(two_windows);
+    nk_window_set_focus(ctx, "First");
+    frame();
+    frame();
+    press_scan(NK_SCAN_S, nk_true);
+    CHECK(saved_in[0] == 1 && saved_in[1] == 0 && saved_in[2] == 0);
+    press_scan(NK_SCAN_S, nk_false); /* without Ctrl */
+    CHECK(saved_in[0] == 1);
+    press_scan(NK_SCAN_O, nk_true); /* nobody else has it */
+    CHECK(saved_in[2] == 100);
+
+    /* Ctrl+Tab leads into the other window */
+    nk_input_begin(ctx);
+    nk_input_key(ctx, NK_KEY_CTRL, nk_true);
+    nk_input_key(ctx, NK_KEY_TAB, nk_true);
+    nk_input_end(ctx);
+    frame();
+    nk_input_begin(ctx);
+    nk_input_key(ctx, NK_KEY_CTRL, nk_false);
+    nk_input_key(ctx, NK_KEY_TAB, nk_false);
+    nk_input_end(ctx);
+    frame();
+    CHECK(!strcmp(ctx->active->name_string, "Second"));
+    EXPECT("field");
+    CHECK(!nk_wants_text_input(ctx));
+    press_scan(NK_SCAN_S, nk_true);
+    CHECK(saved_in[0] == 1 && saved_in[1] == 1 && saved_in[2] == 100);
+    press_scan(NK_SCAN_Q, nk_false);
+    CHECK(saved_in[1] == 11);
+
+    /* on a French keyboard Q is where A is on a US one */
+    nk_input_scan_letter(ctx, NK_SCAN_A, NK_SCAN_Q);
+    press_scan(NK_SCAN_A, nk_false);
+    CHECK(saved_in[1] == 21);
+
+    /* a letter that is being typed is no hotkey */
+    place = nk_rect(210, 30, 100, 25);
+    click(place);
+    CHECK(nk_wants_text_input(ctx));
+    press_scan(NK_SCAN_A, nk_false);
+    CHECK(saved_in[1] == 21);
+    press_scan(NK_SCAN_S, nk_true);
+    CHECK(saved_in[1] == 22);
+    nk_free(ctx);
+}
+
+/* ---------------------------------------------------------------- gamepad */
+
+static void
+test_gamepad(void)
+{
+    int i;
+    printf("gamepad\n");
+    checked = nk_false;
+    chosen = 0;
+    start(all_kinds);
+    press_pad(NK_PAD_DOWN);
+    EXPECT("left");
+    press_pad(NK_PAD_DOWN);
+    EXPECT("check");
+    press_pad(NK_PAD_SOUTH);
+    CHECK(checked);
+    press_pad(NK_PAD_DOWN);
+    press_pad(NK_PAD_SOUTH);
+    CHECK(nk_wants_text_input(ctx));
+    press_pad(NK_PAD_EAST);
+    CHECK(!nk_wants_text_input(ctx));
+    EXPECT("text");
+
+    /* the stick repeats while it is held */
+    ctx->delta_time_seconds = 0.05f;
+    for (i = 0; i < 8; ++i) {
+        nk_input_begin(ctx);
+        nk_input_pad_stick(ctx, 0, 0.1f, -0.9f);
+        nk_input_end(ctx);
+        frame();
+    }
+    EXPECT("check");
+    for (i = 0; i < 3; ++i) {
+        nk_input_begin(ctx);
+        nk_input_end(ctx);
+        frame();
+    }
+    EXPECT("left");
+    nk_focus_enable(ctx, nk_false);
+    press_pad(NK_PAD_DOWN);
+    press(NK_KEY_TAB, nk_false);
+    CHECK(!nk_focus_is_shown(ctx));
+    nk_free(ctx);
+}
+
+/* ------------------------------------------------------------------- menus */
+
+static const char *open_menu;
+static int commands;
+
+static void
+menu_bar(void)
+{
+    static const char *const names[] = {"File", "Edit"};
+    int i;
+    open_menu = "";
+    if (nk_begin(ctx, "Menu", nk_rect(0, 0, 300, 300), 0)) {
+        nk_menubar_begin(ctx);
+        nk_layout_row_static(ctx, 25, 60, 2);
+        for (i = 0; i < 2; ++i) {
+            if (nk_menu_begin_label(ctx, names[i], NK_TEXT_LEFT, nk_vec2(100, 200))) {
+                open_menu = names[i];
+                nk_layout_row_dynamic(ctx, 25, 1);
+                if (nk_menu_item_label(ctx, "First", NK_TEXT_LEFT)) commands += 1;
+                if (nk_menu_item_label(ctx, "Second", NK_TEXT_LEFT)) commands += 10;
+                nk_menu_end(ctx);
+            }
+        }
+        nk_menubar_end(ctx);
+    }
+    nk_end(ctx);
+}
+
+static void
+test_menus(void)
+{
+    printf("menus\n");
+    start(menu_bar);
+    press(NK_KEY_TAB, nk_false);
+    press(NK_KEY_RIGHT, nk_false);
+    press(NK_KEY_ENTER, nk_false);
+    CHECK(!strcmp(open_menu, "Edit"));
+    press(NK_KEY_DOWN, nk_false);
+    press(NK_KEY_ENTER, nk_false);
+    CHECK(commands == 10 && !open_menu[0]);
+    press(NK_KEY_LEFT, nk_false);
+    press(NK_KEY_ENTER, nk_false);
+    CHECK(!strcmp(open_menu, "File"));
+    press(NK_KEY_ENTER, nk_false);
+    CHECK(commands == 11 && !open_menu[0]);
+    nk_free(ctx);
+}
+
+/* ------------------------------------------------------------------ mouse */
+
+static void
+move_mouse(int x, int y, nk_bool down)
+{
+    nk_input_begin(ctx);
+    nk_input_motion(ctx, x, y);
+    if (ctx->input.mouse.buttons[NK_BUTTON_LEFT].down != down)
+        nk_input_button(ctx, NK_BUTTON_LEFT, x, y, down);
+    nk_input_end(ctx);
+    frame();
+}
+
+static void
+test_mouse(void)
+{
+    printf("mouse\n");
+    start(all_kinds);
+    move_mouse(500, 100, nk_false);
+    CHECK(!nk_wants_mouse(ctx));
+    move_mouse(500, 100, nk_true); /* a camera turns ... */
+    move_mouse(100, 100, nk_true); /* ... and goes on over the window */
+    CHECK(!nk_wants_mouse(ctx));
+    move_mouse(100, 100, nk_false);
+    move_mouse(100, 100, nk_false);
+    CHECK(nk_wants_mouse(ctx));
+    move_mouse(100, 100, nk_true); /* and the other way round */
+    move_mouse(500, 100, nk_true);
+    CHECK(nk_wants_mouse(ctx));
+    move_mouse(500, 100, nk_false);
+    move_mouse(500, 100, nk_false);
+    CHECK(!nk_wants_mouse(ctx));
+    nk_free(ctx);
+}
+
+int main(void)
+{
+    font.height = 13;
+    font.width = text_width;
+    test_tab();
+    test_elements();
+    test_lists();
+    test_numbers();
+    test_changing_numbers();
+    test_scrolling();
+    test_hotkeys();
+    test_gamepad();
+    test_menus();
+    test_mouse();
+    printf("%d checks, %d failed\n", checks, failures);
+    return failures ? EXIT_FAILURE : EXIT_SUCCESS;
+}

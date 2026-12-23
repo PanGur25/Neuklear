@@ -230,6 +230,8 @@ nk_check_text(struct nk_context *ctx, const char *text, int len, nk_bool active)
     layout = win->layout;
 
     state = nk_widget(&bounds, ctx);
+    if (nk_focus_item(ctx, nk_item_data(ctx, text, len), bounds, state))
+        active = !active;
     if (!state) return active;
     in = (state == NK_WIDGET_ROM || state == NK_WIDGET_DISABLED || layout->flags & NK_WINDOW_ROM) ? 0 : &ctx->input;
     nk_do_toggle(&ctx->last_widget_state, &win->buffer, bounds, &active,
@@ -258,6 +260,8 @@ nk_check_text_align(struct nk_context *ctx, const char *text, int len, nk_bool a
     layout = win->layout;
 
     state = nk_widget(&bounds, ctx);
+    if (nk_focus_item(ctx, nk_item_data(ctx, text, len), bounds, state))
+        active = !active;
     if (!state) return active;
     in = (state == NK_WIDGET_ROM || state == NK_WIDGET_DISABLED || layout->flags & NK_WINDOW_ROM) ? 0 : &ctx->input;
     nk_do_toggle(&ctx->last_widget_state, &win->buffer, bounds, &active,
@@ -369,6 +373,8 @@ nk_option_text(struct nk_context *ctx, const char *text, int len, nk_bool is_act
     layout = win->layout;
 
     state = nk_widget(&bounds, ctx);
+    if (nk_focus_item(ctx, nk_item_data(ctx, text, len), bounds, state))
+        is_active = !is_active;
     if (!state) return is_active;
     in = (state == NK_WIDGET_ROM || state == NK_WIDGET_DISABLED || layout->flags & NK_WINDOW_ROM) ? 0 : &ctx->input;
     nk_do_toggle(&ctx->last_widget_state, &win->buffer, bounds, &is_active,
@@ -397,6 +403,8 @@ nk_option_text_align(struct nk_context *ctx, const char *text, int len, nk_bool 
     layout = win->layout;
 
     state = nk_widget(&bounds, ctx);
+    if (nk_focus_item(ctx, nk_item_data(ctx, text, len), bounds, state))
+        is_active = !is_active;
     if (!state) return is_active;
     in = (state == NK_WIDGET_ROM || state == NK_WIDGET_DISABLED || layout->flags & NK_WINDOW_ROM) ? 0 : &ctx->input;
     nk_do_toggle(&ctx->last_widget_state, &win->buffer, bounds, &is_active,

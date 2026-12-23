@@ -216,9 +216,35 @@ enum nk_window_insert_location {
 };
 NK_LIB void *nk_create_window(struct nk_context *ctx);
 NK_LIB void nk_remove_window(struct nk_context*, struct nk_window*);
+NK_LIB nk_bool nk_window_is_under_mouse(const struct nk_context *ctx, const struct nk_window *win);
 NK_LIB void nk_free_window(struct nk_context *ctx, struct nk_window *win);
 NK_LIB struct nk_window *nk_find_window(const struct nk_context *ctx, nk_hash hash, const char *name);
 NK_LIB void nk_insert_window(struct nk_context *ctx, struct nk_window *win, enum nk_window_insert_location loc);
+
+/* numbers of the elements */
+NK_LIB nk_hash nk_item_data(struct nk_context *ctx, const void *data, int len);
+NK_LIB nk_hash nk_item_address(struct nk_context *ctx, const void *address);
+NK_LIB nk_hash nk_item_image(struct nk_context *ctx, const struct nk_image *img);
+NK_LIB void nk_id_push_hash(struct nk_context *ctx, nk_hash part);
+NK_LIB nk_bool nk_item_find(struct nk_item *item, nk_hash id);
+NK_LIB void nk_item_pick(struct nk_item *item, nk_hash id, unsigned int order, nk_bool named);
+NK_LIB nk_bool nk_item_end(struct nk_item *item);
+
+/* focus */
+NK_LIB void nk_focus_read_input(struct nk_context *ctx);
+NK_LIB void nk_focus_forget(struct nk_context *ctx);
+NK_LIB void nk_focus_consider(struct nk_context *ctx, struct nk_window *win, const struct nk_focus_target *item, nk_bool visible, nk_bool usable, nk_bool mine);
+NK_LIB void nk_focus_finish_move(struct nk_context *ctx, struct nk_window *win);
+NK_LIB void nk_focus_reveal(struct nk_panel *layout, struct nk_rect bounds);
+NK_LIB void nk_focus_scroll(struct nk_panel *layout, float by);
+NK_LIB nk_bool nk_focus_item(struct nk_context *ctx, nk_hash id, struct nk_rect bounds, enum nk_widget_layout_states state);
+NK_LIB int nk_focus_step(struct nk_context *ctx);
+NK_LIB float nk_focus_step_value(struct nk_context *ctx, float min, float value, float max, float step);
+NK_LIB nk_bool nk_focus_begins(struct nk_context *ctx);
+NK_LIB nk_bool nk_focus_leaves(struct nk_context *ctx);
+NK_LIB nk_bool nk_focus_menu(struct nk_context *ctx, struct nk_rect area);
+NK_LIB void nk_focus_end(struct nk_context *ctx, struct nk_window *win);
+NK_LIB void nk_hotkey_end(struct nk_context *ctx);
 
 /* dock */
 NK_LIB nk_bool nk_dock_is_split(const struct nk_dock *dock, int index);
@@ -396,6 +422,7 @@ NK_LIB nk_bool nk_do_color_picker(nk_flags *state, struct nk_command_buffer *out
 enum nk_property_status {
     NK_PROPERTY_DEFAULT,
     NK_PROPERTY_EDIT,
+    NK_PROPERTY_BEGIN, /* starts typing, only within one call */
     NK_PROPERTY_DRAG
 };
 enum nk_property_filter {

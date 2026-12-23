@@ -151,6 +151,12 @@ nk_panel_begin(struct nk_context *ctx, const char *title, enum nk_panel_type pan
 
     /* setup panel */
     layout->type = panel_type;
+    layout->scope = win->name;
+    if (win->parent && win->parent->layout) {
+        const int part = (int)panel_type;
+        layout->scope = nk_murmur_hash(&part, (int)sizeof(part), win->parent->layout->scope);
+    }
+    layout->own_scope = layout->scope;
     layout->flags = win->flags;
     layout->bounds = win->bounds;
     layout->bounds.x += panel_padding.x;
@@ -321,6 +327,30 @@ nk_panel_begin(struct nk_context *ctx, const char *title, enum nk_panel_type pan
     nk_push_scissor(out, clip);
     layout->clip = clip;}
     return !(layout->flags & NK_WINDOW_HIDDEN) && !(layout->flags & NK_WINDOW_MINIMIZED);
+}
+/* What is typed into or open: is it still there? */
+NK_INTERN void
+nk_panel_end_items(struct nk_context *ctx, struct nk_window *window)
+{
+    struct nk_property_state *property = &window->property;
+    struct nk_edit_state *edit = &window->edit;
+    struct nk_popup_state *popup = &window->popup;
+
+    if (!nk_item_end(&property->item) && property->state == NK_PROPERTY_EDIT)
+        ctx->typing_found = ctx->keep_text = nk_true;
+    nk_item_end(&property->prev_item);
+    if (!property->item.id) property->active = property->state = 0;
+    if (!property->prev_item.id) property->prev_state = 0;
+
+    if (!nk_item_end(&edit->item) && edit->active)
+        ctx->typing_found = ctx->keep_text = nk_true;
+    if (!edit->item.id) edit->active = 0;
+    edit->focus_next = nk_false;
+
+    if (!nk_item_end(&popup->combo) && popup->win &&
+        popup->type == NK_PANEL_COMBO)
+        popup->win->seq = ctx->seq; /* stays open until the next frame */
+    nk_item_end(&popup->contextual);
 }
 NK_LIB void
 nk_panel_end(struct nk_context *ctx)
@@ -576,6 +606,7 @@ nk_panel_end(struct nk_context *ctx)
             }
         }
     }
+    nk_focus_end(ctx, window);
     if (!nk_panel_is_sub(layout->type)) {
         /* window is hidden so clear command buffer  */
         if (layout->flags & NK_WINDOW_HIDDEN)
@@ -605,34 +636,7 @@ nk_panel_end(struct nk_context *ctx)
         window->parent->popup.drawn_h = bottom - window->bounds.y;
     }
 
-    /* property garbage collector */
-    if (window->property.active && window->property.old != window->property.seq &&
-        window->property.active == window->property.prev) {
-        nk_zero(&window->property, sizeof(window->property));
-    } else {
-        window->property.old = window->property.seq;
-        window->property.prev = window->property.active;
-        window->property.seq = 0;
-    }
-    /* edit garbage collector */
-    if (window->edit.active && window->edit.old != window->edit.seq &&
-       window->edit.active == window->edit.prev) {
-        nk_zero(&window->edit, sizeof(window->edit));
-    } else {
-        window->edit.old = window->edit.seq;
-        window->edit.prev = window->edit.active;
-        window->edit.seq = 0;
-    }
-    /* contextual garbage collector */
-    if (window->popup.active_con && window->popup.con_old != window->popup.con_count) {
-        window->popup.con_count = 0;
-        window->popup.con_old = 0;
-        window->popup.active_con = 0;
-    } else {
-        window->popup.con_old = window->popup.con_count;
-        window->popup.con_count = 0;
-    }
-    window->popup.combo_count = 0;
+    nk_panel_end_items(ctx, window);
     /* helper to make sure you have a 'nk_tree_push' for every 'nk_tree_pop' */
     NK_ASSERT(!layout->row.tree_depth);
 }

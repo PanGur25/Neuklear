@@ -59,12 +59,15 @@
  * \ref nk_input_begin  | Begins the input mirroring process. Needs to be called before all other `nk_input_xxx` calls
  * \ref nk_input_motion | Mirrors mouse cursor position
  * \ref nk_input_key    | Mirrors key state with either pressed or released
+ * \ref nk_input_scan   | Mirrors a key by its place on the keyboard, for the program itself
  * \ref nk_input_button | Mirrors mouse button state with either pressed or released
  * \ref nk_input_scroll | Mirrors mouse scroll values
  * \ref nk_input_char   | Adds a single ASCII text character into an internal text buffer
  * \ref nk_input_glyph  | Adds a single multi-byte UTF-8 character into an internal text buffer
  * \ref nk_input_unicode| Adds a single unicode rune into an internal text buffer
  * \ref nk_input_caret  | Tells where text is being typed
+ * \ref nk_wants_text_input| Tells whether the keyboard belongs to a text field now
+ * \ref nk_wants_mouse  | Tells whether the mouse belongs to the interface now
  * \ref nk_input_compose| Shows text that an input method is still working on
  * \ref nk_input_end    | Ends the input mirroring process by calculating state changes. Don't call any `nk_input_xxx` function referenced above after this call
  */
@@ -264,6 +267,36 @@ NK_API void nk_input_unicode(struct nk_context*, nk_rune);
  * \param[out] caret  | Place of the text cursor in the interface, one line high. May be NULL
  */
 NK_API nk_bool nk_input_caret(const struct nk_context*, struct nk_rect *caret);
+
+/**
+ * \brief Tells whether a text or number field took the keyboard in the last frame
+ *
+ * \details
+ * Ask it before a key does something of your own, or typing "w" into a field walks
+ * forward too. A field that can only be read does not count. May be called at any
+ * time after `nk_clear`.
+ *
+ * ```c
+ * if (!nk_wants_text_input(&ctx) && nk_input_is_scan_down(&ctx.input, NK_SCAN_W))
+ *     walk_forward();
+ * ```
+ *
+ * \param[in] ctx     | Must point to a previously initialized `nk_context` struct
+ */
+NK_API nk_bool nk_wants_text_input(const struct nk_context*);
+
+/**
+ * \brief Tells whether the mouse belongs to the interface: a camera must not turn
+ *
+ * \details
+ * True while it is over a window or popup, and, once a button is pressed there, until
+ * all buttons are up again, wherever the mouse goes. If the button is pressed beside
+ * the windows, it stays false on the way over them. Windows with NK_WINDOW_NO_INPUT
+ * do not count. May be called at any time after `nk_input_end`.
+ *
+ * \param[in] ctx     | Must point to a previously initialized `nk_context` struct
+ */
+NK_API nk_bool nk_wants_mouse(const struct nk_context*);
 
 /**
  * \brief Shows text at the text cursor that is not part of the text yet

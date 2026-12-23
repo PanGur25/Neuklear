@@ -681,7 +681,6 @@ nk_do_edit(nk_flags *state, struct nk_command_buffer *out,
 NK_API void
 nk_edit_focus(struct nk_context *ctx, nk_flags flags)
 {
-    nk_hash hash;
     struct nk_window *win;
 
     NK_ASSERT(ctx);
@@ -689,9 +688,7 @@ nk_edit_focus(struct nk_context *ctx, nk_flags flags)
     if (!ctx || !ctx->current) return;
 
     win = ctx->current;
-    hash = win->edit.seq;
-    win->edit.active = nk_true;
-    win->edit.name = hash;
+    win->edit.focus_next = nk_true;
     if (flags & NK_EDIT_ALWAYS_INSERT_MODE)
         win->edit.mode = NK_TEXT_EDIT_MODE_INSERT;
 }
@@ -705,14 +702,52 @@ nk_edit_unfocus(struct nk_context *ctx)
 
     win = ctx->current;
     win->edit.active = nk_false;
-    win->edit.name = 0;
+    win->edit.focus_next = nk_false;
+    win->edit.item.id = 0;
 }
+/* A field before anything is done with it. */
+struct nk_edit_place {
+    struct nk_rect bounds;
+    enum nk_widget_layout_states state;
+    nk_hash id;
+    unsigned int index;
+    nk_bool active, begins, leaves;
+};
+NK_INTERN struct nk_edit_place
+nk_edit_begin(struct nk_context *ctx, nk_flags flags, const void *address)
+{
+    struct nk_window *win = ctx->current;
+    struct nk_edit_state *s = &win->edit;
+    struct nk_edit_place p;
+    nk_bool usable, pressed = nk_false;
+
+    p.state = nk_widget(&p.bounds, ctx);
+    p.id = nk_item_address(ctx, address);
+    p.index = s->item.count;
+    p.active = nk_item_find(&s->item, p.id) && s->active;
+    p.begins = p.leaves = nk_false;
+    usable = !(flags & NK_EDIT_READ_ONLY) && p.state != NK_WIDGET_DISABLED;
+    if (usable) pressed = nk_focus_item(ctx, p.id, p.bounds, p.state);
+    if (usable && p.active) p.leaves = nk_focus_leaves(ctx);
+    if (usable && p.state && !p.active)
+        p.begins = nk_focus_begins(ctx) || pressed;
+    if (s->focus_next || p.begins) {
+        s->focus_next = nk_false;
+        if (!p.active) nk_item_pick(&s->item, p.id, p.index, ctx->item_named);
+        s->active = p.active = nk_true;
+        if (p.begins) s->mode = NK_TEXT_EDIT_MODE_VIEW;
+    }
+    return p;
+}
+NK_INTERN nk_flags nk_edit_run(struct nk_context *ctx, nk_flags flags,
+    struct nk_text_edit *edit, nk_plugin_filter filter, const struct nk_edit_place *p);
+
 NK_API nk_flags
 nk_edit_string(struct nk_context *ctx, nk_flags flags,
     char *memory, int *len, int max, nk_plugin_filter filter)
 {
-    nk_hash hash;
     nk_flags state;
+    struct nk_edit_place place;
     struct nk_text_edit *edit;
     struct nk_window *win;
 
@@ -724,12 +759,18 @@ nk_edit_string(struct nk_context *ctx, nk_flags flags,
 
     filter = (!filter) ? nk_filter_default: filter;
     win = ctx->current;
-    hash = win->edit.seq;
     edit = &ctx->text_edit;
+    place = nk_edit_begin(ctx, flags, memory);
     nk_textedit_clear_state(&ctx->text_edit, (flags & NK_EDIT_MULTILINE)?
         NK_TEXT_EDIT_MULTI_LINE: NK_TEXT_EDIT_SINGLE_LINE, filter);
 
-    if (win->edit.active && hash == win->edit.name) {
+    if (place.begins) {
+        /* all of it is selected, like in other programs */
+        win->edit.cursor = win->edit.sel_end = nk_utf_len(memory, *len);
+        win->edit.sel_start = 0;
+        win->edit.scrollbar.x = win->edit.scrollbar.y = 0;
+    }
+    if (place.active) {
         if (flags & NK_EDIT_NO_CURSOR)
             edit->cursor = nk_utf_len(memory, *len);
         else edit->cursor = win->edit.cursor;
@@ -751,7 +792,7 @@ nk_edit_string(struct nk_context *ctx, nk_flags flags,
     nk_str_init_fixed(&edit->string, memory, (nk_size)max);
     edit->string.buffer.allocated = (nk_size)*len;
     edit->string.len = nk_utf_len(memory, *len);
-    state = nk_edit_buffer(ctx, flags, edit, filter);
+    state = nk_edit_run(ctx, flags, edit, filter, &place);
     *len = (int)edit->string.buffer.allocated;
 
     if (edit->active) {
@@ -797,36 +838,40 @@ NK_API nk_flags
 nk_edit_buffer(struct nk_context *ctx, nk_flags flags,
     struct nk_text_edit *edit, nk_plugin_filter filter)
 {
-    struct nk_window *win;
-    struct nk_style *style;
-    struct nk_input *in;
-
-    enum nk_widget_layout_states state;
-    struct nk_rect bounds;
-
-    nk_flags ret_flags = 0;
-    unsigned char prev_state;
-    nk_hash hash;
-
-    /* make sure correct values */
+    struct nk_edit_place place;
     NK_ASSERT(ctx);
     NK_ASSERT(edit);
     NK_ASSERT(ctx->current);
     NK_ASSERT(ctx->current->layout);
     if (!ctx || !ctx->current || !ctx->current->layout)
         return 0;
+    place = nk_edit_begin(ctx, flags, edit);
+    if (place.begins) nk_textedit_select_all(edit);
+    return nk_edit_run(ctx, flags, edit, filter, &place);
+}
+NK_INTERN nk_flags
+nk_edit_run(struct nk_context *ctx, nk_flags flags,
+    struct nk_text_edit *edit, nk_plugin_filter filter, const struct nk_edit_place *p)
+{
+    struct nk_window *win = ctx->current;
+    struct nk_style *style = &ctx->style;
+    struct nk_input *in;
+    nk_flags ret_flags = 0;
+    unsigned char prev_state;
 
-    win = ctx->current;
-    style = &ctx->style;
-    state = nk_widget(&bounds, ctx);
-    if (!state) return state;
-    else if (state == NK_WIDGET_DISABLED)
+    if (p->active && !p->leaves) {
+        /* also while it is scrolled away: the letters are not for others */
+        ctx->typing_found = nk_true;
+        if (flags & NK_EDIT_ALLOW_TAB) ctx->keeps_tab_found = nk_true;
+    }
+    if (p->leaves) win->edit.active = nk_false;
+    if (!p->state) return 0;
+    if (p->state == NK_WIDGET_DISABLED)
         flags |= NK_EDIT_READ_ONLY;
     in = (win->layout->flags & NK_WINDOW_ROM) ? 0 : &ctx->input;
 
     /* check if edit is currently hot item */
-    hash = win->edit.seq++;
-    if (win->edit.active && hash == win->edit.name) {
+    if (p->active && !p->leaves) {
         if (flags & NK_EDIT_NO_CURSOR)
             edit->cursor = edit->string.len;
         if (!(flags & NK_EDIT_SELECTABLE)) {
@@ -842,16 +887,20 @@ nk_edit_buffer(struct nk_context *ctx, nk_flags flags,
     filter = (!filter) ? nk_filter_default: filter;
     prev_state = (unsigned char)edit->active;
     in = (flags & NK_EDIT_READ_ONLY) ? 0: in;
-    ret_flags = nk_do_edit(&ctx->last_widget_state, &win->buffer, bounds, flags,
+    if (p->begins || p->leaves) in = 0; /* that key was not for the text */
+    ret_flags = nk_do_edit(&ctx->last_widget_state, &win->buffer, p->bounds, flags,
                     filter, edit, &style->edit, in, style->font);
 
-    if (edit->active && prev_state && in) nk_edit_compose(ctx, edit, bounds);
+    if (edit->active && in) ctx->typing_found = nk_true;
+    if (edit->active && prev_state && in) nk_edit_compose(ctx, edit, p->bounds);
+    if (p->begins) ret_flags |= NK_EDIT_ACTIVATED;
+    if (p->leaves) ret_flags |= NK_EDIT_DEACTIVATED;
     if (ctx->last_widget_state & NK_WIDGET_STATE_HOVER)
         ctx->style.cursor_active = ctx->style.cursors[NK_CURSOR_TEXT];
     if (edit->active && prev_state != edit->active) {
         /* current edit is now hot */
         win->edit.active = nk_true;
-        win->edit.name = hash;
+        nk_item_pick(&win->edit.item, p->id, p->index, ctx->item_named);
     } else if (prev_state && !edit->active) {
         /* current edit is now cold */
         win->edit.active = nk_false;

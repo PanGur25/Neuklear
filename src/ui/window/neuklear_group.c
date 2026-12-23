@@ -6,6 +6,12 @@
  *                          GROUP
  *
  * ===============================================================*/
+NK_INTERN void
+nk_group_set_scope(struct nk_panel *layout, const char *id)
+{
+    layout->scope = nk_murmur_hash(id, nk_strlen(id), layout->parent->scope);
+    layout->own_scope = layout->scope;
+}
 NK_API nk_bool
 nk_group_scrolled_offset_begin(struct nk_context *ctx,
     nk_uint *x_offset, nk_uint *y_offset, const char *title, nk_flags flags)
@@ -41,6 +47,7 @@ nk_group_scrolled_offset_begin(struct nk_context *ctx,
     panel.layout->offset_x = x_offset;
     panel.layout->offset_y = y_offset;
     panel.layout->parent = win->layout;
+    if (title) nk_group_set_scope(panel.layout, title);
     win->layout = panel.layout;
 
     ctx->current = win;
@@ -133,6 +140,7 @@ nk_group_begin_titled(struct nk_context *ctx, const char *id,
     struct nk_window *win;
     nk_uint *x_offset;
     nk_uint *y_offset;
+    nk_bool is_open;
 
     NK_ASSERT(ctx);
     NK_ASSERT(id);
@@ -161,7 +169,9 @@ nk_group_begin_titled(struct nk_context *ctx, const char *id,
         *x_offset = *y_offset = 0; /* I think this covers the degenerate case */
     }
 
-    return nk_group_scrolled_offset_begin(ctx, x_offset, y_offset, title, flags);
+    is_open = nk_group_scrolled_offset_begin(ctx, x_offset, y_offset, title, flags);
+    if (is_open == 1) nk_group_set_scope(win->layout, id); /* the title may change */
+    return is_open;
 }
 NK_API nk_bool
 nk_group_begin(struct nk_context *ctx, const char *title, nk_flags flags)

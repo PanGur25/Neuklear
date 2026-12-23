@@ -205,6 +205,7 @@ nk_selectable_text(struct nk_context *ctx, const char *str, int len,
     const struct nk_style *style;
 
     enum nk_widget_layout_states state;
+    nk_bool pressed;
     struct nk_rect bounds;
 
     NK_ASSERT(ctx);
@@ -219,10 +220,12 @@ nk_selectable_text(struct nk_context *ctx, const char *str, int len,
     style = &ctx->style;
 
     state = nk_widget(&bounds, ctx);
+    pressed = nk_focus_item(ctx, nk_item_data(ctx, str, len), bounds, state);
+    if (pressed) *value = !*value;
     if (!state) return 0;
     in = (state == NK_WIDGET_ROM || state == NK_WIDGET_DISABLED || layout->flags & NK_WINDOW_ROM) ? 0 : &ctx->input;
     return nk_do_selectable(&ctx->last_widget_state, &win->buffer, bounds,
-                str, len, align, value, &style->selectable, in, style->font);
+                str, len, align, value, &style->selectable, in, style->font) || pressed;
 }
 NK_API nk_bool
 nk_selectable_image_text(struct nk_context *ctx, struct nk_image img,
@@ -234,6 +237,7 @@ nk_selectable_image_text(struct nk_context *ctx, struct nk_image img,
     const struct nk_style *style;
 
     enum nk_widget_layout_states state;
+    nk_bool pressed;
     struct nk_rect bounds;
 
     NK_ASSERT(ctx);
@@ -248,10 +252,12 @@ nk_selectable_image_text(struct nk_context *ctx, struct nk_image img,
     style = &ctx->style;
 
     state = nk_widget(&bounds, ctx);
+    pressed = nk_focus_item(ctx, nk_item_data(ctx, str, len), bounds, state);
+    if (pressed) *value = !*value;
     if (!state) return 0;
     in = (state == NK_WIDGET_ROM || state == NK_WIDGET_DISABLED || layout->flags & NK_WINDOW_ROM) ? 0 : &ctx->input;
     return nk_do_selectable_image(&ctx->last_widget_state, &win->buffer, bounds,
-                str, len, align, value, &img, &style->selectable, in, style->font);
+                str, len, align, value, &img, &style->selectable, in, style->font) || pressed;
 }
 NK_API nk_bool
 nk_selectable_symbol_text(struct nk_context *ctx, enum nk_symbol_type sym,
@@ -263,6 +269,7 @@ nk_selectable_symbol_text(struct nk_context *ctx, enum nk_symbol_type sym,
     const struct nk_style *style;
 
     enum nk_widget_layout_states state;
+    nk_bool pressed;
     struct nk_rect bounds;
 
     NK_ASSERT(ctx);
@@ -277,10 +284,12 @@ nk_selectable_symbol_text(struct nk_context *ctx, enum nk_symbol_type sym,
     style = &ctx->style;
 
     state = nk_widget(&bounds, ctx);
+    pressed = nk_focus_item(ctx, nk_item_data(ctx, str, len), bounds, state);
+    if (pressed) *value = !*value;
     if (!state) return 0;
     in = (state == NK_WIDGET_ROM || state == NK_WIDGET_DISABLED || layout->flags & NK_WINDOW_ROM) ? 0 : &ctx->input;
     return nk_do_selectable_symbol(&ctx->last_widget_state, &win->buffer, bounds,
-                str, len, align, value, sym, &style->selectable, in, style->font);
+                str, len, align, value, sym, &style->selectable, in, style->font) || pressed;
 }
 NK_API nk_bool
 nk_selectable_symbol_label(struct nk_context *ctx, enum nk_symbol_type sym,

@@ -38,6 +38,7 @@ struct nkp_pane {
     int visible;
 };
 #include "../portable/neuklear_system_dock.h"
+#include "neuklear_system_linux_pad.h"
 
 struct nk_system {
     Display *display;
@@ -54,6 +55,9 @@ struct nk_system {
     struct nkp_children children;
     int hidden;     /* minimised */
     int focus_lost; /* none of our windows has the keyboard */
+    int has_focus;
+    struct nkp_pad pad;
+    char key_name[NK_UTF_SIZE + 1];
 
     char *copied; /* what other programs get from us */
     int copied_len;
@@ -181,6 +185,7 @@ nkp_name_window(struct nk_system *p, Window window, const char *title)
 }
 
 #include "neuklear_system_x11_dock.h"
+#include "neuklear_system_x11_key_name.h"
 
 static void
 nkp_show_frame(struct nk_system *p)
@@ -288,6 +293,7 @@ nk_system_close(struct nk_system *p)
         if (p->colormap) XFreeColormap(p->display, p->colormap);
         XCloseDisplay(p->display);
     }
+    nkp_pad_close(&p->pad);
     free(p->copied);
     free(p);
 }
@@ -336,7 +342,7 @@ nkp_check_focus(struct nk_system *p)
 {
     XEvent event;
     if (!p->focus_lost) return;
-    p->focus_lost = 0;
+    p->focus_lost = p->has_focus = 0;
     memset(&event, 0, sizeof(event));
     event.type = FocusOut;
     event.xany.window = p->window;
@@ -354,11 +360,14 @@ nkp_handle_event(struct nk_system *p, XEvent *event)
         return;
     if (event->type == FocusIn) {
         p->focus_lost = 0;
+        p->has_focus = 1;
         xl_use_focus(p->screen, window);
         event->xany.window = p->window;
     } else if (event->type == FocusOut && p->children.first) {
         p->focus_lost = 1;
         return;
+    } else if (event->type == FocusOut) {
+        p->has_focus = 0;
     } else if (is_child && !nkp_from_child(p, event)) {
         return;
     }
@@ -417,6 +426,7 @@ nk_system_begin_frame(struct nk_system *p)
         nkp_handle_event(p, &event);
     }
     nkp_check_focus(p);
+    nkp_pad_read(&p->pad, &p->gui->ctx, p->has_focus);
     nk_input_end(&p->gui->ctx);
     nkp_follow_main(p);
     nk_system_get_size(p, &width, &height);
