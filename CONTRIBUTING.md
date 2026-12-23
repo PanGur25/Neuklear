@@ -19,7 +19,7 @@ Reviewing changes to `src/*` and `neuklear.h`:
   * Indentation.
   * Curly bracket (`{}`) placement.
 * Ensure that the contributor has bumped the appropriate version in
-  [clib.json](https://github.com/Immediate-Mode-UI/Nuklear/blob/master/clib.json).
+  [clib.json](clib.json) and described the change in [CHANGELOG.md](CHANGELOG.md).
 * Have at least one other person review the changes before merging.
 
 Reviewing changes to `example/*` and other files in the repo:
