@@ -1,7 +1,7 @@
 {
   "name": "neuklear",
   "version": "4.13.4",
-  "repo": "Immediate-Mode-UI/Nuklear",
+  "repo": "PanGur25/Neuklear",
   "description": "A small ANSI C gui toolkit",
   "keywords": ["gl", "ui", "toolkit"],
   "license": "Unlicense, BSL-1.0",
