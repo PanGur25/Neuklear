@@ -7,8 +7,8 @@ rest of `src`, the rest of `src` never uses them.
 ## One program for Windows, Linux and macOS
 
 `neuklear_system.h` is the common layer: window, mouse, keyboard, clipboard,
-time and files, with the same functions on all of them. It draws with the
-processor and needs no additional library.
+time and files, with the same functions on all of them. By default it draws with
+the processor and needs no additional library; the graphics card can do it too.
 
 ```
 python src/build.py --platform windows    writes neuklear_windows.h
@@ -50,11 +50,31 @@ Ukrainian and other Cyrillic letters: define `NK_INCLUDE_CYRILLIC` next to
 `NK_IMPLEMENTATION`. Another font: `nk_system_set_font(p, "file.ttf", 16)`,
 at any time between two frames.
 
-### OpenGL
+### Graphics card
 
-`nk_system_open_gl()` opens the same window with an OpenGL context (core
-profile, 3.2 or newer). Draw your own picture between `nk_system_begin_frame()`
-and `nk_system_end_frame()`, the interface is laid over it:
+The same window with OpenGL, Direct3D or Vulkan. The functions are different only
+for opening it, everything else stays as it is:
+
+| Way | Opens the window | Switch | Works on |
+|---|---|---|---|
+| processor | `nk_system_open()` | | everywhere |
+| OpenGL 3.2 or newer | `nk_system_open_gl()` | | Windows, Linux, macOS |
+| Direct3D 9, 11, 12 | `nk_system_open_d3d9()`, `_d3d11()`, `_d3d12()` | `NK_SYSTEM_D3D9`, `NK_SYSTEM_D3D11`, `NK_SYSTEM_D3D12` | Windows |
+| Vulkan 1.0 or newer | `nk_system_open_vulkan()` | `NK_SYSTEM_VULKAN`, needs the headers of Vulkan | Windows, Linux |
+
+Define the switches everywhere before the header is included, and with them
+
+```c
+#define NK_INCLUDE_VERTEX_BUFFER_OUTPUT /* the card draws the interface */
+#define NK_UINT_DRAW_INDEX              /* also a very large one */
+```
+
+A header made with `--platform` has these two already. Without them OpenGL works
+too, but the processor draws the interface. All libraries are loaded while the
+program runs, so nothing has to be linked.
+
+Draw your own picture between `nk_system_begin_frame()` and
+`nk_system_end_frame()`, the interface is laid over it:
 
 ```c
 struct nk_system *p = nk_system_open_gl("Example", 800, 600, 3, 2);
@@ -63,8 +83,32 @@ nk_system_end_frame(p, nk_rgba(0, 0, 0, 0)); /* no background of its own */
 ```
 
 `nk_system_gl_function("glClear")` gives the address of a function of OpenGL,
-so no additional library is needed. The interface itself is still drawn by the
-processor. Example: [opengl/native](../../example/platforms/graphics/opengl/native/).
+so no additional library is needed. Example:
+[opengl/native](../../example/platforms/graphics/opengl/native/).
+`nk_system_get_d3d11()`, `nk_system_get_vulkan()` and their relatives give the
+device and the target of the frame, see
+[neuklear_system_d3d_api.h](graphics/direct3d/neuklear_system_d3d_api.h) and
+[neuklear_system_vk_api.h](graphics/vulkan/neuklear_system_vk_api.h).
+
+A texture of your own, a view of a scene for example, is shown in the interface
+with `nk_image_id()` (OpenGL) or `nk_image_ptr()` (the others).
+
+### Windows and renderers
+
+A window does not know what draws into it, and a renderer knows nothing about
+input. The border between them is `graphics/neuklear_system_renderer.h`:
+
+| Part | Where | What it does |
+|---|---|---|
+| window | `windows`, `linux`, `macos` | window, input, clipboard; shows a frame that lies in memory |
+| renderer | `graphics/processor`, `opengl`, `direct3d`, `vulkan` | draws the interface and shows it |
+| connection | a small file beside the renderer: `neuklear_system_wgl.h`, `_glx.h`, `_nsgl.h`, `_d3d_win32.h`, `_vk_win32.h`, `_vk_xlib.h` | opens the renderer for the window of one system |
+
+A new renderer needs a folder of its own and its lines in
+`graphics/neuklear_system_graphics.h` and, for its public functions,
+`graphics/neuklear_system_graphics_api.h`. The windows stay as they are. The shaders of
+Direct3D and Vulkan lie in the folders `shaders`, `python src/build_shaders.py`
+makes the headers out of them.
 
 ### Pictures
 
@@ -94,16 +138,18 @@ field, Windows and Linux in a window of the input method.
 ### What is not there yet
 
 macOS: nobody has built this part on a Mac so far. It was only run against a
-small stand-in for Cocoa.
+small stand-in for Cocoa. The graphics card works there only through OpenGL, Metal
+is not there yet.
 
 ## Single backends
 
 These connect to one certain system or drawing method, each with functions of
-its own. Take one of them when the common layer does not fit, for example to
-draw with the graphics card.
+its own. Take one of them when the common layer does not fit, for example when the
+program has a window already.
 
 | Folder | Works on | Files |
 |---|---|---|
+| `graphics` | see above | the renderers of the common layer |
 | `portable` | everywhere | `neuklear_software.h` needs no library and draws into plain memory |
 | `linux` | Linux with X11 | Xlib, Xlib with OpenGL 2 and 3, XCB with Cairo; `neuklear_software_x11.h` shows the frame of `neuklear_software.h` in a window |
 | `macos` | macOS | only the part of the common layer |

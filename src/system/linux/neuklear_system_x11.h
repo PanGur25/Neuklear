@@ -3,15 +3,14 @@
  * includes this file itself. Not meant to be included by programs.
  *
  * Frame, mouse and keyboard come from neuklear_software_x11.h. Here are the
- * window itself, the clipboard and the way to OpenGL; the windows of a dock are
- * in neuklear_system_x11_dock.h.
+ * window itself and the clipboard; the windows of a dock are in
+ * neuklear_system_x11_dock.h.
  */
 #ifndef NK_SOFTWARE_X11_IMPLEMENTATION
 #define NK_SOFTWARE_X11_IMPLEMENTATION
 #endif
 #include "neuklear_software_x11.h"
 
-#include "neuklear_system_glx.h"
 #include "../portable/neuklear_system_posix.h"
 
 #include <locale.h>
@@ -20,6 +19,17 @@
 
 #define NKP_DOUBLE_CLICK 400 /* milliseconds */
 #define NKP_PASTE_TIMEOUT 0.5 /* seconds */
+
+/* What a renderer gets, see neuklear_system_renderer.h. It may change visual and
+ * depth before the window is created. */
+struct nkp_native {
+    struct nk_system *system;
+    Display *display;
+    int screen;
+    Visual *visual;
+    int depth;
+    Window window;
+};
 
 /* A window of its own for a floating window of the dock. */
 struct nkp_pane {
@@ -36,9 +46,7 @@ struct nk_system {
     Atom close_request, title, clipboard, targets, utf8, transfer;
     struct nk_software_x11 *screen;
     struct nk_software_context *gui;
-    int has_gl; /* opened by nk_system_open_gl() */
-    struct nkp_glx glx;
-    struct nkp_gl gl;
+    struct nkp_renderer *renderer;
     int closing;
     double frame_start;
     Time last_press;
@@ -174,8 +182,15 @@ nkp_name_window(struct nk_system *p, Window window, const char *title)
 
 #include "neuklear_system_x11_dock.h"
 
-/* OpenGL lays the frame over the program's own picture. For that it needs to
- * know how opaque each pixel is: the highest byte is free. */
+static void
+nkp_show_frame(struct nk_system *p)
+{
+    nk_software_x11_present(p->screen);
+}
+
+/* A renderer that does not use the frame of the window lays it over the picture of
+ * the program. For that it has to know how opaque each pixel is: the highest byte
+ * is free. */
 static int
 nkp_use_opacity(struct nk_software_x11 *screen)
 {
@@ -187,17 +202,15 @@ nkp_use_opacity(struct nk_software_x11 *screen)
     return 1;
 }
 
-/* Without OpenGL if major is 0. */
 static struct nk_system*
-nkp_open(const char *title, int width, int height, int major, int minor)
+nkp_open(const char *title, int width, int height, struct nkp_wish *wish)
 {
     XSetWindowAttributes wanted;
     struct nk_software_x11_frame frame;
+    struct nkp_native native;
     struct nk_system *p;
     const char *locale;
     Window root;
-    Visual *visual;
-    int screen, depth;
 
     if (width < 1 || height < 1) return 0;
     /* Only the character type: number formats stay as C expects them. The
@@ -208,11 +221,9 @@ nkp_open(const char *title, int width, int height, int major, int minor)
 
     p = (struct nk_system*)calloc(1, sizeof(*p));
     if (!p) return 0;
-    p->has_gl = major != 0;
     p->display = XOpenDisplay(0);
     if (!p->display) goto failed;
-    screen = DefaultScreen(p->display);
-    root = RootWindow(p->display, screen);
+    root = DefaultRootWindow(p->display);
     p->close_request = XInternAtom(p->display, "WM_DELETE_WINDOW", False);
     p->title = XInternAtom(p->display, "_NET_WM_NAME", False);
     p->clipboard = XInternAtom(p->display, "CLIPBOARD", False);
@@ -220,23 +231,21 @@ nkp_open(const char *title, int width, int height, int major, int minor)
     p->utf8 = XInternAtom(p->display, "UTF8_STRING", False);
     p->transfer = XInternAtom(p->display, "NEUKLEAR_PASTE", False);
 
-    visual = DefaultVisual(p->display, screen);
-    depth = DefaultDepth(p->display, screen);
-    if (p->has_gl) {
-        XVisualInfo *chosen = nkp_glx_choose(&p->glx, p->display, screen);
-        if (!chosen) goto failed;
-        visual = chosen->visual;
-        depth = chosen->depth;
-        XFree(chosen);
-    }
-    p->colormap = XCreateColormap(p->display, root, visual, AllocNone);
+    memset(&native, 0, sizeof(native));
+    native.system = p;
+    native.display = p->display;
+    native.screen = DefaultScreen(p->display);
+    native.visual = DefaultVisual(p->display, native.screen);
+    native.depth = DefaultDepth(p->display, native.screen);
+    if (wish->prepare && !wish->prepare(wish, &native)) goto failed;
+    p->colormap = XCreateColormap(p->display, root, native.visual, AllocNone);
     memset(&wanted, 0, sizeof(wanted));
     wanted.colormap = p->colormap;
     wanted.event_mask = NK_SOFTWARE_X11_EVENT_MASK;
     wanted.bit_gravity = NorthWestGravity; /* no flash while resizing */
     wanted.border_pixel = 0; /* needed if the visual is not the usual one */
     p->window = XCreateWindow(p->display, root, 0, 0, (unsigned)width,
-        (unsigned)height, 0, depth, InputOutput, visual,
+        (unsigned)height, 0, native.depth, InputOutput, native.visual,
         CWColormap | CWEventMask | CWBitGravity | CWBorderPixel, &wanted);
     nk_system_set_title(p, title ? title : "");
     XSetWMProtocols(p->display, p->window, &p->close_request, 1);
@@ -244,9 +253,11 @@ nkp_open(const char *title, int width, int height, int major, int minor)
     p->screen = nk_software_x11_create(p->display, p->window, (unsigned)width,
         (unsigned)height);
     if (!p->screen) goto failed;
-    if (p->has_gl && (!nkp_use_opacity(p->screen) ||
-        !nkp_glx_open(&p->glx, p->display, p->window, major, minor) ||
-        !nkp_gl_start(&p->gl, major, minor))) goto failed;
+    native.window = p->window;
+    p->renderer = wish->open(wish, &native);
+    if (!p->renderer) goto failed;
+    if (!p->renderer->call->uses_frame && !nkp_use_opacity(p->screen))
+        goto failed;
     frame = nk_software_x11_get_frame(p->screen);
     p->gui = nk_software_init(frame.pixels, p->atlas, frame.width, frame.height,
         frame.pitch, frame.format);
@@ -264,30 +275,12 @@ failed:
     return 0;
 }
 
-NK_API struct nk_system*
-nk_system_open(const char *title, int width, int height)
-{
-    return nkp_open(title, width, height, 0, 0);
-}
-
-NK_API struct nk_system*
-nk_system_open_gl(const char *title, int width, int height, int major,
-    int minor)
-{
-    nkp_gl_raise_version(&major, &minor);
-    return nkp_open(title, width, height, major, minor);
-}
-
 NK_API void
 nk_system_close(struct nk_system *p)
 {
     if (!p) return;
     while (p->children.first) nkp_close_child(p, &p->children.first);
-    if (p->glx.context) {
-        nkp_glx_use(&p->glx, p->display, p->window);
-        nkp_gl_stop(&p->gl);
-        nkp_glx_close(&p->glx, p->display);
-    }
+    if (p->renderer) p->renderer->call->close(p->renderer);
     nk_software_shutdown(p->gui);
     nk_software_x11_destroy(p->screen);
     if (p->display) {
@@ -413,7 +406,7 @@ nkp_handle_event(struct nk_system *p, XEvent *event)
 NK_API int
 nk_system_begin_frame(struct nk_system *p)
 {
-    int go_on;
+    int width, height, go_on;
     nkp_start_frame(&p->gui->ctx, &p->frame_start);
     nk_input_begin(&p->gui->ctx);
     nk_software_x11_begin_input(p->screen, p->gui);
@@ -426,7 +419,8 @@ nk_system_begin_frame(struct nk_system *p)
     nkp_check_focus(p);
     nk_input_end(&p->gui->ctx);
     nkp_follow_main(p);
-    if (p->has_gl) nkp_glx_use(&p->glx, p->display, p->window);
+    nk_system_get_size(p, &width, &height);
+    p->renderer->call->begin(p->renderer, width, height);
     go_on = !p->closing;
     p->closing = 0;
     return go_on;
@@ -441,19 +435,10 @@ nk_system_end_frame(struct nk_system *p, struct nk_color background)
         if (!nkp_update_children(p, &p->children, &p->gui->ctx, background))
             nk_system_use_dock(p, 0);
         nk_select_surface(&p->gui->ctx, 0);
-        if (p->has_gl) XSync(p->display, False); /* see xl_put_image() */
+        if (!p->renderer->call->uses_frame)
+            XSync(p->display, False); /* see xl_put_image() */
     }
-    if (p->has_gl) {
-        const struct nk_software_x11_frame frame =
-            nk_software_x11_get_frame(p->screen);
-        nk_software_render(p->gui, nkp_gl_background(background), 1);
-        nkp_glx_use(&p->glx, p->display, p->window);
-        nkp_gl_draw(&p->gl, frame.pixels, (int)frame.width, (int)frame.height,
-            frame.pitch, frame.format.rshift == 16);
-        nkp_glx_system.SwapBuffers(p->display, p->window);
-    } else {
-        nk_software_render(p->gui, background, 1);
-        nk_software_x11_present(p->screen);
-    }
+    p->renderer->call->draw(p->renderer, p->gui, background);
+    p->renderer->call->show(p->renderer);
     nkp_wait_for_next_frame(p->frame_start);
 }

@@ -117,6 +117,8 @@ struct rfb_target {
 struct rfb_atlas {
     const nk_byte *cover;
     int width, height;
+    struct nk_vec2 white; /* where a pixel is fully covered, 0 to 1 */
+    unsigned number; /* another one after each change of the font */
 };
 
 /* Its address is the handle of the image. */
@@ -1253,6 +1255,8 @@ rfb_bake(struct nk_font_atlas *fonts, struct rfb_atlas *atlas, void *tex_mem,
     if (atlas->width > RFB_ATLAS_LIMIT / atlas->height) goto failed;
     memcpy(tex_mem, image, (size_t)atlas->width * (size_t)atlas->height);
     atlas->cover = (const nk_byte*)tex_mem;
+    atlas->white.x = ((float)fonts->custom.x + 0.5f) / (float)atlas->width;
+    atlas->white.y = ((float)fonts->custom.y + 0.5f) / (float)atlas->height;
     /* a zero handle marks our own atlas in image commands */
     nk_font_atlas_end(fonts, nk_handle_ptr(0), 0);
     return font;
@@ -1287,6 +1291,7 @@ nk_software_init(void *fb, void *tex_mem, unsigned int w, unsigned int h,
         free(r);
         return 0;
     }
+    r->atlas.number = 1;
     r->ctx.turns_text = nk_true;
     nk_style_load_all_cursors(&r->ctx, r->fonts.cursors);
     nk_set_display_size(&r->ctx, (float)w, (float)h);
@@ -1300,15 +1305,20 @@ nk_software_set_font(struct nk_software_context *software, const void *ttf,
     struct nk_font_atlas fonts;
     struct rfb_atlas atlas;
     struct nk_font *font;
+    nk_bool is_visible;
 
     if (!software || !(height >= 1.0f) || (ttf && size < 12)) return 0;
     font = rfb_bake(&fonts, &atlas, (void*)software->atlas.cover, ttf, size,
         height);
     if (!font) return 0;
+    atlas.number = software->atlas.number + 1;
     nk_font_atlas_clear(&software->fonts);
     software->fonts = fonts;
     software->atlas = atlas;
+    /* the new pointers must not show one that is hidden now */
+    is_visible = software->ctx.style.cursor_visible;
     nk_style_load_all_cursors(&software->ctx, software->fonts.cursors);
+    software->ctx.style.cursor_visible = is_visible;
     nk_style_set_font(&software->ctx, &font->handle);
     return 1;
 }

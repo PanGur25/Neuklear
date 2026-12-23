@@ -4,6 +4,34 @@ All notable changes of Neuklear. The form follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), the version numbers follow
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [5.1.0] - 2026-12-23
+
+### Added
+
+- **The graphics card draws the interface** in the windows of `src/system`: with OpenGL,
+  Direct3D 9, 11, 12 and Vulkan, without GLFW or SDL. New: `nk_system_open_d3d9()`,
+  `nk_system_open_d3d11()`, `nk_system_open_d3d12()`, `nk_system_open_vulkan()`, and
+  `nk_system_get_...()` for the device and the target of the frame. A program needs
+  `NK_INCLUDE_VERTEX_BUFFER_OUTPUT` for that, and `NK_UINT_DRAW_INDEX` for a large
+  interface.
+- The switches `NK_SYSTEM_D3D9`, `NK_SYSTEM_D3D11`, `NK_SYSTEM_D3D12` and
+  `NK_SYSTEM_VULKAN` turn these ways on. OpenGL needs none.
+- Textures of the program can be shown in the interface of such a window.
+- `debug/graphics`: compares the pictures of the processor and of the graphics card.
+- `src/build_shaders.py`: builds the shaders of Direct3D and Vulkan.
+
+### Changed
+
+- Windows and renderers are separate parts: a window does not know what draws into it.
+  The renderers are in `src/system/graphics`, the processor is one of them.
+- With `NK_INCLUDE_VERTEX_BUFFER_OUTPUT` a window of `nk_system_open_gl()` draws the
+  interface with the graphics card, without it with the processor as before.
+
+### Fixed
+
+- The drawn pointer stood in the upper left corner of the window until the mouse came
+  into it for the first time.
+
 ## [5.0.0] - 2026-12-23 "Renaissance"
 
 The first edition of Neuklear. It grew out of
@@ -92,4 +120,5 @@ The first number goes up because a program written for Nuklear needs changes, se
 
 See the [releases of Nuklear](https://github.com/Immediate-Mode-UI/Nuklear/releases).
 
+[5.1.0]: https://github.com/PanGur25/Neuklear/compare/v5.0.0...main
 [5.0.0]: https://github.com/PanGur25/Neuklear/releases/tag/v5.0.0

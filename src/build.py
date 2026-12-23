@@ -110,13 +110,22 @@ WIN32_PART = "system/windows/neuklear_system_win32.h"
 X11_PART = "system/linux/neuklear_system_x11.h"
 COCOA_PART = "system/macos/neuklear_system_cocoa.h"
 COMMON = "system/neuklear_system.h"
+WGL_PART = "system/graphics/opengl/neuklear_system_wgl.h"
+GLX_PART = "system/graphics/opengl/neuklear_system_glx.h"
+NSGL_PART = "system/graphics/opengl/neuklear_system_nsgl.h"
+VK_WIN32_PART = "system/graphics/vulkan/neuklear_system_vk_win32.h"
+VK_XLIB_PART = "system/graphics/vulkan/neuklear_system_vk_xlib.h"
+D3D_PARTS = ["system/graphics/direct3d/neuklear_system_d3d_api.h",
+             "system/graphics/direct3d/neuklear_system_d3d.h"]
+VULKAN_PARTS = ["system/graphics/vulkan/neuklear_system_vk_api.h",
+                "system/graphics/vulkan/neuklear_system_vk.h"]
 
 PLATFORMS = {
     # the common layer: the same functions everywhere
-    "windows": (FONT, "SYSTEM", [COMMON]),
-    "linux": (FONT, "SYSTEM", [COMMON]),
-    "macos": (FONT, "SYSTEM", [COMMON]),
-    "all": (FONT, "SYSTEM", [COMMON]),
+    "windows": (VERTEX, "SYSTEM", [COMMON]),
+    "linux": (VERTEX, "SYSTEM", [COMMON]),
+    "macos": (VERTEX, "SYSTEM", [COMMON]),
+    "all": (VERTEX, "SYSTEM", [COMMON]),
     # single backends, each with functions of its own
     "software": (FONT, "SOFTWARE", ["system/portable/neuklear_software.h"]),
     "xlib": (BASE, "XLIB", ["system/linux/neuklear_xlib.h"]),
@@ -133,9 +142,11 @@ PLATFORMS = {
 
 # Files that a header for one system leaves out.
 LEFT_OUT = {
-    "windows": [X11_PART, COCOA_PART],
-    "linux": [WIN32_PART, COCOA_PART],
-    "macos": [WIN32_PART, X11_PART],
+    "windows": [X11_PART, COCOA_PART, GLX_PART, NSGL_PART, VK_XLIB_PART],
+    "linux": [WIN32_PART, COCOA_PART, WGL_PART, NSGL_PART, VK_WIN32_PART]
+             + D3D_PARTS,
+    "macos": [WIN32_PART, X11_PART, WGL_PART, GLX_PART]
+             + D3D_PARTS + VULKAN_PARTS,
 }
 
 OUTRO = ["../LICENSE", "CHANGELOG", "CREDITS"]
@@ -226,6 +237,9 @@ def pack_platform(name):
     for switch in switches:
         out.append("#ifndef NK_INCLUDE_{0}\n#define NK_INCLUDE_{0}\n#endif\n"
                    .format(switch))
+    if implementation == "SYSTEM":  # a large interface has many corners
+        out.append("#ifndef NK_UINT_DRAW_INDEX\n#define NK_UINT_DRAW_INDEX\n"
+                   "#endif\n")
     out.append("\n" + pack() + "\n")
     out.append("#if defined(NK_IMPLEMENTATION) && "
                "!defined(NK_{0}_IMPLEMENTATION)\n"

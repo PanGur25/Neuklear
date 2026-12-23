@@ -112,8 +112,8 @@ static void
 nkp_pane_draw(struct nk_system *p, struct nkp_child *child, int left, int top,
     struct nk_color background)
 {
-    nk_software_draw_surface(p->gui, child->surface, child->pane.pixels,
-        (unsigned)child->width, (unsigned)child->height,
+    p->renderer->call->draw_surface(p->renderer, p->gui, child->surface,
+        child->pane.pixels, child->width, child->height,
         (unsigned)child->width * 4u, left, top, background);
 }
 

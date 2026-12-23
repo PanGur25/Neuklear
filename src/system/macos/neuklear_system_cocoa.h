@@ -12,7 +12,12 @@
 
 #include "../portable/neuklear_system_posix.h"
 #include "neuklear_objc.h"
-#include "neuklear_system_nsgl.h"
+
+/* What a renderer gets, see neuklear_system_renderer.h. */
+struct nkp_native {
+    struct nk_system *system;
+    id view;
+};
 
 /* A window of its own for a floating window of the dock. */
 struct nkp_pane {
@@ -43,9 +48,7 @@ struct nk_system {
 
     struct nkp_children children;
 
-    int has_gl; /* opened by nk_system_open_gl() */
-    id context;
-    struct nkp_gl gl;
+    struct nkp_renderer *renderer;
 
     unsigned char atlas[512 * 512];
     int input_open; /* between nk_input_begin() and nk_input_end() */
@@ -390,9 +393,9 @@ nkp_draw_view(id view, SEL method, CGRect dirty)
     const void *pixels;
     size_t width, height;
     (void)method; (void)dirty;
-    if (!p) return;
+    if (!p || !p->renderer) return; /* the window is just being made */
     child = nkp_find_child(p, view);
-    if (!child && p->has_gl) return; /* shows its last frame by itself */
+    if (!child && !p->renderer->call->uses_frame) return;
     pixels = child ? child->pane.pixels : p->pixels;
     width = (size_t)(child ? child->width : p->width);
     height = (size_t)(child ? child->height : p->height);
@@ -505,8 +508,8 @@ nkp_pixel_format(const struct nk_system *p)
     format.bytesPerPixel = 4;
     format.rshift = 16;
     format.gshift = 8;
-    if (p->has_gl) format.ashift = 24;
-    else format.aloss = 8;
+    if (p->renderer->call->uses_frame) format.aloss = 8;
+    else format.ashift = 24;
     return format;
 }
 
@@ -527,8 +530,14 @@ nkp_resize(struct nk_system *p)
     p->height = h;
     if (p->gui) nk_software_resize_fb(p->gui, pixels, (unsigned)w, (unsigned)h,
         (unsigned)w * 4u, nkp_pixel_format(p));
-    if (p->context) nkp_send(p->context, "update");
     return 1;
+}
+
+static void
+nkp_show_frame(struct nk_system *p)
+{
+    nkp_send_bool(p->view, "setNeedsDisplay:", YES);
+    nkp_send(p->view, "displayIfNeeded");
 }
 
 static id
@@ -597,28 +606,29 @@ nkp_open_window(struct nk_system *p, int width, int height)
     return 1;
 }
 
-/* Without OpenGL if major is 0. */
 static struct nk_system*
-nkp_open(const char *title, int width, int height, int major, int minor)
+nkp_open(const char *title, int width, int height, struct nkp_wish *wish)
 {
+    struct nkp_native native;
     struct nk_system *p;
     void *pool;
     id app;
     if (width < 1 || height < 1) return 0;
     p = (struct nk_system*)calloc(1, sizeof(*p));
     if (!p) return 0;
-    p->has_gl = major != 0;
     pool = objc_autoreleasePoolPush();
     app = nkp_start_application();
+    memset(&native, 0, sizeof(native));
+    native.system = p;
+    if (wish->prepare && !wish->prepare(wish, &native)) goto failed;
     if (!nkp_open_window(p, width, height)) goto failed;
     nk_system_set_title(p, title ? title : "");
     nkp_send(p->window, "center");
     nkp_send_id(p->window, "makeKeyAndOrderFront:", 0);
     nkp_send_bool(app, "activateIgnoringOtherApps:", YES);
-    if (p->has_gl) {
-        p->context = nkp_nsgl_open(p->view, major, minor);
-        if (!p->context || !nkp_gl_start(&p->gl, major, minor)) goto failed;
-    }
+    native.view = p->view;
+    p->renderer = wish->open(wish, &native);
+    if (!p->renderer) goto failed;
 
     if (!nkp_resize(p)) goto failed;
     p->gui = nk_software_init(p->pixels, p->atlas, (unsigned)p->width,
@@ -640,20 +650,6 @@ failed:
     return 0;
 }
 
-NK_API struct nk_system*
-nk_system_open(const char *title, int width, int height)
-{
-    return nkp_open(title, width, height, 0, 0);
-}
-
-NK_API struct nk_system*
-nk_system_open_gl(const char *title, int width, int height, int major,
-    int minor)
-{
-    nkp_gl_raise_version(&major, &minor);
-    return nkp_open(title, width, height, major, minor);
-}
-
 NK_API void
 nk_system_close(struct nk_system *p)
 {
@@ -663,11 +659,7 @@ nk_system_close(struct nk_system *p)
     if (p->gui) nkp_show_pointer(p, 0);
     while (p->children.first) nkp_close_child(p, &p->children.first);
     if (p->pointer_fixed) CGAssociateMouseAndMouseCursorPosition(1);
-    if (p->context) {
-        nkp_nsgl_use(p->context);
-        nkp_gl_stop(&p->gl);
-        nkp_nsgl_close(p->context);
-    }
+    if (p->renderer) p->renderer->call->close(p->renderer);
     /* the system may keep them a little longer than we do */
     if (p->view) object_setInstanceVariable(p->view, "system", 0);
     if (p->delegate) object_setInstanceVariable(p->delegate, "system", 0);
@@ -772,7 +764,7 @@ nk_system_begin_frame(struct nk_system *p)
     p->input_open = 0;
     nkp_resize(p);
     nkp_follow_main(p);
-    if (p->has_gl) nkp_nsgl_use(p->context);
+    p->renderer->call->begin(p->renderer, p->width, p->height);
     nkp_send(mode, "release");
     objc_autoreleasePoolPop(pool);
     go_on = !p->closing;
@@ -792,17 +784,8 @@ nk_system_end_frame(struct nk_system *p, struct nk_color background)
             nk_system_use_dock(p, 0);
         nk_select_surface(&p->gui->ctx, 0);
     }
-    if (p->has_gl) {
-        nk_software_render(p->gui, nkp_gl_background(background), 1);
-        nkp_nsgl_use(p->context);
-        nkp_gl_draw(&p->gl, p->pixels, p->width, p->height,
-            (unsigned)p->width * 4u, 1);
-        nkp_send(p->context, "flushBuffer");
-    } else {
-        nk_software_render(p->gui, background, 1);
-        nkp_send_bool(p->view, "setNeedsDisplay:", YES);
-        nkp_send(p->view, "displayIfNeeded");
-    }
+    p->renderer->call->draw(p->renderer, p->gui, background);
+    p->renderer->call->show(p->renderer);
     objc_autoreleasePoolPop(pool);
     nk_input_begin(&p->gui->ctx);
     p->input_open = 1;

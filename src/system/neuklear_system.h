@@ -8,8 +8,9 @@
  * Opens a window, reads mouse, keyboard and clipboard, shows the interface,
  * tells the time and reads and writes files. The same program compiles on
  * all of them. Drawing is done by neuklear_software.h, so no graphics library
- * is needed. A window can have an OpenGL context for the program's own
- * pictures.
+ * is needed. A window can also have OpenGL, Direct3D or Vulkan for the program's
+ * own pictures; there the graphics card can draw the interface too, see
+ * graphics/neuklear_system_graphics_api.h.
  *
  * Usage: include "neuklear.h" first, with these switches on:
  *     NK_INCLUDE_FIXED_TYPES, NK_INCLUDE_DEFAULT_ALLOCATOR,
@@ -48,23 +49,6 @@ struct nk_system;
  * typing needs. */
 NK_API struct nk_system *nk_system_open(const char *title, int width,
     int height);
-
-/* The same with an OpenGL context for drawing of your own under the interface.
- * It has the core profile and at least the given version (never less than 3.2),
- * 24 bits of depth and 8 of stencil, two buffers. Returns NULL if the system
- * has no such OpenGL.
- *
- * Draw between nk_system_begin_frame(), which makes the context the current
- * one, and nk_system_end_frame(), which lays the interface over it and shows
- * both. The state of OpenGL is not changed by that. */
-NK_API struct nk_system *nk_system_open_gl(const char *title, int width,
-    int height, int major, int minor);
-
-/* Address of an OpenGL function, "glClear" for example, NULL if there is none.
- * Call it after nk_system_open_gl(), convert the result to the real type of
- * the function. Fits loaders that want a function like this one. */
-typedef void (*nk_system_gl_proc)(void);
-NK_API nk_system_gl_proc nk_system_gl_function(const char *name);
 
 /* Closes the window and releases everything; accepts NULL. */
 NK_API void nk_system_close(struct nk_system *p);
@@ -168,6 +152,9 @@ NK_API int nk_system_make_folder(const char *path);
 #ifdef __cplusplus
 }
 #endif
+
+/* Windows with OpenGL, Direct3D or Vulkan. */
+#include "graphics/neuklear_system_graphics_api.h"
 
 #endif /* NK_SYSTEM_H_ */
 
@@ -357,7 +344,8 @@ nk_system_list_folders(const char *folder)
     return nkp_list(folder, 0, 1);
 }
 
-#include "portable/neuklear_system_gl.h"
+/* The window does not know what draws into it. */
+#include "graphics/neuklear_system_renderer.h"
 
 #if defined(_WIN32)
 #include "windows/neuklear_system_win32.h"
@@ -367,6 +355,8 @@ nk_system_list_folders(const char *folder)
 #include "linux/neuklear_system_x11.h"
 #endif
 
+#include "graphics/neuklear_system_graphics.h"
+
 NK_API int
 nk_system_set_font(struct nk_system *p, const char *path, float height)
 {
@@ -374,10 +364,11 @@ nk_system_set_font(struct nk_system *p, const char *path, float height)
     nk_size size;
     int ok;
     if (!p) return 0;
-    if (!path) return nk_software_set_font(p->gui, 0, 0, height);
+    if (!path) return p->renderer->call->set_font(p->renderer, p->gui, 0, 0,
+        height);
     ttf = nk_system_read_file(path, &size);
     if (!ttf) return 0;
-    ok = nk_software_set_font(p->gui, ttf, size, height);
+    ok = p->renderer->call->set_font(p->renderer, p->gui, ttf, size, height);
     nk_system_free(ttf);
     return ok;
 }
@@ -386,13 +377,16 @@ NK_API struct nk_image
 nk_system_add_image(struct nk_system *p, const void *rgba, int width,
     int height)
 {
-    return nk_software_add_image(p ? p->gui : 0, rgba, width, height);
+    if (!p) return nk_image_id(0);
+    return p->renderer->call->add_image(p->renderer, p->gui, rgba, width,
+        height);
 }
 
 NK_API void
 nk_system_remove_image(struct nk_system *p, struct nk_image image)
 {
-    if (p) nk_software_remove_image(p->gui, image);
+    if (!p) return;
+    p->renderer->call->remove_image(p->renderer, p->gui, image);
 }
 
 #endif /* NK_SYSTEM_IMPLEMENTATION */

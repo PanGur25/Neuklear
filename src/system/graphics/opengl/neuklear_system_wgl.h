@@ -1,13 +1,14 @@
 /*
  * neuklear_system_wgl.h - the OpenGL context of a window on Windows.
- * neuklear_system_win32.h includes this file itself, it is not meant to be
+ * neuklear_system_gl.h includes this file itself, it is not meant to be
  * included by programs.
  *
  * opengl32.dll is loaded only when a window with OpenGL is opened, so other
  * programs do not depend on it.
  */
 
-struct nkp_wgl {
+struct nkp_gl_context {
+    HWND window;
     HDC dc; /* of the window, kept as long as the context */
     HGLRC context;
 };
@@ -55,29 +56,50 @@ nk_system_gl_function(const char *name)
 }
 
 static void
-nkp_wgl_use(const struct nkp_wgl *w)
+nkp_gl_use_context(const struct nkp_gl_context *w)
 {
     if (nkp_wgl_system.GetCurrentContext() != w->context)
         nkp_wgl_system.MakeCurrent(w->dc, w->context);
 }
 
+/* It has always the size of the window. */
 static void
-nkp_wgl_close(struct nkp_wgl *w, HWND window)
+nkp_gl_resize_context(struct nkp_gl_context *w, int width, int height)
+{
+    (void)w; (void)width; (void)height;
+}
+
+static void
+nkp_gl_swap(const struct nkp_gl_context *w)
+{
+    SwapBuffers(w->dc);
+}
+
+static void
+nkp_gl_close_context(struct nkp_gl_context *w)
 {
     if (w->context) {
         if (nkp_wgl_system.GetCurrentContext() == w->context)
             nkp_wgl_system.MakeCurrent(0, 0);
         nkp_wgl_system.DeleteContext(w->context);
     }
-    if (w->dc) ReleaseDC(window, w->dc);
+    if (w->dc) ReleaseDC(w->window, w->dc);
     w->context = 0;
     w->dc = 0;
 }
 
-/* Gives the window a context of the core profile and makes it the current one.
- * After a failure nkp_wgl_close() has to be called as well. */
 static int
-nkp_wgl_open(struct nkp_wgl *w, HWND window, int major, int minor)
+nkp_gl_prepare(struct nkp_wish *wish, struct nkp_native *native)
+{
+    (void)wish; (void)native; /* any window is good */
+    return 1;
+}
+
+/* Gives the window a context of the core profile and makes it the current one.
+ * After a failure nkp_gl_close_context() has to be called as well. */
+static int
+nkp_gl_connect(struct nkp_gl_context *w, const struct nkp_wish *wanted_version,
+    const struct nkp_native *native)
 {
     typedef HGLRC (WINAPI *create_type)(HDC, HGLRC, const int*);
     typedef BOOL (WINAPI *interval_type)(int);
@@ -87,8 +109,9 @@ nkp_wgl_open(struct nkp_wgl *w, HWND window, int major, int minor)
     HGLRC simple;
     int format, wish[7];
 
+    w->window = native->window;
     if (!nkp_wgl_load()) return 0;
-    w->dc = GetDC(window);
+    w->dc = GetDC(w->window);
     if (!w->dc) return 0;
     memset(&wanted, 0, sizeof(wanted));
     wanted.nSize = sizeof(wanted);
@@ -109,9 +132,9 @@ nkp_wgl_open(struct nkp_wgl *w, HWND window, int major, int minor)
     nkp_wgl_system.MakeCurrent(w->dc, simple);
     create = (create_type)nk_system_gl_function("wglCreateContextAttribsARB");
     wish[0] = 0x2091; /* WGL_CONTEXT_MAJOR_VERSION_ARB */
-    wish[1] = major;
+    wish[1] = wanted_version->major;
     wish[2] = 0x2092; /* WGL_CONTEXT_MINOR_VERSION_ARB */
-    wish[3] = minor;
+    wish[3] = wanted_version->minor;
     wish[4] = 0x9126; /* WGL_CONTEXT_PROFILE_MASK_ARB */
     wish[5] = 1;      /* WGL_CONTEXT_CORE_PROFILE_BIT_ARB */
     wish[6] = 0;

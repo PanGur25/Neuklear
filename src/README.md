@@ -11,3 +11,6 @@
 joined from `api/`, whose folders repeat those of the code (`core`, `draw`,
 `font`, `ui`). A new source file has to be added to `SOURCES` in
 [build.py](build.py), one for a platform to `PLATFORMS`.
+
+[build_shaders.py](build_shaders.py) compiles the shaders of Direct3D and Vulkan in
+`system/graphics`. It is needed only after a change of a shader.

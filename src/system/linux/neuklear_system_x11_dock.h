@@ -110,8 +110,8 @@ nkp_pane_draw(struct nk_system *p, struct nkp_child *child, int left, int top,
 {
     const XImage *image = child->pane.image.ximage;
     background.a = 255; /* there is no picture of the program behind it */
-    nk_software_draw_surface(p->gui, child->surface, image->data,
-        (unsigned)image->width, (unsigned)image->height,
+    p->renderer->call->draw_surface(p->renderer, p->gui, child->surface,
+        image->data, image->width, image->height,
         (unsigned)image->bytes_per_line, left, top, background);
 }
 

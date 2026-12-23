@@ -32,8 +32,8 @@
 - Гладкі векторні значки будь-якого розміру
 - Латинські літери у вбудованому шрифті, кирилиця вмикається окремо
 - За бажанням: шар вікон для Windows, Linux і macOS — миша, клавіатура, буфер
-  обміну, файли, картинки, OpenGL, методи введення, док-панелі окремими вікнами
-  системи
+  обміну, файли, картинки, методи введення, док-панелі окремими вікнами
+  системи; малюють процесор, OpenGL, Direct3D 9, 11, 12 або Vulkan
 - [Документація Nuklear](https://Immediate-Mode-UI.github.io/Nuklear/) (англійською)
 
 ## Швидкий початок
@@ -78,6 +78,10 @@ int main(void)
 | Linux | `cc main.c -lX11 -lXext -ldl -lm` | перевірено з X11 |
 | macOS | `cc main.c -framework Cocoa -lobjc` | написано, на Mac ще не пробували |
 
+За замовчуванням малює процесор. Може й відеокарта: через OpenGL, Direct3D 9, 11,
+12 або Vulkan, дивіться
+[Graphics card](src/system/README.md#graphics-card) (англійською).
+
 Усе, що вміє цей шар, описано в [src/system/README.md](src/system/README.md)
 (англійською).
 
@@ -119,9 +123,9 @@ int main(void)
 | `src/ui/dock` | док-панелі: поділ, вкладки, перетягування, плаваючі вікна, ховання, збережена розкладка |
 | `src/ui/widgets` | кнопки, поля тексту й усі інші елементи |
 | `src/ui/style` | стандартний вигляд, готові теми, стеки стилів, стиль у вигляді тексту |
-| `src/system` | вікно, введення й малювання на Windows, Linux і macOS, вікна з OpenGL; не входить у `neuklear.h`, дивіться [src/system/README.md](src/system/README.md) |
+| `src/system` | вікно, введення й малювання на Windows, Linux і macOS, малювання через OpenGL, Direct3D і Vulkan; не входить у `neuklear.h`, дивіться [src/system/README.md](src/system/README.md) |
 | `modules` | готові частини для вашої програми: файловий менеджер, редактор вузлів, текстовий редактор, редактор стилів; не входять у `neuklear.h`, дивіться [modules/README.md](modules/README.md) |
-| `debug` | тести `neuklear.h`: введення, док-панелі, стилі, вбудований шрифт, а також `neuklear_software.h` і модулів; `live.py` керує програмою на прихованому робочому столі Windows |
+| `debug` | тести `neuklear.h`: введення, док-панелі, стилі, вбудований шрифт, а також `neuklear_software.h` і модулів; `graphics` порівнює відеокарту з процесором; `live.py` керує програмою на прихованому робочому столі Windows |
 | `example` | приклади програм, дивіться [example/README.md](example/README.md) |
 | `resource` | шрифти й стилі для програм; збірка бере лише ті файли, які програма читає |
 | `resource/CC0_fonts`, `resource/extra_font` | шрифти; стандартний — Dzvin Sans, у код його вставляє `src/font/embed_font.py` |
@@ -223,7 +227,9 @@ nk_end(ctx);
 окрема програма. Роботу вікон на Linux перевіряє
 `make -C example/platforms/software/tests windows`. На Windows `debug/live.py`
 керує програмою на прихованому робочому столі, куди миша користувача не
-потрапляє:
+потрапляє.
+`debug/graphics/test_graphics.c` порівнює, що малюють процесор і відеокарта,
+кожним рендерером цієї системи; як його зібрати, написано на його початку.
 
 ```sh
 python debug/live.py example/platforms/software/native/bin/demo.exe click:60,390 shot:picture.png
@@ -421,7 +427,7 @@ int main(void)
 використовуйте також `nk_input_caret()` і `nk_input_compose()`.
 
 Готове малювання для X11, OpenGL, GDI та Direct3D лежить у
-[src/system](src/system/). Програми з ним — в
+[src/system](src/system/), Vulkan є там у складі спільного шару. Програми з ним — в
 [example/platforms](example/platforms/), кожна має `Makefile`, `build.bat` або
 обидва, наприклад:
 

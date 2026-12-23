@@ -12,6 +12,9 @@
 #define NK_INCLUDE_DEFAULT_ALLOCATOR
 #define NK_INCLUDE_FONT_BAKING
 #define NK_INCLUDE_DEFAULT_FONT
+/* These two let the graphics card draw the interface too. */
+#define NK_INCLUDE_VERTEX_BUFFER_OUTPUT
+#define NK_UINT_DRAW_INDEX
 #define NK_IMPLEMENTATION
 #define NK_SYSTEM_IMPLEMENTATION
 #include "../../../../../neuklear.h"

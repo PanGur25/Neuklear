@@ -37,7 +37,7 @@ Priority (`!`) is not decided yet. The numbers are permanent.
 ## Common
 | No. | ! | Task |
 |---|---|---|
-| N-30 | | The common layer `src/system/neuklear_system.h` is ready and checked on Windows and Linux, the OpenGL window too. Still to do: build and check the macOS part on a real Mac: the window, separate panel windows, accents and input methods (so far checked only against a stand-in for Cocoa) |
+| N-30 | | The common layer `src/system/neuklear_system.h` is ready and checked on Windows and Linux, also with OpenGL, Direct3D and Vulkan. Still to do: build and check the macOS part on a real Mac: the window, separate panel windows, accents and input methods (so far checked only against a stand-in for Cocoa) |
 | N-31 | | Themes: 10 ready colour sets exist (`nk_style_set_theme`). Still to do: "like Windows" and a game one. Screen scale is N-52 |
 | N-33 | | Check on a real program: a working window with a table, a tree and fields |
 | N-34 | | Check on a real game: menu and inventory |
@@ -79,7 +79,7 @@ We take only ideas, the implementation is our own. What was already planned is r
 ### For games and engines
 | No. | ! | Task | From |
 |---|---|---|---|
-| N-67 | | Interface drawn by the graphics card in our window layer: now the processor draws it even in an OpenGL window. Then Metal for macOS | ImGui |
+| N-67 | | Metal for macOS in our window layer. OpenGL, Direct3D 9, 11, 12 and Vulkan are ready: the graphics card draws the interface there. A new renderer is a folder in `src/system/graphics`, the windows stay as they are | ImGui |
 | N-68 | | Connection to another engine: an example and a description of what the engine has to give (input, pictures, triangles). Without SDL, GLFW and other third-party libraries | ImGui |
 | N-69 | | Animation: smooth appearing, hovering, colour change. The program gives the time | Qt |
 | N-70 | | Transparency of a whole window, shadows, rounded pictures, gradients in the style | both |

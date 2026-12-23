@@ -14,7 +14,11 @@
 #pragma comment(lib, "winmm.lib")
 #endif
 
-#include "neuklear_system_wgl.h"
+/* What a renderer gets, see neuklear_system_renderer.h. */
+struct nkp_native {
+    struct nk_system *system;
+    HWND window;
+};
 
 /* A window of its own for a floating window of the dock. */
 struct nkp_pane {
@@ -39,9 +43,7 @@ struct nk_system {
     int buttons_down;
     HWND mouse_window; /* the one of our windows that the mouse is in */
 
-    int has_gl; /* opened by nk_system_open_gl() */
-    struct nkp_wgl wgl;
-    struct nkp_gl gl;
+    struct nkp_renderer *renderer;
 
     struct nkp_children children;
 
@@ -488,7 +490,6 @@ nkp_release_everything(struct nk_system *p)
 
 /* ---------------------------------------------------------------- window */
 
-/* Only a picture for OpenGL needs to know how opaque it is. */
 static struct nk_software_pl
 nkp_pixel_format(const struct nk_system *p)
 {
@@ -497,8 +498,8 @@ nkp_pixel_format(const struct nk_system *p)
     format.bytesPerPixel = 4;
     format.rshift = 16;
     format.gshift = 8;
-    if (p->has_gl) format.ashift = 24;
-    else format.aloss = 8;
+    if (p->renderer->call->uses_frame) format.aloss = 8;
+    else format.ashift = 24;
     return format;
 }
 
@@ -534,6 +535,15 @@ nkp_show_pixels(HDC dc, const void *pixels, int width, int height)
         (UINT)height, pixels, &info, DIB_RGB_COLORS);
 }
 
+static void
+nkp_show_frame(struct nk_system *p)
+{
+    HDC dc = GetDC(p->window);
+    if (!dc) return;
+    nkp_show_pixels(dc, p->pixels, p->width, p->height);
+    ReleaseDC(p->window, dc);
+}
+
 static struct nkp_child*
 nkp_find_child(const struct nk_system *p, HWND window)
 {
@@ -552,7 +562,7 @@ nkp_paint(struct nk_system *p, HWND window)
     if (child) {
         nkp_show_pixels(dc, child->pane.pixels, child->width,
             child->height);
-    } else if (!p->has_gl) { /* OpenGL shows its last frame by itself */
+    } else if (p->renderer->call->uses_frame) {
         /* while the border is dragged the frame has still the old size */
         RECT rest = paint.rcPaint;
         rest.left = p->width;
@@ -720,8 +730,8 @@ static void
 nkp_pane_draw(struct nk_system *p, struct nkp_child *child, int left, int top,
     struct nk_color background)
 {
-    nk_software_draw_surface(p->gui, child->surface, child->pane.pixels,
-        (unsigned)child->width, (unsigned)child->height,
+    p->renderer->call->draw_surface(p->renderer, p->gui, child->surface,
+        child->pane.pixels, child->width, child->height,
         (unsigned)child->width * 4u, left, top, background);
 }
 
@@ -766,21 +776,20 @@ nk_system_use_dock(struct nk_system *p, struct nk_dock *dock)
     return 1;
 }
 
-/* Without OpenGL if major is 0. */
 static struct nk_system*
-nkp_open(const char *title, int width, int height, int major, int minor)
+nkp_open(const char *title, int width, int height, struct nkp_wish *wish)
 {
     const DWORD style = WS_OVERLAPPEDWINDOW;
     HINSTANCE self = GetModuleHandleW(0);
     WNDCLASSW look;
     RECT outer, inner;
+    struct nkp_native native;
     WCHAR *wide;
     struct nk_system *p;
 
     if (width < 1 || height < 1) return 0;
     p = (struct nk_system*)calloc(1, sizeof(*p));
     if (!p) return 0;
-    p->has_gl = major != 0;
 
     if (!GetClassInfoW(self, nkp_class_name, &look)) {
         memset(&look, 0, sizeof(look));
@@ -792,6 +801,9 @@ nkp_open(const char *title, int width, int height, int major, int minor)
         look.lpszClassName = nkp_class_name;
         if (!RegisterClassW(&look)) goto failed;
     }
+    memset(&native, 0, sizeof(native));
+    native.system = p;
+    if (wish->prepare && !wish->prepare(wish, &native)) goto failed;
     outer.left = outer.top = 0;
     outer.right = width;
     outer.bottom = height;
@@ -804,8 +816,9 @@ nkp_open(const char *title, int width, int height, int major, int minor)
     free(wide);
     if (!p->window) goto failed;
 
-    if (p->has_gl && (!nkp_wgl_open(&p->wgl, p->window, major, minor) ||
-        !nkp_gl_start(&p->gl, major, minor))) goto failed;
+    native.window = p->window;
+    p->renderer = wish->open(wish, &native);
+    if (!p->renderer) goto failed;
 
     /* a screen that is too small makes the window smaller than wanted */
     GetClientRect(p->window, &inner);
@@ -833,30 +846,12 @@ failed:
     return 0;
 }
 
-NK_API struct nk_system*
-nk_system_open(const char *title, int width, int height)
-{
-    return nkp_open(title, width, height, 0, 0);
-}
-
-NK_API struct nk_system*
-nk_system_open_gl(const char *title, int width, int height, int major,
-    int minor)
-{
-    nkp_gl_raise_version(&major, &minor);
-    return nkp_open(title, width, height, major, minor);
-}
-
 NK_API void
 nk_system_close(struct nk_system *p)
 {
     if (!p) return;
     while (p->children.first) nkp_close_child(p, &p->children.first);
-    if (p->wgl.context) {
-        nkp_wgl_use(&p->wgl);
-        nkp_gl_stop(&p->gl);
-    }
-    nkp_wgl_close(&p->wgl, p->window);
+    if (p->renderer) p->renderer->call->close(p->renderer);
     if (p->window) {
         SetWindowLongPtrW(p->window, GWLP_USERDATA, 0);
         DestroyWindow(p->window);
@@ -921,7 +916,7 @@ nk_system_begin_frame(struct nk_system *p)
             (float)GetSystemMetrics(SM_YVIRTUALSCREEN),
             (float)GetSystemMetrics(SM_CXVIRTUALSCREEN),
             (float)GetSystemMetrics(SM_CYVIRTUALSCREEN)));
-    if (p->has_gl) nkp_wgl_use(&p->wgl);
+    p->renderer->call->begin(p->renderer, p->width, p->height);
     go_on = !p->closing;
     p->closing = 0;
     return go_on;
@@ -930,7 +925,6 @@ nk_system_begin_frame(struct nk_system *p)
 NK_API void
 nk_system_end_frame(struct nk_system *p, struct nk_color background)
 {
-    HDC dc;
     /* the children first, for the main window ends the frame */
     if ((p->children.dock || p->children.first) && !IsIconic(p->window)) {
         /* without windows of their own the panels go back into the main one */
@@ -939,20 +933,8 @@ nk_system_end_frame(struct nk_system *p, struct nk_color background)
         nkp_sort_children(p);
         nk_select_surface(&p->gui->ctx, 0);
     }
-    if (p->has_gl) {
-        nk_software_render(p->gui, nkp_gl_background(background), 1);
-        nkp_wgl_use(&p->wgl);
-        nkp_gl_draw(&p->gl, p->pixels, p->width, p->height,
-            (unsigned)p->width * 4u, 1);
-        SwapBuffers(p->wgl.dc);
-    } else {
-        nk_software_render(p->gui, background, 1);
-        dc = GetDC(p->window);
-        if (dc) {
-            nkp_show_pixels(dc, p->pixels, p->width, p->height);
-            ReleaseDC(p->window, dc);
-        }
-    }
+    p->renderer->call->draw(p->renderer, p->gui, background);
+    p->renderer->call->show(p->renderer);
     nk_input_begin(&p->gui->ctx);
     p->input_open = 1;
     nkp_wait_for_next_frame(p->frame_start);

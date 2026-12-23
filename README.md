@@ -32,7 +32,8 @@ additional library either.
 - Smooth vector symbols in every size
 - Latin letters in the built-in font, Cyrillic ones as an option
 - Optional window layer for Windows, Linux and macOS: input, clipboard, files,
-  pictures, OpenGL, input methods, docked panels as windows of the system
+  pictures, input methods, docked panels as windows of the system; drawn by the processor,
+  OpenGL, Direct3D 9, 11, 12 or Vulkan
 - [Documentation of Nuklear](https://Immediate-Mode-UI.github.io/Nuklear/)
 
 ## Quick start
@@ -74,6 +75,10 @@ int main(void)
 | Linux | `cc main.c -lX11 -lXext -ldl -lm` | tested with X11 |
 | macOS | `cc main.c -framework Cocoa -lobjc` | written, not yet tried on a Mac |
 
+The processor draws by default. The graphics card can do it too: with OpenGL,
+Direct3D 9, 11, 12 or Vulkan, see
+[Graphics card](src/system/README.md#graphics-card).
+
 Everything the layer can do is described in
 [src/system/README.md](src/system/README.md).
 
@@ -113,9 +118,9 @@ With `--platform NAME` the script writes
 | `src/ui/dock` | docking of panels: split tree, tabs, dragging, floating windows, auto-hide, saved layout |
 | `src/ui/widgets` | buttons, text fields and all other widgets |
 | `src/ui/style` | default theme, ready-made themes, style stacks, the style as text |
-| `src/system` | window, input, drawing on Windows, Linux and macOS, windows with OpenGL; not part of `neuklear.h`, see [src/system/README.md](src/system/README.md) |
+| `src/system` | window, input, drawing on Windows, Linux and macOS, drawing with OpenGL, Direct3D and Vulkan; not part of `neuklear.h`, see [src/system/README.md](src/system/README.md) |
 | `modules` | finished parts for your own program: file browser, node editor, text editor, style editor; not part of `neuklear.h`, see [modules/README.md](modules/README.md) |
-| `debug` | tests of `neuklear.h`, its input, docking, styles and default font, of `neuklear_software.h` and of the modules; `live.py` clicks through a program on a hidden Windows desktop |
+| `debug` | tests of `neuklear.h`, its input, docking, styles and default font, of `neuklear_software.h` and of the modules; `graphics` compares the graphics card with the processor; `live.py` clicks through a program on a hidden Windows desktop |
 | `example` | example programs, see [example/README.md](example/README.md) |
 | `resource` | fonts and styles for the programs; a build takes only the files its program reads |
 | `resource/CC0_fonts`, `resource/extra_font` | fonts; Dzvin Sans is the default one, `src/font/embed_font.py` puts it into the code |
@@ -217,7 +222,9 @@ example to show the archives of a game instead of the disk. The whole descriptio
 `make test` builds and runs the tests in `debug`; on Windows each `test_*.c`
 there is a program of its own. The windows are checked on Linux with
 `make -C example/platforms/software/tests windows`. On Windows `debug/live.py`
-operates a program on a hidden desktop, away from the mouse of the user:
+operates a program on a hidden desktop, away from the mouse of the user.
+`debug/graphics/test_graphics.c` compares what the processor and the graphics card
+draw, with every renderer of the system; how to build it is written at its top.
 
 ```sh
 python debug/live.py example/platforms/software/native/bin/demo.exe click:60,390 shot:picture.png
@@ -415,7 +422,7 @@ An own backend that supports input methods, for Chinese for example, also uses
 `nk_input_caret()` and `nk_input_compose()`.
 
 Ready-to-use rendering backends for X11, OpenGL, GDI and Direct3D are in
-[src/system](src/system/). Programs that use them are in
+[src/system](src/system/), Vulkan is there as a part of the common layer. Programs that use them are in
 [example/platforms](example/platforms/), each with a `Makefile`, a `build.bat`
 or both, e.g.:
 
