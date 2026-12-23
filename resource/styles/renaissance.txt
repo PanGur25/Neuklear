@@ -1,0 +1,815 @@
+neuklear-style 1
+# Renaissance: dark, calm and round, after the editor Space and Blender.
+#
+# Colors are #rrggbb or, with transparency, #rrggbbaa; sizes are in pixels.
+# Change a copy of this file under another name. A line that is left out gets
+# the value of the classic style.
+
+text.color #dddddd
+text.padding 0 0
+text.color_factor 1
+text.disabled_factor 0.5
+
+link.text_normal #71a2e8
+link.text_hover #a9c7f0
+link.text_active #a9c7f0
+link.underline hover
+link.underline_thickness 1
+link.padding 0 0
+link.touch_padding 0 0
+link.color_factor 1
+link.disabled_factor 0.5
+
+button.normal #303030
+button.hover #3e3e3e
+button.active #3f6fb5
+button.border_color #3d3d3d
+button.color_factor_background 1
+button.text_background #303030
+button.text_normal #dddddd
+button.text_hover #dddddd
+button.text_active #ffffff
+button.text_alignment center
+button.color_factor_text 1
+button.border 1
+button.rounding 4
+button.padding 6 3
+button.image_padding 0 0
+button.touch_padding 0 0
+button.disabled_factor 0.5
+
+contextual_button.normal #282828
+contextual_button.hover #3f6fb5
+contextual_button.active #3f6fb5
+contextual_button.border_color #282828
+contextual_button.color_factor_background 1
+contextual_button.text_background #282828
+contextual_button.text_normal #dddddd
+contextual_button.text_hover #ffffff
+contextual_button.text_active #ffffff
+contextual_button.text_alignment center
+contextual_button.color_factor_text 1
+contextual_button.border 0
+contextual_button.rounding 4
+contextual_button.padding 6 3
+contextual_button.image_padding 0 0
+contextual_button.touch_padding 0 0
+contextual_button.disabled_factor 0.5
+
+menu_button.normal #282828
+menu_button.hover #3e3e3e
+menu_button.active #3f6fb5
+menu_button.border_color #282828
+menu_button.color_factor_background 1
+menu_button.text_background #282828
+menu_button.text_normal #dddddd
+menu_button.text_hover #dddddd
+menu_button.text_active #dddddd
+menu_button.text_alignment center
+menu_button.color_factor_text 1
+menu_button.border 0
+menu_button.rounding 4
+menu_button.padding 2 3
+menu_button.image_padding 0 0
+menu_button.touch_padding 0 0
+menu_button.disabled_factor 0.5
+
+option.normal #1f1f1f
+option.hover #383838
+option.active #383838
+option.border_color #4a4a4a
+option.cursor_normal #3f6fb5
+option.cursor_hover #5285d0
+option.symbol none
+option.symbol_color #ffffff
+option.text_normal #dddddd
+option.text_hover #dddddd
+option.text_active #dddddd
+option.text_background #282828
+option.text_alignment none
+option.padding 2 2
+option.touch_padding 0 0
+option.spacing 6
+option.border 1
+option.rounding 0
+option.color_factor 1
+option.disabled_factor 0.5
+
+checkbox.normal #1f1f1f
+checkbox.hover #383838
+checkbox.active #383838
+checkbox.border_color #4a4a4a
+checkbox.cursor_normal #3f6fb5
+checkbox.cursor_hover #5285d0
+checkbox.symbol check
+checkbox.symbol_color #ffffff
+checkbox.text_normal #dddddd
+checkbox.text_hover #dddddd
+checkbox.text_active #dddddd
+checkbox.text_background #282828
+checkbox.text_alignment none
+checkbox.padding -1 -1
+checkbox.touch_padding 0 0
+checkbox.spacing 6
+checkbox.border 1
+checkbox.rounding 3
+checkbox.color_factor 1
+checkbox.disabled_factor 0.5
+
+selectable.normal #282828
+selectable.hover #383838
+selectable.pressed #383838
+selectable.normal_active #3f6fb5
+selectable.hover_active #3f6fb5
+selectable.pressed_active #3f6fb5
+selectable.text_normal #dddddd
+selectable.text_hover #dddddd
+selectable.text_pressed #dddddd
+selectable.text_normal_active #ffffff
+selectable.text_hover_active #ffffff
+selectable.text_pressed_active #ffffff
+selectable.text_background #282828
+selectable.text_alignment none
+selectable.rounding 4
+selectable.padding 6 2
+selectable.touch_padding 0 0
+selectable.image_padding 2 2
+selectable.color_factor 1
+selectable.disabled_factor 0.5
+
+slider.normal #00000000
+slider.hover #00000000
+slider.active #00000000
+slider.border_color #00000000
+slider.bar_normal #1f1f1f
+slider.bar_hover #1f1f1f
+slider.bar_active #1f1f1f
+slider.bar_filled #3f6fb5
+slider.cursor_normal #c8c8c8
+slider.cursor_hover #ffffff
+slider.cursor_active #ffffff
+slider.border 0
+slider.rounding 3
+slider.bar_height 6
+slider.padding 2 2
+slider.spacing 2 2
+slider.cursor_size 14 14
+slider.color_factor 1
+slider.disabled_factor 0.5
+slider.show_buttons off
+
+slider.inc_button.normal #303030
+slider.inc_button.hover #3e3e3e
+slider.inc_button.active #3f6fb5
+slider.inc_button.border_color #3d3d3d
+slider.inc_button.color_factor_background 1
+slider.inc_button.text_background #303030
+slider.inc_button.text_normal #dddddd
+slider.inc_button.text_hover #dddddd
+slider.inc_button.text_active #dddddd
+slider.inc_button.text_alignment center
+slider.inc_button.color_factor_text 1
+slider.inc_button.border 1
+slider.inc_button.rounding 4
+slider.inc_button.padding 8 8
+slider.inc_button.image_padding 0 0
+slider.inc_button.touch_padding 0 0
+slider.inc_button.disabled_factor 0.5
+
+slider.dec_button.normal #303030
+slider.dec_button.hover #3e3e3e
+slider.dec_button.active #3f6fb5
+slider.dec_button.border_color #3d3d3d
+slider.dec_button.color_factor_background 1
+slider.dec_button.text_background #303030
+slider.dec_button.text_normal #dddddd
+slider.dec_button.text_hover #dddddd
+slider.dec_button.text_active #dddddd
+slider.dec_button.text_alignment center
+slider.dec_button.color_factor_text 1
+slider.dec_button.border 1
+slider.dec_button.rounding 4
+slider.dec_button.padding 8 8
+slider.dec_button.image_padding 0 0
+slider.dec_button.touch_padding 0 0
+slider.dec_button.disabled_factor 0.5
+
+slider.inc_symbol chevron-right
+slider.dec_symbol chevron-left
+
+knob.normal #00000000
+knob.hover #00000000
+knob.active #00000000
+knob.border_color #00000000
+knob.knob_normal #1f1f1f
+knob.knob_hover #1f1f1f
+knob.knob_active #1f1f1f
+knob.knob_border_color #3d3d3d
+knob.cursor_normal #3f6fb5
+knob.cursor_hover #5285d0
+knob.cursor_active #5285d0
+knob.border 0
+knob.knob_border 1
+knob.padding 2 2
+knob.spacing 2 2
+knob.cursor_width 3
+knob.color_factor 1
+knob.disabled_factor 0.5
+
+progress.normal #1f1f1f
+progress.hover #1f1f1f
+progress.active #1f1f1f
+progress.border_color #3d3d3d
+progress.cursor_normal #3f6fb5
+progress.cursor_hover #5285d0
+progress.cursor_active #5285d0
+progress.cursor_border_color #00000000
+progress.rounding 4
+progress.border 1
+progress.cursor_border 0
+progress.cursor_rounding 3
+progress.padding 3 3
+progress.color_factor 1
+progress.disabled_factor 0.5
+
+property.normal #1f1f1f
+property.hover #282828
+property.active #1f1f1f
+property.border_color #3d3d3d
+property.label_normal #dddddd
+property.label_hover #dddddd
+property.label_active #dddddd
+property.sym_left chevron-left
+property.sym_right chevron-right
+property.border 1
+property.rounding 4
+property.padding 4 4
+property.color_factor 1
+property.disabled_factor 0.5
+
+property.edit.normal #1f1f1f
+property.edit.hover #1f1f1f
+property.edit.active #1f1f1f
+property.edit.border_color #00000000
+
+property.edit.scrollbar.normal #242424
+property.edit.scrollbar.hover #242424
+property.edit.scrollbar.active #242424
+property.edit.scrollbar.border_color #242424
+property.edit.scrollbar.cursor_normal #505050
+property.edit.scrollbar.cursor_hover #696969
+property.edit.scrollbar.cursor_active #696969
+property.edit.scrollbar.cursor_border_color #242424
+property.edit.scrollbar.border 0
+property.edit.scrollbar.rounding 4
+property.edit.scrollbar.border_cursor 0
+property.edit.scrollbar.rounding_cursor 4
+property.edit.scrollbar.padding 2 2
+property.edit.scrollbar.color_factor 0
+property.edit.scrollbar.disabled_factor 0
+property.edit.scrollbar.show_buttons off
+
+property.edit.scrollbar.inc_button.normal #303030
+property.edit.scrollbar.inc_button.hover #3e3e3e
+property.edit.scrollbar.inc_button.active #3f6fb5
+property.edit.scrollbar.inc_button.border_color #3d3d3d
+property.edit.scrollbar.inc_button.color_factor_background 0
+property.edit.scrollbar.inc_button.text_background #303030
+property.edit.scrollbar.inc_button.text_normal #dddddd
+property.edit.scrollbar.inc_button.text_hover #dddddd
+property.edit.scrollbar.inc_button.text_active #dddddd
+property.edit.scrollbar.inc_button.text_alignment none
+property.edit.scrollbar.inc_button.color_factor_text 0
+property.edit.scrollbar.inc_button.border 0
+property.edit.scrollbar.inc_button.rounding 4
+property.edit.scrollbar.inc_button.padding 0 0
+property.edit.scrollbar.inc_button.image_padding 0 0
+property.edit.scrollbar.inc_button.touch_padding 0 0
+property.edit.scrollbar.inc_button.disabled_factor 0
+
+property.edit.scrollbar.dec_button.normal #303030
+property.edit.scrollbar.dec_button.hover #3e3e3e
+property.edit.scrollbar.dec_button.active #3f6fb5
+property.edit.scrollbar.dec_button.border_color #3d3d3d
+property.edit.scrollbar.dec_button.color_factor_background 0
+property.edit.scrollbar.dec_button.text_background #303030
+property.edit.scrollbar.dec_button.text_normal #dddddd
+property.edit.scrollbar.dec_button.text_hover #dddddd
+property.edit.scrollbar.dec_button.text_active #dddddd
+property.edit.scrollbar.dec_button.text_alignment none
+property.edit.scrollbar.dec_button.color_factor_text 0
+property.edit.scrollbar.dec_button.border 0
+property.edit.scrollbar.dec_button.rounding 4
+property.edit.scrollbar.dec_button.padding 0 0
+property.edit.scrollbar.dec_button.image_padding 0 0
+property.edit.scrollbar.dec_button.touch_padding 0 0
+property.edit.scrollbar.dec_button.disabled_factor 0
+
+property.edit.scrollbar.inc_symbol none
+property.edit.scrollbar.dec_symbol none
+
+property.edit.cursor_normal #dddddd
+property.edit.cursor_hover #dddddd
+property.edit.cursor_text_normal #1f1f1f
+property.edit.cursor_text_hover #1f1f1f
+property.edit.text_normal #dddddd
+property.edit.text_hover #dddddd
+property.edit.text_active #dddddd
+property.edit.selected_normal #3f6fb5
+property.edit.selected_hover #3f6fb5
+property.edit.selected_text_normal #ffffff
+property.edit.selected_text_hover #ffffff
+property.edit.border 0
+property.edit.rounding 0
+property.edit.cursor_size 2
+property.edit.scrollbar_size 0 0
+property.edit.padding 0 0
+property.edit.row_padding 0
+property.edit.color_factor 1
+property.edit.disabled_factor 0.5
+
+property.inc_button.normal #00000000
+property.inc_button.hover #00000000
+property.inc_button.active #00000000
+property.inc_button.border_color #00000000
+property.inc_button.color_factor_background 1
+property.inc_button.text_background #1f1f1f
+property.inc_button.text_normal #8c8c8c
+property.inc_button.text_hover #ffffff
+property.inc_button.text_active #ffffff
+property.inc_button.text_alignment center
+property.inc_button.color_factor_text 1
+property.inc_button.border 0
+property.inc_button.rounding 0
+property.inc_button.padding 0 0
+property.inc_button.image_padding 0 0
+property.inc_button.touch_padding 0 0
+property.inc_button.disabled_factor 0.5
+
+property.dec_button.normal #00000000
+property.dec_button.hover #00000000
+property.dec_button.active #00000000
+property.dec_button.border_color #00000000
+property.dec_button.color_factor_background 1
+property.dec_button.text_background #1f1f1f
+property.dec_button.text_normal #8c8c8c
+property.dec_button.text_hover #ffffff
+property.dec_button.text_active #ffffff
+property.dec_button.text_alignment center
+property.dec_button.color_factor_text 1
+property.dec_button.border 0
+property.dec_button.rounding 0
+property.dec_button.padding 0 0
+property.dec_button.image_padding 0 0
+property.dec_button.touch_padding 0 0
+property.dec_button.disabled_factor 0.5
+
+edit.normal #1f1f1f
+edit.hover #282828
+edit.active #1f1f1f
+edit.border_color #3d3d3d
+
+edit.scrollbar.normal #242424
+edit.scrollbar.hover #242424
+edit.scrollbar.active #242424
+edit.scrollbar.border_color #242424
+edit.scrollbar.cursor_normal #505050
+edit.scrollbar.cursor_hover #696969
+edit.scrollbar.cursor_active #696969
+edit.scrollbar.cursor_border_color #242424
+edit.scrollbar.border 0
+edit.scrollbar.rounding 4
+edit.scrollbar.border_cursor 0
+edit.scrollbar.rounding_cursor 4
+edit.scrollbar.padding 2 2
+edit.scrollbar.color_factor 1
+edit.scrollbar.disabled_factor 0.5
+edit.scrollbar.show_buttons off
+
+edit.scrollbar.inc_button.normal #303030
+edit.scrollbar.inc_button.hover #3e3e3e
+edit.scrollbar.inc_button.active #3f6fb5
+edit.scrollbar.inc_button.border_color #3d3d3d
+edit.scrollbar.inc_button.color_factor_background 1
+edit.scrollbar.inc_button.text_background #303030
+edit.scrollbar.inc_button.text_normal #dddddd
+edit.scrollbar.inc_button.text_hover #dddddd
+edit.scrollbar.inc_button.text_active #dddddd
+edit.scrollbar.inc_button.text_alignment center
+edit.scrollbar.inc_button.color_factor_text 1
+edit.scrollbar.inc_button.border 1
+edit.scrollbar.inc_button.rounding 4
+edit.scrollbar.inc_button.padding 4 4
+edit.scrollbar.inc_button.image_padding 0 0
+edit.scrollbar.inc_button.touch_padding 0 0
+edit.scrollbar.inc_button.disabled_factor 0.5
+
+edit.scrollbar.dec_button.normal #303030
+edit.scrollbar.dec_button.hover #3e3e3e
+edit.scrollbar.dec_button.active #3f6fb5
+edit.scrollbar.dec_button.border_color #3d3d3d
+edit.scrollbar.dec_button.color_factor_background 1
+edit.scrollbar.dec_button.text_background #303030
+edit.scrollbar.dec_button.text_normal #dddddd
+edit.scrollbar.dec_button.text_hover #dddddd
+edit.scrollbar.dec_button.text_active #dddddd
+edit.scrollbar.dec_button.text_alignment center
+edit.scrollbar.dec_button.color_factor_text 1
+edit.scrollbar.dec_button.border 1
+edit.scrollbar.dec_button.rounding 4
+edit.scrollbar.dec_button.padding 4 4
+edit.scrollbar.dec_button.image_padding 0 0
+edit.scrollbar.dec_button.touch_padding 0 0
+edit.scrollbar.dec_button.disabled_factor 0.5
+
+edit.scrollbar.inc_symbol circle-solid
+edit.scrollbar.dec_symbol circle-solid
+
+edit.cursor_normal #dddddd
+edit.cursor_hover #dddddd
+edit.cursor_text_normal #1f1f1f
+edit.cursor_text_hover #1f1f1f
+edit.text_normal #dddddd
+edit.text_hover #dddddd
+edit.text_active #dddddd
+edit.selected_normal #3f6fb5
+edit.selected_hover #3f6fb5
+edit.selected_text_normal #ffffff
+edit.selected_text_hover #ffffff
+edit.border 1
+edit.rounding 4
+edit.cursor_size 2
+edit.scrollbar_size 10 10
+edit.padding 6 4
+edit.row_padding 3
+edit.color_factor 1
+edit.disabled_factor 0.5
+
+chart.background #1f1f1f
+chart.border_color #3d3d3d
+chart.selected_color #e8a33d
+chart.color #3f6fb5
+chart.border 1
+chart.rounding 4
+chart.padding 4 4
+chart.color_factor 1
+chart.disabled_factor 0.5
+chart.show_markers on
+
+scrollh.normal #242424
+scrollh.hover #242424
+scrollh.active #242424
+scrollh.border_color #242424
+scrollh.cursor_normal #505050
+scrollh.cursor_hover #696969
+scrollh.cursor_active #696969
+scrollh.cursor_border_color #242424
+scrollh.border 0
+scrollh.rounding 4
+scrollh.border_cursor 0
+scrollh.rounding_cursor 4
+scrollh.padding 2 2
+scrollh.color_factor 1
+scrollh.disabled_factor 0.5
+scrollh.show_buttons off
+
+scrollh.inc_button.normal #303030
+scrollh.inc_button.hover #3e3e3e
+scrollh.inc_button.active #3f6fb5
+scrollh.inc_button.border_color #3d3d3d
+scrollh.inc_button.color_factor_background 1
+scrollh.inc_button.text_background #303030
+scrollh.inc_button.text_normal #dddddd
+scrollh.inc_button.text_hover #dddddd
+scrollh.inc_button.text_active #dddddd
+scrollh.inc_button.text_alignment center
+scrollh.inc_button.color_factor_text 1
+scrollh.inc_button.border 1
+scrollh.inc_button.rounding 4
+scrollh.inc_button.padding 4 4
+scrollh.inc_button.image_padding 0 0
+scrollh.inc_button.touch_padding 0 0
+scrollh.inc_button.disabled_factor 0.5
+
+scrollh.dec_button.normal #303030
+scrollh.dec_button.hover #3e3e3e
+scrollh.dec_button.active #3f6fb5
+scrollh.dec_button.border_color #3d3d3d
+scrollh.dec_button.color_factor_background 1
+scrollh.dec_button.text_background #303030
+scrollh.dec_button.text_normal #dddddd
+scrollh.dec_button.text_hover #dddddd
+scrollh.dec_button.text_active #dddddd
+scrollh.dec_button.text_alignment center
+scrollh.dec_button.color_factor_text 1
+scrollh.dec_button.border 1
+scrollh.dec_button.rounding 4
+scrollh.dec_button.padding 4 4
+scrollh.dec_button.image_padding 0 0
+scrollh.dec_button.touch_padding 0 0
+scrollh.dec_button.disabled_factor 0.5
+
+scrollh.inc_symbol circle-solid
+scrollh.dec_symbol circle-solid
+
+scrollv.normal #242424
+scrollv.hover #242424
+scrollv.active #242424
+scrollv.border_color #242424
+scrollv.cursor_normal #505050
+scrollv.cursor_hover #696969
+scrollv.cursor_active #696969
+scrollv.cursor_border_color #242424
+scrollv.border 0
+scrollv.rounding 4
+scrollv.border_cursor 0
+scrollv.rounding_cursor 4
+scrollv.padding 2 2
+scrollv.color_factor 1
+scrollv.disabled_factor 0.5
+scrollv.show_buttons off
+
+scrollv.inc_button.normal #303030
+scrollv.inc_button.hover #3e3e3e
+scrollv.inc_button.active #3f6fb5
+scrollv.inc_button.border_color #3d3d3d
+scrollv.inc_button.color_factor_background 1
+scrollv.inc_button.text_background #303030
+scrollv.inc_button.text_normal #dddddd
+scrollv.inc_button.text_hover #dddddd
+scrollv.inc_button.text_active #dddddd
+scrollv.inc_button.text_alignment center
+scrollv.inc_button.color_factor_text 1
+scrollv.inc_button.border 1
+scrollv.inc_button.rounding 4
+scrollv.inc_button.padding 4 4
+scrollv.inc_button.image_padding 0 0
+scrollv.inc_button.touch_padding 0 0
+scrollv.inc_button.disabled_factor 0.5
+
+scrollv.dec_button.normal #303030
+scrollv.dec_button.hover #3e3e3e
+scrollv.dec_button.active #3f6fb5
+scrollv.dec_button.border_color #3d3d3d
+scrollv.dec_button.color_factor_background 1
+scrollv.dec_button.text_background #303030
+scrollv.dec_button.text_normal #dddddd
+scrollv.dec_button.text_hover #dddddd
+scrollv.dec_button.text_active #dddddd
+scrollv.dec_button.text_alignment center
+scrollv.dec_button.color_factor_text 1
+scrollv.dec_button.border 1
+scrollv.dec_button.rounding 4
+scrollv.dec_button.padding 4 4
+scrollv.dec_button.image_padding 0 0
+scrollv.dec_button.touch_padding 0 0
+scrollv.dec_button.disabled_factor 0.5
+
+scrollv.inc_symbol circle-solid
+scrollv.dec_symbol circle-solid
+
+tab.background #333333
+tab.border_color #3d3d3d
+tab.text #dddddd
+
+tab.tab_maximize_button.normal #00000000
+tab.tab_maximize_button.hover #00000000
+tab.tab_maximize_button.active #00000000
+tab.tab_maximize_button.border_color #00000000
+tab.tab_maximize_button.color_factor_background 1
+tab.tab_maximize_button.text_background #282828
+tab.tab_maximize_button.text_normal #aaaaaa
+tab.tab_maximize_button.text_hover #ffffff
+tab.tab_maximize_button.text_active #ffffff
+tab.tab_maximize_button.text_alignment center
+tab.tab_maximize_button.color_factor_text 1
+tab.tab_maximize_button.border 0
+tab.tab_maximize_button.rounding 0
+tab.tab_maximize_button.padding 2 2
+tab.tab_maximize_button.image_padding 0 0
+tab.tab_maximize_button.touch_padding 0 0
+tab.tab_maximize_button.disabled_factor 0.5
+
+tab.tab_minimize_button.normal #00000000
+tab.tab_minimize_button.hover #00000000
+tab.tab_minimize_button.active #00000000
+tab.tab_minimize_button.border_color #00000000
+tab.tab_minimize_button.color_factor_background 1
+tab.tab_minimize_button.text_background #282828
+tab.tab_minimize_button.text_normal #aaaaaa
+tab.tab_minimize_button.text_hover #ffffff
+tab.tab_minimize_button.text_active #ffffff
+tab.tab_minimize_button.text_alignment center
+tab.tab_minimize_button.color_factor_text 1
+tab.tab_minimize_button.border 0
+tab.tab_minimize_button.rounding 0
+tab.tab_minimize_button.padding 2 2
+tab.tab_minimize_button.image_padding 0 0
+tab.tab_minimize_button.touch_padding 0 0
+tab.tab_minimize_button.disabled_factor 0.5
+
+tab.node_maximize_button.normal #00000000
+tab.node_maximize_button.hover #00000000
+tab.node_maximize_button.active #00000000
+tab.node_maximize_button.border_color #00000000
+tab.node_maximize_button.color_factor_background 1
+tab.node_maximize_button.text_background #282828
+tab.node_maximize_button.text_normal #aaaaaa
+tab.node_maximize_button.text_hover #ffffff
+tab.node_maximize_button.text_active #ffffff
+tab.node_maximize_button.text_alignment center
+tab.node_maximize_button.color_factor_text 1
+tab.node_maximize_button.border 0
+tab.node_maximize_button.rounding 0
+tab.node_maximize_button.padding 2 2
+tab.node_maximize_button.image_padding 0 0
+tab.node_maximize_button.touch_padding 0 0
+tab.node_maximize_button.disabled_factor 0.5
+
+tab.node_minimize_button.normal #00000000
+tab.node_minimize_button.hover #00000000
+tab.node_minimize_button.active #00000000
+tab.node_minimize_button.border_color #00000000
+tab.node_minimize_button.color_factor_background 1
+tab.node_minimize_button.text_background #282828
+tab.node_minimize_button.text_normal #aaaaaa
+tab.node_minimize_button.text_hover #ffffff
+tab.node_minimize_button.text_active #ffffff
+tab.node_minimize_button.text_alignment center
+tab.node_minimize_button.color_factor_text 1
+tab.node_minimize_button.border 0
+tab.node_minimize_button.rounding 0
+tab.node_minimize_button.padding 2 2
+tab.node_minimize_button.image_padding 0 0
+tab.node_minimize_button.touch_padding 0 0
+tab.node_minimize_button.disabled_factor 0.5
+
+tab.sym_minimize chevron-right
+tab.sym_maximize chevron-down
+tab.border 1
+tab.rounding 4
+tab.indent 14
+tab.padding 4 4
+tab.spacing 4 4
+tab.color_factor 1
+tab.disabled_factor 0.5
+
+combo.normal #1f1f1f
+combo.hover #282828
+combo.active #1f1f1f
+combo.border_color #3d3d3d
+combo.label_normal #dddddd
+combo.label_hover #dddddd
+combo.label_active #dddddd
+combo.symbol_normal #aaaaaa
+combo.symbol_hover #aaaaaa
+combo.symbol_active #aaaaaa
+
+combo.button.normal #00000000
+combo.button.hover #00000000
+combo.button.active #00000000
+combo.button.border_color #00000000
+combo.button.color_factor_background 1
+combo.button.text_background #1f1f1f
+combo.button.text_normal #aaaaaa
+combo.button.text_hover #ffffff
+combo.button.text_active #ffffff
+combo.button.text_alignment center
+combo.button.color_factor_text 1
+combo.button.border 0
+combo.button.rounding 0
+combo.button.padding 2 2
+combo.button.image_padding 0 0
+combo.button.touch_padding 0 0
+combo.button.disabled_factor 0.5
+
+combo.sym_normal chevron-down
+combo.sym_hover chevron-down
+combo.sym_active chevron-down
+combo.border 1
+combo.rounding 4
+combo.content_padding 6 4
+combo.button_padding 0 4
+combo.spacing 4 0
+combo.color_factor 1
+combo.disabled_factor 0.5
+
+window.header.normal #1d1d1d
+window.header.hover #1d1d1d
+window.header.active #1d1d1d
+
+window.header.close_button.normal #1d1d1d
+window.header.close_button.hover #1d1d1d
+window.header.close_button.active #3f6fb5
+window.header.close_button.border_color #00000000
+window.header.close_button.color_factor_background 1
+window.header.close_button.text_background #1d1d1d
+window.header.close_button.text_normal #aaaaaa
+window.header.close_button.text_hover #ffffff
+window.header.close_button.text_active #ffffff
+window.header.close_button.text_alignment center
+window.header.close_button.color_factor_text 1
+window.header.close_button.border 0
+window.header.close_button.rounding 4
+window.header.close_button.padding 0 0
+window.header.close_button.image_padding 0 0
+window.header.close_button.touch_padding 0 0
+window.header.close_button.disabled_factor 0.5
+
+window.header.minimize_button.normal #1d1d1d
+window.header.minimize_button.hover #1d1d1d
+window.header.minimize_button.active #3f6fb5
+window.header.minimize_button.border_color #00000000
+window.header.minimize_button.color_factor_background 1
+window.header.minimize_button.text_background #1d1d1d
+window.header.minimize_button.text_normal #aaaaaa
+window.header.minimize_button.text_hover #ffffff
+window.header.minimize_button.text_active #ffffff
+window.header.minimize_button.text_alignment center
+window.header.minimize_button.color_factor_text 1
+window.header.minimize_button.border 0
+window.header.minimize_button.rounding 4
+window.header.minimize_button.padding 0 0
+window.header.minimize_button.image_padding 0 0
+window.header.minimize_button.touch_padding 0 0
+window.header.minimize_button.disabled_factor 0.5
+
+window.header.close_symbol x
+window.header.minimize_symbol chevron-down
+window.header.maximize_symbol chevron-right
+window.header.label_normal #aaaaaa
+window.header.label_hover #aaaaaa
+window.header.label_active #dddddd
+window.header.align right
+window.header.padding 4 4
+window.header.label_padding 4 4
+window.header.spacing 0 0
+
+window.fixed_background #282828
+window.background #282828
+window.border_color #3d3d3d
+window.popup_border_color #3d3d3d
+window.combo_border_color #3d3d3d
+window.contextual_border_color #3d3d3d
+window.menu_border_color #3d3d3d
+window.group_border_color #3d3d3d
+window.tooltip_border_color #3d3d3d
+window.scaler #696969
+window.border 1
+window.combo_border 1
+window.contextual_border 1
+window.menu_border 1
+window.group_border 1
+window.tooltip_border 1
+window.popup_border 1
+window.min_row_height_padding 8
+window.rounding 0
+window.spacing 5 5
+window.scrollbar_size 10 10
+window.min_size 64 64
+window.padding 8 6
+window.group_padding 6 6
+window.popup_padding 6 6
+window.combo_padding 6 6
+window.contextual_padding 6 6
+window.menu_padding 6 6
+window.tooltip_padding 6 6
+window.tooltip_origin top-left
+window.tooltip_offset 12 12
+window.tooltip_delay 0.5
+
+dock.background #181818
+dock.border_color #3d3d3d
+dock.splitter_hover #547099
+dock.splitter_active #3f6fb5
+dock.float_border_color #4a4a4a
+dock.bar #1d1d1d
+dock.tab_normal #1d1d1d
+dock.tab_hover #2e2e2e
+dock.tab_active #282828
+dock.tab_accent #3f6fb5
+dock.text_normal #969696
+dock.text_hover #dddddd
+dock.text_active #ffffff
+dock.pin_normal #828282
+dock.pin_hover #ffffff
+dock.guide_normal #303030
+dock.guide_hover #3f6fb5
+dock.guide_border #5a5a5a
+dock.guide_symbol #dddddd
+dock.preview #3f6fb55a
+dock.preview_border #5285d0
+dock.border 0
+dock.float_border 1
+dock.splitter_size 4
+dock.min_size 80 50
+dock.tab_padding 12 6
+dock.tab_rounding 5
+dock.accent_size 0
+dock.guide_size 34
+dock.guide_spacing 4
+dock.guide_rounding 5
+dock.edge_share 0.25
+dock.drag_distance 6
+dock.slide_time 0.15
+dock.hide_delay 0.4

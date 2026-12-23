@@ -1,0 +1,38 @@
+name: C/C++ CI
+
+on: [push, pull_request]
+
+jobs:
+  build:
+
+    runs-on: ubuntu-26.04
+
+    steps:
+    - uses: actions/checkout@v4
+
+    - name: Ensure ./neuklear.h matches sources
+      run: python3 src/build.py --check
+
+    - name: test
+      run: make test
+
+    - name: apt-update
+      run: sudo apt-get update -qq
+    - name: apt get demo-libs
+      run: sudo apt-get install -y --no-install-recommends libcairo2-dev libwayland-dev libx11-dev libxcb1-dev libxcb-util0-dev libxcb-keysyms1-dev libxft-dev libxkbcommon-x11-dev wayland-protocols
+    - name: build wayland
+      run: make -C example/platforms/software/wayland
+    - name: build x11
+      run: make -C example/platforms/system/x11
+    - name: build x11_opengl2
+      run: make -C example/platforms/graphics/opengl/x11_opengl2
+    - name: build x11_opengl3
+      run: make -C example/platforms/graphics/opengl/x11_opengl3
+    - name: build x11_software
+      run: make -C example/platforms/software/x11
+    - name: build xcb_cairo
+      run: make -C example/platforms/system/xcb_cairo
+    - name: build example
+      run: make -C example/features
+    - name: compile sources
+      run: sh -e ./.github/ci_compile_sources.sh

@@ -1,0 +1,36 @@
+name: MSVC CI
+
+on: [push, pull_request]
+
+jobs:
+  build:
+
+    runs-on: windows-2025
+
+    steps:
+
+    - uses: actions/checkout@v4
+    - uses: ilammy/msvc-dev-cmd@v1
+      with:
+        arch: x86
+        toolset: 14.0
+
+    - name: build d3d11
+      working-directory: example/platforms/graphics/direct3d/d3d11
+      run: ./build.bat
+    - name: build d3d12
+      working-directory: example/platforms/graphics/direct3d/d3d12
+      run: ./build.bat
+    - name: build d3d9
+      working-directory: example/platforms/graphics/direct3d/d3d9
+      run: ./build.bat
+    - name: build gdi
+      working-directory: example/platforms/system/gdi
+      run: ./build.bat
+    - name: build gdi_native_neuklear
+      working-directory: example/platforms/system/gdi_native_neuklear
+      run: ./build.bat
+    - name: build gdip
+      working-directory: example/platforms/system/gdip
+      run: ./build.bat
+

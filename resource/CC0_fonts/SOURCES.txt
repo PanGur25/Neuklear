@@ -1,0 +1,12 @@
+All fonts here: CC0 1.0 Universal (see CC0-LICENSE.txt)
+
+Dzvin Sans    based on Aileron by Sora Sagano / dot colon, npm @fontsource/aileron; Cyrillic drawn by make_dzvin.py
+Jupiteroid    GGBotNet, https://ggbot.itch.io/jupiteroid-font
+Liber Struct  GGBotNet, https://ggbot.itch.io/
+Delta Block   GGBotNet, https://ggbot.itch.io/delta-block-font
+Neuropol      Ray Larabie / Typodermic, https://typodermicfonts.com/public-domain/
+Sexsmith      Ray Larabie / Typodermic, https://typodermicfonts.com/public-domain/
+Synthax       sevavar, https://github.com/sevavar/synthax
+Bedstead      Ben Harris, https://bjh21.me.uk/bedstead/
+
+"Found" files were converted to TTF from the WOFF2 copies in https://github.com/redheadesign/fonts

@@ -1,0 +1,8 @@
+# Padding inside of X requests that libcairo sends is never written.
+{
+   padding_in_cairo_requests
+   Memcheck:Param
+   writev(vector[0])
+   fun:writev
+   obj:*/libxcb.so*
+}

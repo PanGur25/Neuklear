@@ -1,0 +1,16 @@
+example/platforms/**/demo
+example/platforms/**/bin/*
+example/features/bin/*
+debug/bin/*
+__pycache__/
+/doc
+*.tmp
+*.swo
+*.swp
+*.o
+*.obj
+*.exe
+*.dSYM
+/private/
+/_Documents/TODO.ukr.md
+/_Documents/PLAN.md

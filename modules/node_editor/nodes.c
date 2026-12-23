@@ -1,0 +1,113 @@
+/* The nodes and their links, without anything that is seen. */
+
+static void
+nkne_push(struct nk_node_editor *editor, struct nk_node *node)
+{
+    node->next = 0;
+    node->prev = editor->end;
+    if (editor->end) editor->end->next = node;
+    else editor->begin = node;
+    editor->end = node;
+}
+
+static void
+nkne_pop(struct nk_node_editor *editor, struct nk_node *node)
+{
+    if (node->next) node->next->prev = node->prev;
+    if (node->prev) node->prev->next = node->next;
+    if (editor->end == node) editor->end = node->prev;
+    if (editor->begin == node) editor->begin = node->next;
+    node->next = node->prev = 0;
+}
+
+/* The link that ends at an input; there is at most one. */
+static struct nk_node_link*
+nkne_find_link(struct nk_node_editor *editor, int to_id, int to_slot)
+{
+    int i;
+    for (i = 0; i < editor->link_count; ++i)
+        if (editor->links[i].to_id == to_id && editor->links[i].to_slot == to_slot)
+            return &editor->links[i];
+    return 0;
+}
+
+NK_API void
+nk_node_editor_init(struct nk_node_editor *editor)
+{
+    memset(editor, 0, sizeof(*editor));
+    editor->show_grid = nk_true;
+    editor->zoom = 1;
+}
+
+NK_API struct nk_node*
+nk_node_editor_find(struct nk_node_editor *editor, int id)
+{
+    struct nk_node *node;
+    for (node = editor->begin; node; node = node->next)
+        if (node->id == id) return node;
+    return 0;
+}
+
+NK_API struct nk_node*
+nk_node_editor_add(struct nk_node_editor *editor, const char *title,
+    struct nk_rect bounds, int input_count, int output_count)
+{
+    struct nk_node *node = 0;
+    int i;
+    for (i = 0; i < NK_NODE_EDITOR_NODES && !node; ++i)
+        if (!editor->nodes[i].id) node = &editor->nodes[i];
+    if (!node) return 0;
+    memset(node, 0, sizeof(*node));
+    node->id = ++editor->last_id;
+    node->input_count = input_count;
+    node->output_count = output_count;
+    node->bounds = bounds;
+    strncpy(node->title, title, sizeof(node->title) - 1);
+    sprintf(node->name, "node %d", node->id);
+    nkne_push(editor, node);
+    editor->node_count++;
+    return node;
+}
+
+NK_API void
+nk_node_editor_remove(struct nk_node_editor *editor, int id)
+{
+    struct nk_node *node = nk_node_editor_find(editor, id);
+    int i;
+    if (!node) return;
+    for (i = editor->link_count - 1; i >= 0; --i)
+        if (editor->links[i].from_id == id || editor->links[i].to_id == id)
+            editor->links[i] = editor->links[--editor->link_count];
+    if (editor->linking_id == id) editor->linking = nk_false;
+    if (editor->selected == node) editor->selected = 0;
+    nkne_pop(editor, node);
+    node->id = 0;
+    editor->node_count--;
+}
+
+NK_API nk_bool
+nk_node_editor_link(struct nk_node_editor *editor, int from_id, int from_slot,
+    int to_id, int to_slot)
+{
+    const struct nk_node *from = nk_node_editor_find(editor, from_id);
+    const struct nk_node *to = nk_node_editor_find(editor, to_id);
+    struct nk_node_link *link = nkne_find_link(editor, to_id, to_slot);
+    if (!from || from_slot < 0 || from_slot >= from->output_count) return nk_false;
+    if (!to || to_slot < 0 || to_slot >= to->input_count) return nk_false;
+    if (!link) {
+        if (editor->link_count >= NK_NODE_EDITOR_LINKS) return nk_false;
+        link = &editor->links[editor->link_count++];
+    }
+    link->from_id = from_id;
+    link->from_slot = from_slot;
+    link->to_id = to_id;
+    link->to_slot = to_slot;
+    return nk_true;
+}
+
+NK_API void
+nk_node_editor_unlink(struct nk_node_editor *editor, int to_id, int to_slot)
+{
+    struct nk_node_link *link = nkne_find_link(editor, to_id, to_slot);
+    if (link) *link = editor->links[--editor->link_count];
+}
