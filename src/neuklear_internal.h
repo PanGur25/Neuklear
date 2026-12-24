@@ -193,6 +193,15 @@ NK_LIB void nk_draw_symbol(struct nk_command_buffer *out, enum nk_symbol_type ty
 /* draw list */
 NK_LIB void nk_draw_list_add_clip(struct nk_draw_list *list, struct nk_rect rect);
 #endif
+#ifdef NK_INCLUDE_VERTEX_BUFFER_OUTPUT
+NK_LIB struct nk_vec2 *nk_draw_list_alloc_path(struct nk_draw_list *list, int count);
+NK_LIB struct nk_vec2 nk_draw_list_path_last(struct nk_draw_list *list);
+NK_LIB struct nk_draw_command *nk_draw_list_command_last(struct nk_draw_list *list);
+NK_LIB void nk_draw_list_push_image(struct nk_draw_list *list, nk_handle texture);
+NK_LIB void *nk_draw_list_alloc_vertices(struct nk_draw_list *list, nk_size count);
+NK_LIB nk_draw_index *nk_draw_list_alloc_elements(struct nk_draw_list *list, nk_size count);
+NK_LIB void *nk_draw_vertex(void *dst, const struct nk_convert_config *config, struct nk_vec2 pos, struct nk_vec2 uv, struct nk_colorf color);
+#endif
 
 /* buffering */
 NK_LIB void nk_start_buffer(struct nk_context *ctx, struct nk_command_buffer *b);
@@ -205,6 +214,35 @@ NK_LIB int nk_popup_surface(const struct nk_window *win);
 NK_LIB void nk_build(struct nk_context *ctx);
 
 /* text editor */
+struct nk_text_find {
+   float x,y;    /* position of n'th character */
+   float height; /* height of line */
+   int first_char, length; /* first char of row, and length */
+   int prev_first;  /*_ first char of previous row */
+};
+
+struct nk_text_edit_row {
+   float x0,x1;
+   /* starting x location, end x location (allows for align=right, etc) */
+   float baseline_y_delta;
+   /* position of baseline relative to previous row's baseline*/
+   float ymin,ymax;
+   /* height of row above and below baseline */
+   int num_chars;
+};
+#define NK_TEXT_HAS_SELECTION(s)   ((s)->select_start != (s)->select_end)
+NK_LIB float nk_textedit_get_width(const struct nk_text_edit *edit, int line_start, int char_id, const struct nk_user_font *font);
+NK_LIB void nk_textedit_layout_row(struct nk_text_edit_row *r, struct nk_text_edit *edit, int line_start_id, float row_height, const struct nk_user_font *font);
+NK_LIB void nk_textedit_find_charpos(struct nk_text_find *find, struct nk_text_edit *state, int n, int single_line, const struct nk_user_font *font, float row_height);
+NK_LIB void nk_textedit_clamp(struct nk_text_edit *state);
+NK_LIB void nk_textedit_move_to_first(struct nk_text_edit *state);
+NK_LIB void nk_textedit_move_to_last(struct nk_text_edit *state);
+NK_LIB int nk_textedit_move_to_word_previous(struct nk_text_edit *state);
+NK_LIB int nk_textedit_move_to_word_next(struct nk_text_edit *state);
+NK_LIB void nk_textedit_prep_selection_at_cursor(struct nk_text_edit *state);
+NK_LIB void nk_textedit_makeundo_insert(struct nk_text_edit *state, int where, int length);
+NK_LIB void nk_textedit_makeundo_delete(struct nk_text_edit *state, int where, int length);
+NK_LIB void nk_textedit_makeundo_replace(struct nk_text_edit *state, int where, int old_length, int new_length);
 NK_LIB void nk_textedit_clear_state(struct nk_text_edit *state, enum nk_text_edit_type type, nk_plugin_filter filter);
 NK_LIB void nk_textedit_click(struct nk_text_edit *state, float x, float y, const struct nk_user_font *font, float row_height);
 NK_LIB void nk_textedit_drag(struct nk_text_edit *state, float x, float y, const struct nk_user_font *font, float row_height);
@@ -265,90 +303,12 @@ NK_LIB nk_bool nk_style_read_value(const struct nk_style_value *value, const cha
 NK_LIB nk_bool nk_style_is_old(const char **at, const char *end, int *line);
 NK_LIB nk_bool nk_style_read_old(struct nk_style *style, const char *at, const char *end, struct nk_style_report *report);
 
-/* style sheet: the names */
-#define NK_SHEET_GROUP 8    /* parts behind one name, such as "panels" */
-#define NK_SHEET_DEPTH 8    /* blocks inside of each other */
-struct nk_style_name {
-    const char *name;
-    const char *members;    /* of a part: how the members in it begin */
-    const struct nk_style_name *part;
-};
-struct nk_sheet_block {
-    const struct nk_style_name *names;
-    char at[NK_SHEET_GROUP][NK_STYLE_NAME_SIZE]; /* "slider.inc_button." */
-    int count;
-    int tops;   /* parts of the whole style in it: 2 in "scrollbars.handle" */
-};
-NK_LIB void nk_sheet_top(struct nk_sheet_block *block);
-NK_LIB const struct nk_style_name *nk_sheet_find(const struct nk_sheet_block *block, struct nk_style_word word);
-NK_LIB void nk_sheet_enter(const struct nk_sheet_block *owner, const struct nk_style_name *part, struct nk_sheet_block *block);
-NK_LIB int nk_sheet_count_members(const struct nk_sheet_block *block, const struct nk_style_name *name);
-NK_LIB int nk_sheet_member(const struct nk_sheet_block *block, const struct nk_style_name *name, int index, struct nk_style *style, struct nk_style_value *value);
-NK_LIB nk_bool nk_sheet_find_path(struct nk_style_word path, struct nk_sheet_block *block, const struct nk_style_name **name);
-
-/* its lines */
-enum nk_sheet_line_type {
-    NK_SHEET_EMPTY,     /* also a comment */
-    NK_SHEET_VALUE,     /* name value */
-    NK_SHEET_LIKE,      /* name like other */
-    NK_SHEET_OPEN,      /* name { or: name like other { */
-    NK_SHEET_CLOSE
-};
-struct nk_sheet_line {
-    enum nk_sheet_line_type type;
-    const char *begin, *end;    /* with the line end */
-    int number;
-    struct nk_style_word name;
-    struct nk_style_word value; /* of "program space {": space */
-    struct nk_style_word like;  /* empty: none */
-    nk_bool has_comment;
-    const char *wrong;          /* 0: nothing */
-};
-struct nk_sheet_reader {const char *at, *end; int number;};
-NK_LIB struct nk_style_word nk_sheet_text_word(const char *text);
-NK_LIB nk_bool nk_sheet_same_word(struct nk_style_word a, struct nk_style_word b);
-NK_LIB void nk_sheet_read(struct nk_sheet_reader *reader, const char *text, nk_size len);
-NK_LIB nk_bool nk_sheet_next_line(struct nk_sheet_reader *reader, struct nk_sheet_line *line);
-NK_LIB struct nk_style_word nk_sheet_next_value(const char **at, const char *end);
-NK_LIB void nk_sheet_write_word(struct nk_text_writer *out, struct nk_style_word word);
-NK_LIB nk_bool nk_sheet_is_own(struct nk_style_word word);
-NK_LIB void nk_sheet_say(struct nk_style_report *report, int line, const char *message, const char *word, int len);
-
-/* what they mean: from the text itself down to its last base */
-#define NK_SHEET_LAYERS 8
-#define NK_SHEET_COLORS 256
-#define NK_SHEET_MEMBERS 1024
-struct nk_sheet_layer {const char *text; nk_size len; char name[NK_STYLE_NAME_SIZE];};
-struct nk_sheet_color {struct nk_style_word name, value; int line, layer;};
-struct nk_sheet_choice {    /* what a member gets */
-    struct nk_style_word value;
-    int like;               /* or the member it takes it from, -1: none */
-    int rank;               /* the smallest wins; 0: nothing found */
-    int line, layer;
-};
-struct nk_sheet {
-    struct nk_sheet_layer layers[NK_SHEET_LAYERS];
-    int layer_count;
-    struct nk_sheet_color colors[NK_SHEET_COLORS];
-    int color_count;
-    struct nk_sheet_choice members[NK_SHEET_MEMBERS];
-    struct nk_color table[NK_COLOR_COUNT];
-    nk_bool has_start;
-    struct nk_style start;  /* below all the layers */
-    struct nk_style_report *report;
-};
-NK_LIB nk_bool nk_sheet_load_all(struct nk_sheet *sheet, struct nk_context *ctx, struct nk_style *style, const char *text, nk_size len, const struct nk_style_bases *bases, struct nk_style_report *report);
-NK_LIB nk_bool nk_sheet_load(struct nk_sheet *sheet, struct nk_style *style, const char *text, nk_size len, const struct nk_style_bases *bases, struct nk_style_report *report);
-NK_LIB nk_bool nk_sheet_find_base(const char *text, nk_size len, struct nk_sheet_line *line);
-NK_LIB nk_bool nk_sheet_find_color(struct nk_sheet *sheet, struct nk_style *style, struct nk_style_word word, int depth, struct nk_color *color);
-
 /* values of programs */
 #define NK_STYLE_OWN_MEMORY 256 /* grows when a sheet has more to say */
 NK_LIB void nk_style_forget_own(struct nk_context *ctx);
 NK_LIB void nk_style_free_own(struct nk_context *ctx);
 NK_LIB void nk_style_add_own(struct nk_context *ctx, struct nk_style_word owner, struct nk_style_word name, struct nk_style_word value);
 NK_LIB const struct nk_style_own_value *nk_style_find_own(const struct nk_context *ctx, struct nk_style_word owner, struct nk_style_word name);
-NK_LIB nk_bool nk_style_read_own(struct nk_sheet *sheet, struct nk_style *style, enum nk_style_value_type type, struct nk_style_word text, void *data);
 
 /* dock */
 NK_LIB nk_bool nk_dock_is_split(const struct nk_dock *dock, int index);
@@ -525,6 +485,10 @@ NK_LIB nk_bool nk_do_selectable_image(nk_flags *state, struct nk_command_buffer 
 /* edit */
 NK_LIB void nk_edit_draw_text(struct nk_command_buffer *out, const struct nk_style_edit *style, float pos_x, float pos_y, float x_offset, const char *text, int byte_len, float row_height, const struct nk_user_font *font, struct nk_color background, struct nk_color foreground, nk_bool is_selected);
 NK_LIB nk_flags nk_do_edit(nk_flags *state, struct nk_command_buffer *out, struct nk_rect bounds, nk_flags flags, nk_plugin_filter filter, struct nk_text_edit *edit, const struct nk_style_edit *style, struct nk_input *in, const struct nk_user_font *font);
+
+/* combo */
+NK_LIB float nk_combo_calc_max_height(const struct nk_context *ctx, int count, int item_height);
+NK_LIB nk_bool nk_combo_begin(struct nk_context *ctx, struct nk_window *win, struct nk_vec2 size, nk_bool is_clicked, struct nk_rect header);
 
 /* color-picker */
 NK_LIB nk_bool nk_color_picker_behavior(nk_flags *state, const struct nk_rect *bounds, const struct nk_rect *matrix, const struct nk_rect *hue_bar, const struct nk_rect *alpha_bar, struct nk_colorf *color, const struct nk_input *in);

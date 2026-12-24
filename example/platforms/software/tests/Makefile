@@ -18,12 +18,19 @@ VALGRIND = valgrind -q --leak-check=full --show-leak-kinds=definite \
   --suppressions=valgrind.supp $(VALGRIND_OPTIONS)
 PROGRAMS = raw rate xlib xcb xlib_asan xcb_asan demo_xlib demo_xcb demo_all
 
+# the headers and their parts
+RENDERER_FILES = ../../../../src/system/portable/neuklear_software.h \
+  $(wildcard ../../../../src/system/portable/software/*.h)
+WINDOW_FILES = ../../../../src/system/linux/neuklear_software_x11.h \
+  $(wildcard ../../../../src/system/linux/software_x11/*.h)
+XCB_FILES = ../../../../src/system/linux/neuklear_xcb.h $(wildcard ../../../../src/system/linux/xcb/*.h)
+
 .PHONY: windows win-shared win-plain win-16 win-xcb win-xcb16 win-vg \
   win-xcbvg win-extra check clean basic demos $(SEEDS:%=fuzz-%)
 
 check: basic demos $(SEEDS:%=fuzz-%)
 
-bin/test_software: ../../../../debug/test_software.c ../../../../src/system/portable/neuklear_software.h ../../../../neuklear.h
+bin/test_software: ../../../../debug/test_software.c $(wildcard ../../../../debug/software/*.h) $(RENDERER_FILES) ../../../../neuklear.h
 	@mkdir -p bin
 	$(CC) $(CFLAGS) $(SANITIZE) $< -o $@ -lm
 
@@ -37,21 +44,21 @@ $(SEEDS:%=fuzz-%): fuzz-%: bin/test_software
 bin/raw: raw_keys.c
 	@mkdir -p bin
 	$(CC) $< -o $@ -lXtst -lX11
-bin/rate: frame_rate.c ../../../../src/system/linux/neuklear_xcb.h
+bin/rate: frame_rate.c $(XCB_FILES)
 	$(CC) $(WFLAGS) $< -o $@ $(XCB)
-bin/xlib: window_probe.c ../../../../src/system/portable/neuklear_software.h ../../../../src/system/linux/neuklear_software_x11.h
+bin/xlib: window_probe.c $(RENDERER_FILES) $(WINDOW_FILES)
 	$(CC) $(WFLAGS) $< -o $@ $(X11)
-bin/xlib_asan: window_probe.c ../../../../src/system/portable/neuklear_software.h ../../../../src/system/linux/neuklear_software_x11.h
+bin/xlib_asan: window_probe.c $(RENDERER_FILES) $(WINDOW_FILES)
 	$(CC) $(WFLAGS) $(SANITIZE) $< -o $@ $(X11)
-bin/xcb: window_probe.c ../../../../src/system/linux/neuklear_xcb.h
+bin/xcb: window_probe.c $(XCB_FILES)
 	$(CC) $(WFLAGS) -DPROBE_XCB $< -o $@ $(XCB)
-bin/xcb_asan: window_probe.c ../../../../src/system/linux/neuklear_xcb.h
+bin/xcb_asan: window_probe.c $(XCB_FILES)
 	$(CC) $(WFLAGS) $(SANITIZE) -DPROBE_XCB $< -o $@ $(XCB)
-bin/demo_xlib: ../x11/main.c ../../../../src/system/portable/neuklear_software.h ../../../../src/system/linux/neuklear_software_x11.h
+bin/demo_xlib: ../x11/main.c $(RENDERER_FILES) $(WINDOW_FILES)
 	$(CC) $(WFLAGS) $(SANITIZE) $< -o $@ $(X11)
-bin/demo_all: ../x11/main.c ../../../../src/system/portable/neuklear_software.h ../../../../src/system/linux/neuklear_software_x11.h
+bin/demo_all: ../x11/main.c $(RENDERER_FILES) $(WINDOW_FILES)
 	$(CC) $(WFLAGS) $(SANITIZE) -DINCLUDE_ALL $< -o $@ $(X11)
-bin/demo_xcb: ../../system/xcb_cairo/main.c ../../../../src/system/linux/neuklear_xcb.h
+bin/demo_xcb: ../../system/xcb_cairo/main.c $(XCB_FILES)
 	$(CC) $(WFLAGS) $(SANITIZE) $< -o $@ $(XCB)
 
 windows: win-shared win-plain win-16 win-xcb win-xcb16 win-vg win-xcbvg win-extra

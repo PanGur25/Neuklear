@@ -247,7 +247,7 @@ example to show the archives of a game instead of the disk. The whole descriptio
 ## Tests
 
 `make test` builds and runs the tests in `debug`; on Windows each `test_*.c`
-there is a program of its own. The windows are checked on Linux with
+there is a program of its own, the folders hold the parts of the large ones. The windows are checked on Linux with
 `make -C example/platforms/software/tests windows`. On Windows `debug/live.py`
 operates a program on a hidden desktop, away from the mouse of the user.
 `debug/graphics/test_graphics.c` compares what the processor and the graphics card

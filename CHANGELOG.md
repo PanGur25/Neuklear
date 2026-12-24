@@ -6,6 +6,26 @@ All notable changes of Neuklear. The form follows
 
 ## [Unreleased]
 
+## [5.4.1] - 2026-12-24
+
+### Changed
+
+- Files that had grown over 800 lines are split by topic, their parts lie in folders beside
+  them: `src/ui/widgets/edit`, `src/system/windows/win32` and others. `neuklear.h` and the
+  paths that programs include stay the same. Who copies a single header out of
+  `src/system` also needs its folder now, for GDI, GDI+ and Direct3D also
+  `windows/shared`; `python src/build.py --platform NAME` still makes one file of all.
+- GDI, GDI+ and Direct3D 9, 11 and 12 share one file for keys, mouse and clipboard.
+  `neuklear_gdi_multi.h` draws with the same code as `neuklear_gdi.h`.
+
+### Fixed
+
+- The keys Up and Down reach the interface with `neuklear_gdi.h`, `neuklear_gdi_multi.h`,
+  `neuklear_gdip.h`, `neuklear_d3d9.h` and `neuklear_d3d12.h` too. Only
+  `neuklear_d3d11.h` had them.
+- `neuklear_gdi_multi.h` draws arcs and sectors, and a circle that is only an outline does
+  not cover what lies below it.
+
 ## [5.4.0] - 2026-12-24
 
 The parts for macOS of the window layer are written, but not yet checked on a real Mac.
@@ -337,7 +357,8 @@ The first number goes up because a program written for Nuklear needs changes, se
 
 See the [releases of Nuklear](https://github.com/Immediate-Mode-UI/Nuklear/releases).
 
-[Unreleased]: https://github.com/PanGur25/Neuklear/compare/v5.4.0...main
+[Unreleased]: https://github.com/PanGur25/Neuklear/compare/v5.4.1...main
+[5.4.1]: https://github.com/PanGur25/Neuklear/compare/v5.4.0...v5.4.1
 [5.4.0]: https://github.com/PanGur25/Neuklear/compare/v5.3.1...v5.4.0
 [5.3.1]: https://github.com/PanGur25/Neuklear/compare/v5.3.0...v5.3.1
 [5.3.0]: https://github.com/PanGur25/Neuklear/compare/v5.2.0...v5.3.0

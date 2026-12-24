@@ -17,7 +17,7 @@
 #define NK_INCLUDE_VERTEX_BUFFER_OUTPUT
 #define NK_IMPLEMENTATION
 #include "../neuklear.h"
-#include "../src/system/macos/neuklear_system_cocoa_border.h" /* needs no Mac */
+#include "../src/system/macos/cocoa/neuklear_system_cocoa_border.h" /* needs no Mac */
 
 static int failures, checks;
 #define CHECK(e) do { ++checks; if (!(e)) { ++failures; \

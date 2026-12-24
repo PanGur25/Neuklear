@@ -1,5 +1,6 @@
 #include "../../../neuklear.h"
 #include "../../../neuklear_internal.h"
+#include "neuklear_sheet.h"
 
 /* ===============================================================
  *

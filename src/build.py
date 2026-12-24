@@ -25,6 +25,7 @@ PUBLIC = "neuklear.h"  # its #include "api/..." lines are replaced by the files
 # The order matters: static data and types have to come before their users.
 SOURCES = """
 neuklear_internal.h
+ui/style/sheet/neuklear_sheet.h
 
 core/neuklear_math.c
 core/neuklear_util.c
@@ -35,7 +36,12 @@ core/neuklear_buffer.c
 core/neuklear_string.c
 
 draw/neuklear_draw.c
-draw/neuklear_draw_list.c
+draw/list/neuklear_draw_list.c
+draw/list/neuklear_draw_list_vertex.c
+draw/list/neuklear_draw_list_poly.c
+draw/list/neuklear_draw_list_path.c
+draw/list/neuklear_draw_list_shapes.c
+draw/list/neuklear_draw_list_text.c
 draw/neuklear_convert.c
 
 font/stb/stb_rect_pack.h
@@ -56,9 +62,15 @@ ui/style/neuklear_style_fields.c
 ui/style/neuklear_style_text.c
 ui/style/sheet/neuklear_sheet_names.c
 ui/style/sheet/neuklear_sheet_lines.c
-ui/style/sheet/neuklear_sheet_load.c
+ui/style/sheet/load/neuklear_sheet_load_colors.c
+ui/style/sheet/load/neuklear_sheet_load_blocks.c
+ui/style/sheet/load/neuklear_sheet_load.c
 ui/style/sheet/neuklear_sheet_edit.c
-ui/style/sheet/neuklear_sheet_write.c
+ui/style/sheet/write/neuklear_sheet_write_lines.c
+ui/style/sheet/write/neuklear_sheet_write_parts.c
+ui/style/sheet/write/neuklear_sheet_write_colors.c
+ui/style/sheet/write/neuklear_sheet_write_own.c
+ui/style/sheet/write/neuklear_sheet_write.c
 ui/style/sheet/neuklear_style_own.c
 ui/style/neuklear_style.c
 ui/context/neuklear_context.c
@@ -78,7 +90,9 @@ ui/window/neuklear_window.c
 ui/window/neuklear_popup.c
 ui/window/neuklear_contextual.c
 ui/window/neuklear_menu.c
-ui/window/neuklear_layout.c
+ui/window/layout/neuklear_layout.c
+ui/window/layout/neuklear_layout_row.c
+ui/window/layout/neuklear_layout_space.c
 ui/window/neuklear_tree.c
 ui/window/neuklear_group.c
 ui/window/neuklear_list_view.c
@@ -97,12 +111,19 @@ ui/widgets/neuklear_slider.c
 ui/widgets/neuklear_knob.c
 ui/widgets/neuklear_progress.c
 ui/widgets/neuklear_scrollbar.c
-ui/widgets/neuklear_text_editor.c
-ui/widgets/neuklear_edit.c
+ui/widgets/edit/neuklear_text_editor_rows.c
+ui/widgets/edit/neuklear_text_editor.c
+ui/widgets/edit/neuklear_text_editor_undo.c
+ui/widgets/edit/neuklear_text_editor_key.c
+ui/widgets/edit/neuklear_edit_filter.c
+ui/widgets/edit/neuklear_edit_field.c
+ui/widgets/edit/neuklear_edit.c
 ui/widgets/neuklear_property.c
 ui/widgets/neuklear_chart.c
 ui/widgets/neuklear_color_picker.c
-ui/widgets/neuklear_combo.c
+ui/widgets/combo/neuklear_combo.c
+ui/widgets/combo/neuklear_combo_picture.c
+ui/widgets/combo/neuklear_combo_list.c
 ui/window/neuklear_tooltip.c
 
 ui/dock/neuklear_dock_tree.c

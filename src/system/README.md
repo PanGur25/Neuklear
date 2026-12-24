@@ -210,6 +210,12 @@ program has a window already.
 | `macos` | macOS | only the part of the common layer |
 | `windows` | Windows | GDI, GDI+, Direct3D 9, 11 and 12; `neuklear_gdi_multi.h` is GDI for several windows |
 
+Programs include the files that lie directly in these folders. The folders below them
+(`windows/gdi`, `linux/xcb`, `portable/software` and so on) hold the parts of the header with
+the same name, `windows/shared` what GDI, GDI+ and Direct3D have in common. To copy a
+backend into your program, take the header together with its folders, or make one file of
+it with `python src/build.py --platform NAME`.
+
 `python src/build.py --list` shows their names for `--platform`. [example/platforms](../../example/platforms/)
 has complete programs for them.
 

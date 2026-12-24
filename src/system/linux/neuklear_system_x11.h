@@ -186,9 +186,9 @@ nkp_name_window(struct nk_system *p, Window window, const char *title)
         (const unsigned char*)title, (int)strlen(title));
 }
 
-#include "neuklear_system_x11_dock.h"
-#include "neuklear_system_x11_owned.h"
-#include "neuklear_system_x11_key_name.h"
+#include "x11/neuklear_system_x11_dock.h"
+#include "x11/neuklear_system_x11_owned.h"
+#include "x11/neuklear_system_x11_key_name.h"
 
 static void
 nkp_show_frame(struct nk_system *p)
