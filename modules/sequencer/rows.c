@@ -162,7 +162,7 @@ nksq_curves(struct nk_context *ctx, struct nk_sequencer *s, const struct nksq_ti
         enum nk_widget_layout_states state;
         nk_bool pressed;
         nk_layout_space_push(ctx, nk_rect(s->row_height * 1.5f, (float)i * line,
-            NK_MAX(s->names_width - s->row_height * 1.5f, 1), line));
+            NK_MAX(left - s->row_height * 1.5f, 1), line));
         state = nk_widget(&r, ctx);
         pressed = nk_focus_widget(ctx, curve->name, r, state);
         if (state == NK_WIDGET_INVALID) continue;

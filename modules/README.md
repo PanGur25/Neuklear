@@ -45,7 +45,8 @@ The other modules work in the same way. The beginning of each header describes h
 | `file_browser` | `example/features/file_browser.c` |
 | `node_editor` | `example/common/node_editor.c`, a part of all `example/platforms`; with its settings `example/features/editors.c` |
 | `sequencer`, `curve_editor`, `vector_editor`, `zoom_slider`, `color_row` | `example/features/editors.c` |
-| `text_editor`, `style_editor` | `example/platforms/software/native` |
+| `text_editor` | `example/platforms/software/native` |
+| `style_editor` | `example/platforms/software/native`; without files `example/common/style_configurator.c`, a part of most `example/platforms` |
 
 ## With a window layer of your own
 

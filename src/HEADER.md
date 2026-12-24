@@ -38,7 +38,7 @@ render backends it only focuses on the actual UI.
 - Graphical user interface toolkit
 - Single header library
 - Written in C89 (a.k.a. ANSI C or ISO C90)
-- Small codebase (~18kLOC)
+- About 38,000 lines together with the descriptions
 - Focus on portability, efficiency and simplicity
 - No dependencies (not even the standard library if not wanted)
 - Fully skinnable and customizable
@@ -47,7 +47,7 @@ render backends it only focuses on the actual UI.
 - No global or hidden state
 - Customizable library modules (you can compile and use only what you need)
 - Optional font baker and vertex buffer output
-- [Code available on github](https://github.com/Immediate-Mode-UI/Nuklear/)
+- [Code available on github](https://github.com/PanGur25/Neuklear)
 
 ## Features
 - Absolutely no platform dependent code

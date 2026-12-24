@@ -220,11 +220,6 @@ int main(void)
     DXGI_SWAP_CHAIN_DESC1 swap_chain_desc;
     D3D12_DESCRIPTOR_HEAP_DESC rtv_desc_heap_desc;
 
-    #ifdef INCLUDE_CONFIGURATOR
-    static struct nk_color color_table[NK_COLOR_COUNT];
-    memcpy(color_table, nk_default_color_style, sizeof(color_table));
-    #endif
-
     /* Win32 */
     memset(&wc, 0, sizeof(wc));
     wc.style = CS_DBLCLKS;
@@ -379,7 +374,7 @@ int main(void)
           overview(ctx);
         #endif
         #ifdef INCLUDE_CONFIGURATOR
-          style_configurator(ctx, color_table);
+          style_configurator(ctx);
         #endif
         #ifdef INCLUDE_NODE_EDITOR
           node_editor(ctx);

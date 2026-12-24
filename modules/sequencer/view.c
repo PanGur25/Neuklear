@@ -14,11 +14,32 @@ nksq_add_kind(struct nk_sequencer *s, const struct nk_sequence_item *kind,
     wish->changes |= NK_SEQUENCER_ITEMS_CHANGED | NK_SEQUENCER_SELECTED;
 }
 
+/* The width of a button with this word. */
+static float
+nksq_word(const struct nk_context *ctx, const char *word)
+{
+    const struct nk_style_button *b = &ctx->style.button;
+    const struct nk_user_font *font = ctx->style.font;
+    return font->width(font->userdata, font->height, word, (int)strlen(word)) +
+        2 * (b->padding.x + b->border + b->rounding) + 2;
+}
+
+/* The place for the names: "Copy" and "Paste" have to fit above them. */
+static float
+nksq_left(const struct nk_context *ctx, const struct nk_sequencer *s, float h, float width)
+{
+    const float least = 2 * h + 8 + nksq_word(ctx, "Copy") + nksq_word(ctx, "Paste");
+    return NK_MIN(NK_MAX(s->names_width, least), width * 0.6f);
+}
+
 static void
 nksq_header(struct nk_context *ctx, struct nk_sequencer *s, const struct nksq_time *t,
     float left, float h, struct nksq_wish *wish)
 {
-    const float word = NK_MIN(48.0f, (left - 2 * h - 6) * 0.5f);
+    const float room = NK_MAX(left - 2 * h - 8, 2), all = nksq_word(ctx, "Copy") +
+        nksq_word(ctx, "Paste");
+    const float paste = nksq_word(ctx, "Paste") * NK_MIN(room / all, 1);
+    const float copy = nksq_word(ctx, "Copy") * NK_MIN(room / all, 1);
     const nk_bool can_copy = s->selected >= 0 && s->selected < s->count;
     int i;
     nk_layout_space_begin(ctx, NK_STATIC, h, 5);
@@ -26,14 +47,14 @@ nksq_header(struct nk_context *ctx, struct nk_sequencer *s, const struct nksq_ti
     if (nksq_button(ctx, s->closed ? NK_SYMBOL_PLUS : NK_SYMBOL_MINUS))
         s->closed = !s->closed;
 
-    nk_layout_space_push(ctx, nk_rect(left - h - 4 - 2 * word, 1, word - 2, h - 2));
+    nk_layout_space_push(ctx, nk_rect(left - h - 6 - paste - copy, 1, copy, h - 2));
     if (!can_copy) nk_widget_disable_begin(ctx);
     if (nk_button_label(ctx, "Copy") && can_copy) {
         s->copied = s->items[s->selected];
         s->has_copy = nk_true;
     }
     if (!can_copy) nk_widget_disable_end(ctx);
-    nk_layout_space_push(ctx, nk_rect(left - h - 4 - word, 1, word - 2, h - 2));
+    nk_layout_space_push(ctx, nk_rect(left - h - 4 - paste, 1, paste, h - 2));
     if (!s->has_copy) nk_widget_disable_begin(ctx);
     if (nk_button_label(ctx, "Paste") && s->has_copy) {
         const int at = can_copy ? s->selected + 1 : s->count;
@@ -134,7 +155,7 @@ nk_sequencer_show(struct nk_context *ctx, const char *id, struct nk_sequencer *s
     nk_style_push_vec2(ctx, &style->spacing, nk_vec2(0, 0));
     if (nk_group_begin(ctx, id, NK_WINDOW_NO_SCROLLBAR)) {
         area = nk_window_get_content_region(ctx);
-        left = NK_MIN(s->names_width, area.w * 0.6f);
+        left = nksq_left(ctx, s, head, area.w);
         time = nksq_time(s, area.x + left, area.w - left - bar);
         nksq_navigate(ctx, s, &time, area);
         time = nksq_time(s, area.x + left, area.w - left - bar);

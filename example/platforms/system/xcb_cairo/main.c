@@ -85,11 +85,6 @@ main(void)
     int running = 1;
     int events;
 
-    #ifdef INCLUDE_CONFIGURATOR
-    static struct nk_color color_table[NK_COLOR_COUNT];
-    memcpy(color_table, nk_default_color_style, sizeof(color_table));
-    #endif
-
     xcb_ctx = nk_xcb_init("Neuklear XCB/Cairo", 20, 20, 600, 800);
     cairo_ctx = nk_cairo_init(&background, NULL, 0, nk_xcb_create_cairo_surface(xcb_ctx));
     /*cairo_ctx = nk_cairo_init(&background, "fonts/DzvinSans-Regular.ttf", 0, nk_xcb_create_surface(xcb_ctx));*/
@@ -149,7 +144,7 @@ main(void)
         overview(ctx);
         #endif
         #ifdef INCLUDE_CONFIGURATOR
-          style_configurator(ctx, color_table);
+          style_configurator(ctx);
         #endif
         #ifdef INCLUDE_NODE_EDITOR
         node_editor(ctx);

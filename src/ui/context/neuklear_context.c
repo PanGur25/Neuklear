@@ -185,6 +185,9 @@ nk_clear(struct nk_context *ctx)
         if (iter->popup.win && iter->popup.win->seq != ctx->seq) {
             nk_free_window(ctx, iter->popup.win);
             iter->popup.win = 0;
+            /* nobody else gives the input back to the last window, if the popup was
+             * not closed but the program does not show it any more */
+            if (iter == ctx->end) iter->flags &= ~(nk_flags)NK_WINDOW_ROM;
         }
         /* remove unused window state tables */
         {struct nk_table *n, *it = iter->tables;

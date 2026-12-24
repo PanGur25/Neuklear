@@ -6,6 +6,42 @@ All notable changes of Neuklear. The form follows
 
 ## [Unreleased]
 
+## [5.3.1] - 2026-12-24
+
+### Changed
+
+- The examples: `example/common/overview.c` keeps the window and the menu, its sections
+  are in `example/common/overview/`. The window looks and works as before.
+- The window "Configurator" of the examples is the module `style_editor` now, with the
+  ready-made themes. It changes every value of the style, not only those the old one knew.
+  `style_configurator()` does not take a table of colors any more.
+
+### Fixed
+
+- A click into an open list, menu or popup also reached the window behind it: the chosen
+  item closed the list, and a button there was pressed by the same click. While the
+  button of the mouse is held, the window behind stays protected too.
+- A window did not react to the mouse any more after the program had stopped showing a
+  list that was still open in it.
+- `nk_layout_space_bounds()` told the height with the space to the next row in it. It is
+  the height given to `nk_layout_space_begin()` now. The map of `node_editor` was cut off
+  at the bottom because of that.
+- Texts that did not fit with a larger font or in a narrow window: "Copy" and "Paste" of
+  `sequencer`, "Add Handles" and "Delete Handles" of `vector_editor`, the numbers and
+  names of `color_row` and of the settings of `node_editor`.
+- Undo in text fields:
+  - letters typed in the middle of a text were not kept as steps. Ctrl+Z skipped them or
+    removed a letter at a wrong place. Every letter is a step now, wherever it is typed;
+  - a letter that did not fit into a full field became a step and moved the cursor.
+    `nk_str_insert_text_utf8()` returns 0 now when nothing was inserted;
+  - in a text of more than 32767 letters the cursor jumped to a wrong place, and undoing
+    a paste that long read memory outside of the history. For this
+    `nk_text_undo_record.delete_length` is an `int` now;
+  - redo lost text after large pastes. When the history has no room, only the steps that
+    would be repeated last are given up.
+- `nk_str_delete_runes()` read a few bytes after the end of a full buffer when the end of
+  the text was deleted.
+
 ## [5.3.0] - 2026-12-24
 
 ### Added
@@ -220,7 +256,8 @@ The first number goes up because a program written for Nuklear needs changes, se
 
 See the [releases of Nuklear](https://github.com/Immediate-Mode-UI/Nuklear/releases).
 
-[Unreleased]: https://github.com/PanGur25/Neuklear/compare/v5.3.0...main
+[Unreleased]: https://github.com/PanGur25/Neuklear/compare/v5.3.1...main
+[5.3.1]: https://github.com/PanGur25/Neuklear/compare/v5.3.0...v5.3.1
 [5.3.0]: https://github.com/PanGur25/Neuklear/compare/v5.2.0...v5.3.0
 [5.2.0]: https://github.com/PanGur25/Neuklear/compare/95ed7a9...v5.2.0
 [5.1.0]: https://github.com/PanGur25/Neuklear/compare/v5.0.0...95ed7a9

@@ -57,16 +57,12 @@ static void
 nkns_numbers(struct nk_context *ctx, const char *name, float *const *values, int count,
     float low, float high, float step)
 {
+    nk_bool beside;
     int i;
     nk_id_push(ctx, name);
-    nk_layout_row_begin(ctx, NK_DYNAMIC, ctx->style.font->height + 8, count + 1);
-    for (i = 0; i < count; ++i) {
-        nk_layout_row_push(ctx, 0.64f / (float)count);
-        nk_property_float(ctx, "#", low, values[i], high, step, step);
-    }
-    nk_layout_row_push(ctx, 0.34f);
-    nk_label(ctx, name, NK_TEXT_LEFT);
-    nk_layout_row_end(ctx);
+    beside = nkcr_row_begin(ctx, name, high > 1 ? "10.00" : "0.99", count, nk_false);
+    for (i = 0; i < count; ++i) nk_property_float(ctx, "#", low, values[i], high, step, step);
+    nkcr_row_end(ctx, name, beside);
     nk_id_pop(ctx);
 }
 

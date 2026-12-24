@@ -45,6 +45,8 @@ test:
 	$(CC) -g -O1 -Wall -Wextra -Wno-unused-function -fsanitize=address,undefined debug/test_values.c -o debug/bin/test_values -lm
 	$(CC) -g -O1 -Wall -Wextra -Wno-unused-function -fsanitize=address,undefined debug/test_memory.c -o debug/bin/test_memory -lm
 	$(CC) -g -O1 -Wall -Wextra -Wno-unused-function -fsanitize=address,undefined debug/test_text.c -o debug/bin/test_text -lm
+	$(CC) -g -O1 -Wall -Wextra -Wno-unused-function -fsanitize=address,undefined debug/test_undo.c -o debug/bin/test_undo -lm
+	$(CC) -g -O1 -Wall -Wextra -Wno-unused-function -fsanitize=address,undefined debug/test_popup.c -o debug/bin/test_popup -lm
 	$(CC) -g -O1 -Wall -Wextra -Wno-unused-function -fsanitize=address,undefined debug/test_input.c -o debug/bin/test_input -lm
 	$(CC) -g -O1 -Wall -Wextra -Wno-unused-function -fsanitize=address,undefined debug/test_keys.c -o debug/bin/test_keys -lm
 	$(CC) -g -O1 -Wall -Wextra -Wno-unused-function -fsanitize=address,undefined debug/test_focus.c -o debug/bin/test_focus -lm
@@ -59,6 +61,8 @@ test:
 	debug/bin/test_values
 	debug/bin/test_memory
 	debug/bin/test_text
+	debug/bin/test_undo
+	debug/bin/test_popup
 	debug/bin/test_input
 	debug/bin/test_keys
 	debug/bin/test_focus

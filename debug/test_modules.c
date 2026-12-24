@@ -29,6 +29,7 @@
 #include "../modules/style_editor/nk_style_editor.h"
 #define NK_STYLE_FILES_IMPLEMENTATION
 #include "../modules/style_editor/nk_style_files.h"
+#include "../example/common/style_configurator.c"
 
 static int failures, checks;
 #define CHECK(e) do { ++checks; if (!(e)) { ++failures; \
@@ -501,6 +502,57 @@ static void test_styles(void)
     CHECK(ctx.style.button.rounding == 9);
 }
 
+/* The window "Configurator" of the examples: themes and kept styles. */
+static void test_configurator(void)
+{
+    static struct configurator c;
+    struct nk_style_editor *e = &c.editor;
+    const struct nk_user_font *before = ctx.style.font;
+    int i;
+    nk_style_default(&ctx);
+    configurator_start(&ctx, &c);
+    CHECK(e->name_count == NK_THEME_COUNT && e->fixed && !e->changed);
+    CHECK(!strcmp(e->current, nk_style_get_theme_name(NK_THEME_DEFAULT)));
+
+    e->style.button.rounding = 9;
+    e->changed = e->apply = nk_true;
+    nk_style_editor_apply(e, &ctx);
+    configurator_keep(&c, nk_style_get_theme_name(NK_THEME_RED));
+    CHECK(e->changed && e->name_count == NK_THEME_COUNT); /* the name is taken */
+    configurator_keep(&c, "mine");
+    CHECK(!e->changed && !e->fixed && !strcmp(e->current, "mine"));
+
+    configurator_load(&ctx, &c, nk_style_get_theme_name(NK_THEME_DEFAULT));
+    CHECK(ctx.style.button.rounding != 9 && e->fixed);
+    configurator_load(&ctx, &c, "mine");
+    CHECK(ctx.style.button.rounding == 9 && e->style.button.rounding == 9 && !e->fixed);
+    CHECK(ctx.style.font == before);
+
+    e->style.button.rounding = 3;
+    configurator_keep(&c, "mine"); /* the same name again takes no new place */
+    CHECK(e->name_count == NK_THEME_COUNT + 1);
+    for (i = 1; i <= CONFIGURATOR_KEPT; ++i) {
+        char name[32];
+        sprintf(name, "more %d", i);
+        configurator_keep(&c, name);
+    }
+    CHECK(e->name_count == NK_THEME_COUNT + CONFIGURATOR_KEPT);
+    CHECK(!strcmp(e->current, "more 7"));
+    configurator_load(&ctx, &c, "more 8");
+    CHECK(!strcmp(e->current, "more 7"));
+    configurator_load(&ctx, &c, "mine");
+    CHECK(ctx.style.button.rounding == 3);
+    nk_style_default(&ctx);
+
+    for (i = 0; i < 3; ++i) { /* another style from outside is taken over */
+        if (i == 1) nk_style_set_theme(&ctx, NK_THEME_RED);
+        input(0, 0, 0, NK_KEY_NONE);
+        CHECK(style_configurator(&ctx));
+        nk_clear(&ctx);
+    }
+    nk_style_default(&ctx);
+}
+
 int main(void)
 {
     font.height = 13;
@@ -520,6 +572,7 @@ int main(void)
     test_node_view();
     test_text();
     test_styles();
+    test_configurator();
     while (thing_count) free(things[--thing_count].text);
     nk_free(&ctx);
     printf("%d checks, %d failed\n", checks, failures);

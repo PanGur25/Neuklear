@@ -145,6 +145,7 @@ struct nk_popup_state {
     float drawn_h; /**< height of what was drawn, a dynamic popup is smaller than its bounds */
     float last_h; /**< last frame's content height; used to flip without a gap */
     nk_bool pinned_up; /**< keep drop-up once chosen so expand/collapse does not jump */
+    nk_bool under_mouse; /**< at the start of the frame; while a button is held, when it went down */
 };
 
 struct nk_edit_state {

@@ -47,11 +47,23 @@ nkve_tools_style(struct nk_context *ctx, struct nk_vector_style *style, float li
     nk_property_float(ctx, "Handle", 4, &style->handle_size, 40, 1, 0.1f);
 }
 
+/* Whether five elements fit beside each other, the longest with this word. */
+static nk_bool
+nkve_five_fit(const struct nk_context *ctx, const char *word)
+{
+    const struct nk_style_button *b = &ctx->style.button;
+    const struct nk_user_font *font = ctx->style.font;
+    const float width = font->width(font->userdata, font->height, word, (int)strlen(word)) +
+        2 * (b->padding.x + b->border + b->rounding) + 2;
+    return 5 * width + 4 * ctx->style.window.spacing.x <= nk_layout_widget_bounds(ctx).w;
+}
+
 NK_API void
 nk_vector_editor_tools(struct nk_context *ctx, struct nk_vector_editor *e)
 {
     static const char *const kinds[] = {"Corner", "Aligned", "Mirrored"};
     const float line = ctx->style.font->height + 10;
+    const nk_bool five = nkve_five_fit(ctx, "Delete Handles");
     int i;
     nkve_new_frame(ctx, e);
     nk_layout_row_dynamic(ctx, line, 5);
@@ -60,10 +72,11 @@ nk_vector_editor_tools(struct nk_context *ctx, struct nk_vector_editor *e)
     nk_spacer(ctx);
     if (nk_button_label(ctx, "Clear")) nk_vector_editor_clear(e);
     if (nk_button_label(ctx, "Seed")) nk_vector_editor_seed(e);
-    nk_layout_row_dynamic(ctx, line, 5);
+    nk_layout_row_dynamic(ctx, line, five ? 5 : 3);
     for (i = 0; i < 3; ++i)
         if (nk_option_label(ctx, kinds[i], (int)e->kind == i) && (int)e->kind != i)
             nk_vector_editor_set_kind(e, (enum nk_vector_kind)i);
+    if (!five) nk_layout_row_dynamic(ctx, line, 2);
     if (nk_button_label(ctx, "Add Handles")) nk_vector_editor_add_handles(e);
     if (nk_button_label(ctx, "Delete Handles")) nk_vector_editor_delete_handles(e);
 

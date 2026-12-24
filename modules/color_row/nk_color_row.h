@@ -49,12 +49,66 @@ nkcr_sample(struct nk_command_buffer *canvas, struct nk_rect r, struct nk_color 
     nk_fill_rect(canvas, r, 0, color);
 }
 
+static float
+nkcr_text_width(const struct nk_context *ctx, const char *text)
+{
+    const struct nk_user_font *font = ctx->style.font;
+    return font->width(font->userdata, font->height, text, nk_strlen(text));
+}
+
+/* Begins a row of "count" numbers, perhaps a sample, and the name. "widest" is the
+ * longest number that has to fit. In a narrow window the numbers move together first,
+ * then a name that is too long goes into a line of its own. The numbers of all rows are
+ * equally wide. Returns whether the name still has to be shown; nkcr_row_end() does
+ * that. */
+static nk_bool
+nkcr_row_begin(struct nk_context *ctx, const char *name, const char *widest, int count,
+    nk_bool sample)
+{
+    struct nk_style_property *style = &ctx->style.property;
+    const float height = ctx->style.font->height + 8;
+    const int columns = count + (sample ? 2 : 1);
+    const float all = nk_layout_widget_bounds(ctx).w -
+        (float)(columns - 1) * ctx->style.window.spacing.x - 1;
+    const float square = sample ? NK_MAX(all * 0.06f, height) : 0;
+    const float word = nkcr_text_width(ctx, name) + 2 * ctx->style.text.padding.x + 2;
+    /* both arrows, the number and what lies between them */
+    const float number = nkcr_text_width(ctx, widest) + 2 * ctx->style.font->height +
+        style->border + 2;
+    float width = all * 0.6f / (float)count, space = style->padding.x;
+    nk_bool beside;
+    int i;
+    if (width < number + 7 * space) {
+        space = NK_MIN(space, 1);
+        width = number + 7 * space;
+    }
+    beside = width * (float)count + square + word <= all;
+    if (!beside) {
+        nk_layout_row_dynamic(ctx, ctx->style.font->height + 2, 1);
+        nk_label(ctx, name, NK_TEXT_LEFT);
+        width = (all - square) / (float)count;
+    }
+    nk_style_push_vec2(ctx, &style->padding, nk_vec2(space, style->padding.y));
+    nk_layout_row_template_begin(ctx, height);
+    for (i = 0; i < count; ++i) nk_layout_row_template_push_static(ctx, NK_MAX(width, 1));
+    if (sample) nk_layout_row_template_push_static(ctx, square);
+    if (beside) nk_layout_row_template_push_dynamic(ctx);
+    nk_layout_row_template_end(ctx);
+    return beside;
+}
+
+static void
+nkcr_row_end(struct nk_context *ctx, const char *name, nk_bool beside)
+{
+    nk_style_pop_vec2(ctx);
+    if (beside) nk_label(ctx, name, NK_TEXT_LEFT);
+}
+
 NK_API nk_bool
 nk_color_row(struct nk_context *ctx, const char *name, struct nk_color *color)
 {
-    static const float widths[] = {0.16f, 0.16f, 0.16f, 0.16f, 0.06f, 0.29f};
     const struct nk_color old = *color;
-    const float height = ctx->style.font->height + 8;
+    nk_bool beside;
     struct nk_color marks[4];
     int values[4], i;
     marks[0] = nk_rgb(220, 30, 30);
@@ -67,7 +121,7 @@ nk_color_row(struct nk_context *ctx, const char *name, struct nk_color *color)
     values[3] = color->a;
 
     nk_id_push(ctx, name);
-    nk_layout_row(ctx, NK_DYNAMIC, height, 6, widths);
+    beside = nkcr_row_begin(ctx, name, "255", 4, nk_true);
     for (i = 0; i < 4; ++i) {
         const struct nk_rect r = nk_widget_bounds(ctx);
         nk_property_int(ctx, "#", 0, &values[i], 255, 1, 1);
@@ -88,7 +142,7 @@ nk_color_row(struct nk_context *ctx, const char *name, struct nk_color *color)
         }
         nkcr_sample(nk_window_get_canvas(ctx), r, *color);
     }
-    nk_label(ctx, name, NK_TEXT_LEFT);
+    nkcr_row_end(ctx, name, beside);
     nk_id_pop(ctx);
     return old.r != color->r || old.g != color->g || old.b != color->b || old.a != color->a;
 }

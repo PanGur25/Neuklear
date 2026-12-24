@@ -40,11 +40,13 @@ nk_input_find_mouse(struct nk_context *ctx)
     for (i = 0; i < NK_BUTTON_DOUBLE; ++i)
         if (ctx->input.mouse.buttons[i].down) held = nk_true;
     if (!ctx->mouse_held) {
-        const struct nk_window *win;
+        struct nk_window *win;
         ctx->wants_mouse = nk_false;
-        for (win = ctx->begin; win; win = win->next)
+        for (win = ctx->begin; win; win = win->next) {
+            win->popup.under_mouse = nk_popup_is_under_mouse(ctx, win);
             if (!(win->flags & NK_WINDOW_NO_INPUT) && nk_window_is_under_mouse(ctx, win))
                 ctx->wants_mouse = nk_true;
+        }
     }
     ctx->mouse_held = held;
 }

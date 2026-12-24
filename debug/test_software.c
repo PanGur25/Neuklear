@@ -1158,13 +1158,10 @@ static void save_ppm(const struct frame *f, const char *dir, const char *name)
 
 static void run_demo(struct nk_context *ctx, int which)
 {
-    static struct nk_color colors[NK_COLOR_COUNT];
-    if (!colors[NK_COLOR_TEXT].a)
-        memcpy(colors, nk_default_color_style, sizeof(colors));
     if (which == 0) overview(ctx);
     if (which == 1) calculator(ctx);
     if (which == 2) canvas(ctx);
-    if (which == 3) style_configurator(ctx, colors);
+    if (which == 3) style_configurator(ctx);
     if (which == 4) node_editor(ctx);
 }
 

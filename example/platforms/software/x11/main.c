@@ -210,10 +210,6 @@ main(void)
 {
     static struct app app;
     struct timespec frame_start;
-    #ifdef INCLUDE_CONFIGURATOR
-    static struct nk_color colors[NK_COLOR_COUNT];
-    memcpy(colors, nk_default_color_style, sizeof(colors));
-    #endif
 
     /* Only the character type: number formats stay as C expects them. The
      * locale "C" itself knows no letters beyond ASCII. */
@@ -240,7 +236,7 @@ main(void)
         overview(ctx);
         #endif
         #ifdef INCLUDE_CONFIGURATOR
-        style_configurator(ctx, colors);
+        style_configurator(ctx);
         #endif
         #ifdef INCLUDE_NODE_EDITOR
         node_editor(ctx);

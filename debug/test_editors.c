@@ -39,7 +39,7 @@ static int failures, checks;
 static struct nk_context ctx;
 static struct nk_user_font font;
 static float width(nk_handle handle, float height, const char *s, int len)
-{ NK_UNUSED(handle); NK_UNUSED(height); NK_UNUSED(s); return (float)(len * 7); }
+{ NK_UNUSED(handle); NK_UNUSED(s); return (float)len * (height > 13 ? 9.0f : 7.0f); }
 
 enum { LEFT = 1, RIGHT = 2, MIDDLE = 4, SHIFT = 8, CTRL = 16, DOUBLE = 32 };
 
@@ -785,6 +785,104 @@ static void test_node_editor(void)
     }
 }
 
+/* ------------------------------------------------ a large font, a narrow window */
+
+/* How often this text is drawn as a whole; what does not fit is cut off. */
+static int written(const char *text)
+{
+    const struct nk_command *cmd;
+    int found = 0;
+    nk_foreach(cmd, &ctx) {
+        const struct nk_command_text *t = (const struct nk_command_text*)cmd;
+        if (cmd->type == NK_COMMAND_TEXT && t->length == (int)strlen(text) &&
+            !memcmp(t->string, text, (size_t)t->length)) ++found;
+    }
+    return found;
+}
+static void show_narrow(void (*show)(void), float w)
+{
+    nk_input_begin(&ctx);
+    nk_input_motion(&ctx, 1500, 1500);
+    nk_input_end(&ctx);
+    if (nk_begin(&ctx, "N", nk_rect(0, 0, w, 900), 0)) {
+        style_before = ctx.style;
+        show();
+        CHECK(!memcmp(&style_before, &ctx.style, sizeof(style_before)));
+    }
+    nk_end(&ctx);
+}
+static void narrow_sequencer(void)
+{
+    nk_layout_row_dynamic(&ctx, 400, 1);
+    nk_sequencer_show(&ctx, "sequencer", &sequencer);
+}
+static void narrow_tools(void) { nk_vector_editor_tools(&ctx, &vector_editor); }
+static void narrow_settings(void) { nk_node_editor_settings(&ctx, &nodes); }
+
+/* The map of the nodes was cut off at the bottom: the space was told too high. */
+static struct nk_rect told, region;
+static void build_space(void)
+{
+    nk_layout_space_begin(&ctx, NK_STATIC, 123, 1);
+    told = nk_layout_space_bounds(&ctx);
+    nk_layout_space_end(&ctx);
+    nk_layout_row_dynamic(&ctx, 500, 1);
+    if (nk_group_begin(&ctx, "nodes", NK_WINDOW_NO_SCROLLBAR)) {
+        region = nk_window_get_content_region(&ctx);
+        build_nodes();
+        nk_group_end(&ctx);
+    }
+}
+static void test_space(void)
+{
+    const struct nk_command *cmd;
+    int maps = 0;
+    nk_node_editor_init(&nodes);
+    nk_node_editor_add(&nodes, "A", nk_rect(10, 10, 100, 80), 0, 0);
+    show_narrow(build_space, 540);
+    CHECK(told.h == 123);
+    nk_foreach(cmd, &ctx) {
+        const struct nk_command_rect *r = (const struct nk_command_rect*)cmd;
+        if (cmd->type != NK_COMMAND_RECT || r->x <= region.x + region.w * 0.7f ||
+            r->y <= region.y + region.h * 0.7f) continue;
+        ++maps;
+        CHECK((float)(r->y + r->h) < region.y + region.h);
+        /* as far from the bottom as the style wants it, 1% */
+        if (maps == 1) CHECK(NK_ABS((float)(r->y + r->h) - (region.y + region.h * 0.99f)) <= 1.5f);
+    }
+    CHECK(maps > 0);
+    nk_clear(&ctx);
+}
+static void test_narrow(void)
+{
+    static const int fonts[] = {13, 17};
+    int i;
+    for (i = 0; i < 2; ++i) {
+        font.height = (float)fonts[i];
+        nk_sequencer_init(&sequencer, 0, 100);
+        show_narrow(narrow_sequencer, 540);
+        CHECK(written("Copy") == 1 && written("Paste") == 1);
+        nk_clear(&ctx);
+        nk_vector_editor_init(&vector_editor);
+        show_narrow(narrow_tools, 540);
+        CHECK(written("Add Handles") == 1 && written("Delete Handles") == 1);
+        CHECK(written("Mirrored") == 1 && written("Seed") == 1);
+        nk_clear(&ctx);
+        nk_node_editor_init(&nodes);
+        show_narrow(narrow_settings, 540);
+        CHECK(written("255") == 9 && written("0.75") == 1 && written("0.99") == 2);
+        CHECK(written("Quad Selection Border") == 1 && written("Frame when has focus") == 1);
+        CHECK(written("Border Selection Thickness") == 1);
+        nk_clear(&ctx);
+        show_narrow(narrow_settings, 420); /* the names have lines of their own */
+        CHECK(written("255") == 9 && written("Quad Selection Border") == 1);
+        nk_clear(&ctx);
+        show_narrow(narrow_settings, 60); /* too small for anything */
+        nk_clear(&ctx);
+    }
+    font.height = 13;
+}
+
 int main(void)
 {
     font.height = 13;
@@ -800,6 +898,8 @@ int main(void)
     test_vector();
     test_vector_tools();
     test_node_editor();
+    test_space();
+    test_narrow();
     nk_free(&ctx);
     printf("%d checks, %d failed\n", checks, failures);
     return failures != 0;

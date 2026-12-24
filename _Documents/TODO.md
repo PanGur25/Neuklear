@@ -41,8 +41,6 @@ Priority (`!`) is not decided yet. The numbers are permanent.
 | N-33 | | Check on a real program: a working window with a table, a tree and fields |
 | N-34 | | Check on a real game: menu and inventory |
 | N-42 | | Wayland in `src/system/linux`: the window and the program are now mixed in `example/platforms/software/wayland/main.c`, there is no separate header |
-| N-78 | | Split `example/common/overview.c`: 1520 lines, nearly all in one function. Its sections go into `example/common/overview/` (`widgets.c`, `combo.c`, `chart.c`, `popup.c`, `layout.c`), the window and the menu stay. Programs still include `overview.c`, the demo looks the same |
-| N-79 | | `example/common/style_configurator.c`: 982 lines, the settings of all elements in one file. `modules/style_editor` changes the whole style too, so first compare them: if the module can do everything, the programs take it instead of this file; if not, split the file by elements |
 
 ## Closing the gap with Dear ImGui and Qt
 Compared on 2026-12-23: Dear ImGui 1.93.2 WIP (docking branch) and the Qt 6 documentation against our code.

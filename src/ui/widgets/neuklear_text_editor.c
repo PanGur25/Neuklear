@@ -428,6 +428,7 @@ nk_textedit_text(struct nk_text_edit *state, const char *text, int total_len)
     nk_rune unicode;
     int glyph_len;
     int text_len = 0;
+    nk_bool replace;
 
     NK_ASSERT(state);
     NK_ASSERT(text);
@@ -443,28 +444,20 @@ nk_textedit_text(struct nk_text_edit *state, const char *text, int total_len)
         /* filter incoming text */
         if (state->filter && !state->filter(state, unicode)) goto next;
 
-        if (!NK_TEXT_HAS_SELECTION(state) &&
-            state->cursor < state->string.len)
-        {
-            if (state->mode == NK_TEXT_EDIT_MODE_REPLACE) {
-                nk_textedit_makeundo_replace(state, state->cursor, 1, 1);
-                nk_str_delete_runes(&state->string, state->cursor, 1);
-            }
-            if (nk_str_insert_text_utf8(&state->string, state->cursor,
-                                        text+text_len, 1))
-            {
-                ++state->cursor;
-                state->has_preferred_x = 0;
-            }
-        } else {
-            nk_textedit_delete_selection(state); /* implicitly clamps */
-            if (nk_str_insert_text_utf8(&state->string, state->cursor,
-                                        text+text_len, 1))
-            {
-                nk_textedit_makeundo_insert(state, state->cursor, 1);
-                state->cursor = NK_MIN(state->cursor + 1, state->string.len);
-                state->has_preferred_x = 0;
-            }
+        replace = state->mode == NK_TEXT_EDIT_MODE_REPLACE &&
+            !NK_TEXT_HAS_SELECTION(state) && state->cursor < state->string.len;
+        if (replace) {
+            nk_textedit_makeundo_replace(state, state->cursor, 1, 1);
+            nk_str_delete_runes(&state->string, state->cursor, 1);
+        } else nk_textedit_delete_selection(state); /* implicitly clamps */
+
+        if (nk_str_insert_text_utf8(&state->string, state->cursor, text+text_len, 1)) {
+            if (!replace) nk_textedit_makeundo_insert(state, state->cursor, 1);
+            state->cursor = NK_MIN(state->cursor + 1, state->string.len);
+            state->has_preferred_x = 0;
+        } else if (replace) {
+            /* no room: the step only brings back the old letter */
+            state->undo.undo_rec[state->undo.undo_point-1].delete_length = 0;
         }
         next:
         text_len += glyph_len;
@@ -823,7 +816,7 @@ nk_textedit_discard_redo(struct nk_text_undo_state *state)
             state->redo_char_point = (short)(state->redo_char_point + n);
             num = (nk_size)(NK_TEXTEDIT_UNDOCHARCOUNT - state->redo_char_point);
             NK_MEMCPY(state->undo_char + state->redo_char_point,
-                state->undo_char + state->redo_char_point-n, num * sizeof(char));
+                state->undo_char + state->redo_char_point-n, num * sizeof(nk_rune));
             for (i = state->redo_point; i < k; ++i) {
                 if (state->undo_rec[i].char_storage >= 0) {
                     state->undo_rec[i].char_storage = (short)
@@ -831,10 +824,11 @@ nk_textedit_discard_redo(struct nk_text_undo_state *state)
                 }
             }
         }
-        ++state->redo_point;
-        num = (nk_size)(NK_TEXTEDIT_UNDOSTATECOUNT - state->redo_point);
-        if (num) NK_MEMCPY(state->undo_rec + state->redo_point-1,
+        /* the other records move up into the place of the k'th */
+        num = (nk_size)(k - state->redo_point);
+        if (num) NK_MEMCPY(state->undo_rec + state->redo_point+1,
             state->undo_rec + state->redo_point, num * sizeof(state->undo_rec[0]));
+        ++state->redo_point;
     }
 }
 NK_INTERN struct nk_text_undo_record*
@@ -872,7 +866,7 @@ nk_textedit_createundo(struct nk_text_undo_state *state, int pos,
 
     r->where = pos;
     r->insert_length = (short) insert_len;
-    r->delete_length = (short) delete_len;
+    r->delete_length = delete_len;
 
     if (insert_len == 0) {
         r->char_storage = -1;
@@ -893,50 +887,34 @@ nk_textedit_undo(struct nk_text_edit *state)
 
     /* we need to do two things: apply the undo record, and create a redo record */
     u = s->undo_rec[s->undo_point-1];
-    r = &s->undo_rec[s->redo_point-1];
-    r->char_storage = -1;
+    s->undo_point--;
 
-    r->insert_length = u.delete_length;
-    r->delete_length = u.insert_length;
-    r->where = u.where;
+    if (s->undo_char_point + u.delete_length > NK_TEXTEDIT_UNDOCHARCOUNT) {
+        /* The redo record has to keep the characters that are deleted now, but there
+         * is no space for them. The later redo records build on this one, so none of
+         * them can be used any more. */
+        nk_textedit_flush_redo(s);
+    } else {
+        int i;
+        while (s->undo_char_point + u.delete_length > s->redo_char_point)
+            nk_textedit_discard_redo(s);
 
-    if (u.delete_length)
-    {
-       /*   if the undo record says to delete characters, then the redo record will
-            need to re-insert the characters that get deleted, so we need to store
-            them.
-            there are three cases:
-                - there's enough room to store the characters
-                - characters stored for *redoing* don't leave room for redo
-                - characters stored for *undoing* don't leave room for redo
-            if the last is true, we have to bail */
-        if (s->undo_char_point + u.delete_length >= NK_TEXTEDIT_UNDOCHARCOUNT) {
-            /* the undo records take up too much character space; there's no space
-            * to store the redo characters */
-            r->insert_length = 0;
-        } else {
-            int i;
-            /* there's definitely room to store the characters eventually */
-            while (s->undo_char_point + u.delete_length > s->redo_char_point) {
-                /* there's currently not enough room, so discard a redo record */
-                nk_textedit_discard_redo(s);
-                /* should never happen: */
-                if (s->redo_point == NK_TEXTEDIT_UNDOSTATECOUNT)
-                    return;
-            }
-
-            r = &s->undo_rec[s->redo_point-1];
-            r->char_storage = (short)(s->redo_char_point - u.delete_length);
-            s->redo_char_point = (short)(s->redo_char_point -  u.delete_length);
-
-            /* now save the characters */
+        s->redo_point--;
+        r = &s->undo_rec[s->redo_point];
+        r->where = u.where;
+        r->insert_length = (short)u.delete_length;
+        r->delete_length = u.insert_length;
+        r->char_storage = -1;
+        if (u.delete_length) {
+            s->redo_char_point = (short)(s->redo_char_point - u.delete_length);
+            r->char_storage = s->redo_char_point;
             for (i=0; i < u.delete_length; ++i)
                 s->undo_char[r->char_storage + i] =
                     nk_str_rune_at(&state->string, u.where + i);
         }
-        /* now we can carry out the deletion */
-        nk_str_delete_runes(&state->string, u.where, u.delete_length);
     }
+    if (u.delete_length)
+        nk_str_delete_runes(&state->string, u.where, u.delete_length);
 
     /* check type of recorded action: */
     if (u.insert_length) {
@@ -945,10 +923,7 @@ nk_textedit_undo(struct nk_text_edit *state)
             &s->undo_char[u.char_storage], u.insert_length);
         s->undo_char_point = (short)(s->undo_char_point - u.insert_length);
     }
-    state->cursor = (short)(u.where + u.insert_length);
-
-    s->undo_point--;
-    s->redo_point--;
+    state->cursor = u.where + u.insert_length;
 }
 NK_API void
 nk_textedit_redo(struct nk_text_edit *state)
@@ -965,7 +940,7 @@ nk_textedit_redo(struct nk_text_edit *state)
     /* we KNOW there must be room for the undo record, because the redo record
     was derived from an undo record */
     u->delete_length = r.insert_length;
-    u->insert_length = r.delete_length;
+    u->insert_length = (short)r.delete_length;
     u->where = r.where;
     u->char_storage = -1;
 
@@ -993,6 +968,7 @@ nk_textedit_redo(struct nk_text_edit *state)
         /* easy case: need to insert n characters */
         nk_str_insert_text_runes(&state->string, r.where,
             &s->undo_char[r.char_storage], r.insert_length);
+        s->redo_char_point = (short)(s->redo_char_point + r.insert_length);
     }
     state->cursor = r.where + r.insert_length;
 

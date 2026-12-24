@@ -5051,7 +5051,7 @@ struct nk_clipboard {
 struct nk_text_undo_record {
    int where;
    short insert_length;
-   short delete_length;
+   int delete_length; /**< no limit: a pasted text can be long */
    short char_storage;
 };
 
@@ -6513,6 +6513,7 @@ struct nk_popup_state {
     float drawn_h; /**< height of what was drawn, a dynamic popup is smaller than its bounds */
     float last_h; /**< last frame's content height; used to flip without a gap */
     nk_bool pinned_up; /**< keep drop-up once chosen so expand/collapse does not jump */
+    nk_bool under_mouse; /**< at the start of the frame; while a button is held, when it went down */
 };
 
 struct nk_edit_state {
@@ -7338,6 +7339,7 @@ enum nk_window_insert_location {
 NK_LIB void *nk_create_window(struct nk_context *ctx);
 NK_LIB void nk_remove_window(struct nk_context*, struct nk_window*);
 NK_LIB nk_bool nk_window_is_under_mouse(const struct nk_context *ctx, const struct nk_window *win);
+NK_LIB nk_bool nk_popup_is_under_mouse(const struct nk_context*, const struct nk_window*);
 NK_LIB void nk_free_window(struct nk_context *ctx, struct nk_window *win);
 NK_LIB struct nk_window *nk_find_window(const struct nk_context *ctx, nk_hash hash, const char *name);
 NK_LIB void nk_insert_window(struct nk_context *ctx, struct nk_window *win, enum nk_window_insert_location loc);
@@ -10045,8 +10047,7 @@ nk_str_insert_text_utf8(struct nk_str *str, int pos, const char *text, int len)
     if (!str || !text || !len) return 0;
     for (i = 0; i < len; ++i)
         byte_len += nk_utf_decode(text+byte_len, &unicode, 4);
-    nk_str_insert_at_rune(str, pos, text, byte_len);
-    return len;
+    return nk_str_insert_at_rune(str, pos, text, byte_len) ? len : 0;
 }
 NK_API int
 nk_str_insert_str_utf8(struct nk_str *str, int pos, const char *text)
@@ -10163,9 +10164,7 @@ nk_str_delete_runes(struct nk_str *s, int pos, int len)
     temp = (char *)s->buffer.memory.ptr;
     begin = nk_str_at_rune(s, pos, &unicode, &unused);
     if (!begin) return;
-    s->buffer.memory.ptr = begin;
-    end = nk_str_at_rune(s, len, &unicode, &unused);
-    s->buffer.memory.ptr = temp;
+    end = nk_str_at_rune(s, pos + len, &unicode, &unused);
     if (!end) return;
     nk_str_delete_chars(s, (int)(begin - temp), (int)(end - begin));
 }
@@ -19525,11 +19524,13 @@ nk_input_find_mouse(struct nk_context *ctx)
     for (i = 0; i < NK_BUTTON_DOUBLE; ++i)
         if (ctx->input.mouse.buttons[i].down) held = nk_true;
     if (!ctx->mouse_held) {
-        const struct nk_window *win;
+        struct nk_window *win;
         ctx->wants_mouse = nk_false;
-        for (win = ctx->begin; win; win = win->next)
+        for (win = ctx->begin; win; win = win->next) {
+            win->popup.under_mouse = nk_popup_is_under_mouse(ctx, win);
             if (!(win->flags & NK_WINDOW_NO_INPUT) && nk_window_is_under_mouse(ctx, win))
                 ctx->wants_mouse = nk_true;
+        }
     }
     ctx->mouse_held = held;
 }
@@ -22501,6 +22502,9 @@ nk_clear(struct nk_context *ctx)
         if (iter->popup.win && iter->popup.win->seq != ctx->seq) {
             nk_free_window(ctx, iter->popup.win);
             iter->popup.win = 0;
+            /* nobody else gives the input back to the last window, if the popup was
+             * not closed but the program does not show it any more */
+            if (iter == ctx->end) iter->flags &= ~(nk_flags)NK_WINDOW_ROM;
         }
         /* remove unused window state tables */
         {struct nk_table *n, *it = iter->tables;
@@ -24563,6 +24567,18 @@ nk_remove_window(struct nk_context *ctx, struct nk_window *win)
     win->prev = 0;
     ctx->count--;
 }
+/* Popups lie above all windows. This goes by the start of the frame: a chosen item
+ * closes its list before the window behind it is built, and that window must not get
+ * the same click. */
+NK_INTERN nk_bool
+nk_is_behind_popup(const struct nk_context *ctx, const struct nk_window *win)
+{
+    const struct nk_window *iter;
+    for (iter = ctx->begin; iter; iter = iter->next)
+        if (iter != win && iter->surface == win->surface && iter->popup.under_mouse)
+            return nk_true;
+    return nk_false;
+}
 /* Windows on another surface do not cover this one. */
 NK_INTERN struct nk_window*
 nk_next_on_surface(const struct nk_window *win)
@@ -24653,8 +24669,9 @@ nk_begin_titled(struct nk_context *ctx, const char *name, const char *title,
         !(win->flags & NK_WINDOW_DOCKED))
     {
         int inpanel, ishovered;
-        /* another surface lies between this window and the mouse */
-        const nk_bool covered = win->surface != ctx->mouse_surface;
+        /* another surface or a popup lies between this window and the mouse */
+        const nk_bool covered = win->surface != ctx->mouse_surface ||
+            nk_is_behind_popup(ctx, win);
         struct nk_window *iter = win;
         float h = ctx->style.font->height + 2.0f * style->window.header.padding.y +
             (2.0f * style->window.header.label_padding.y);
@@ -24663,10 +24680,10 @@ nk_begin_titled(struct nk_context *ctx, const char *name, const char *title,
 
         /* activate window if hovered and no other window is overlapping this window */
         inpanel = nk_input_is_mouse_click_down_in_rect(&ctx->input, NK_BUTTON_LEFT, win_bounds, nk_true);
-        inpanel = inpanel && !covered;
         ishovered = nk_input_is_mouse_hovering_rect(&ctx->input, win_bounds);
-        if (covered && ishovered && !(win->flags & NK_WINDOW_ROM))
+        if (covered && (ishovered || inpanel) && !(win->flags & NK_WINDOW_ROM))
             win->flags |= NK_WINDOW_ROM|NK_WINDOW_REMOVE_ROM; /* in this frame */
+        inpanel = inpanel && !covered;
         ishovered = ishovered && !covered;
         /* a mouse that only lies there takes nothing away from the keyboard */
         if (ctx->focus.shown && !nk_input_is_mouse_moved(&ctx->input))
@@ -24890,6 +24907,20 @@ nk_window_is_hovered(const struct nk_context *ctx)
         }
         return nk_input_is_mouse_hovering_rect(&ctx->input, actual_bounds);
     }
+}
+/* Whether the mouse lies in the open list, menu or popup of this window, as it was
+ * drawn in the last frame. */
+NK_LIB nk_bool
+nk_popup_is_under_mouse(const struct nk_context *ctx, const struct nk_window *win)
+{
+    const struct nk_popup_state *popup = &win->popup;
+    struct nk_rect bounds;
+    if (!popup->win || !popup->active || popup->type == NK_PANEL_TOOLTIP ||
+        popup->win->seq + 1 < ctx->seq || (win->flags & NK_WINDOW_HIDDEN))
+        return nk_false;
+    bounds = popup->win->bounds;
+    bounds.h = popup->drawn_h;
+    return nk_input_is_mouse_hovering_rect(&ctx->input, bounds);
 }
 NK_LIB nk_bool
 nk_window_is_under_mouse(const struct nk_context *ctx, const struct nk_window *win)
@@ -26602,7 +26633,8 @@ nk_layout_space_bounds(const struct nk_context *ctx)
     ret.x = layout->clip.x;
     ret.y = layout->clip.y;
     ret.w = layout->clip.w;
-    ret.h = layout->row.height;
+    /* the space to the next row does not belong to it */
+    ret.h = NK_MAX(layout->row.height - ctx->style.window.spacing.y, 0);
     return ret;
 }
 NK_API struct nk_rect
@@ -31972,6 +32004,7 @@ nk_textedit_text(struct nk_text_edit *state, const char *text, int total_len)
     nk_rune unicode;
     int glyph_len;
     int text_len = 0;
+    nk_bool replace;
 
     NK_ASSERT(state);
     NK_ASSERT(text);
@@ -31987,28 +32020,20 @@ nk_textedit_text(struct nk_text_edit *state, const char *text, int total_len)
         /* filter incoming text */
         if (state->filter && !state->filter(state, unicode)) goto next;
 
-        if (!NK_TEXT_HAS_SELECTION(state) &&
-            state->cursor < state->string.len)
-        {
-            if (state->mode == NK_TEXT_EDIT_MODE_REPLACE) {
-                nk_textedit_makeundo_replace(state, state->cursor, 1, 1);
-                nk_str_delete_runes(&state->string, state->cursor, 1);
-            }
-            if (nk_str_insert_text_utf8(&state->string, state->cursor,
-                                        text+text_len, 1))
-            {
-                ++state->cursor;
-                state->has_preferred_x = 0;
-            }
-        } else {
-            nk_textedit_delete_selection(state); /* implicitly clamps */
-            if (nk_str_insert_text_utf8(&state->string, state->cursor,
-                                        text+text_len, 1))
-            {
-                nk_textedit_makeundo_insert(state, state->cursor, 1);
-                state->cursor = NK_MIN(state->cursor + 1, state->string.len);
-                state->has_preferred_x = 0;
-            }
+        replace = state->mode == NK_TEXT_EDIT_MODE_REPLACE &&
+            !NK_TEXT_HAS_SELECTION(state) && state->cursor < state->string.len;
+        if (replace) {
+            nk_textedit_makeundo_replace(state, state->cursor, 1, 1);
+            nk_str_delete_runes(&state->string, state->cursor, 1);
+        } else nk_textedit_delete_selection(state); /* implicitly clamps */
+
+        if (nk_str_insert_text_utf8(&state->string, state->cursor, text+text_len, 1)) {
+            if (!replace) nk_textedit_makeundo_insert(state, state->cursor, 1);
+            state->cursor = NK_MIN(state->cursor + 1, state->string.len);
+            state->has_preferred_x = 0;
+        } else if (replace) {
+            /* no room: the step only brings back the old letter */
+            state->undo.undo_rec[state->undo.undo_point-1].delete_length = 0;
         }
         next:
         text_len += glyph_len;
@@ -32367,7 +32392,7 @@ nk_textedit_discard_redo(struct nk_text_undo_state *state)
             state->redo_char_point = (short)(state->redo_char_point + n);
             num = (nk_size)(NK_TEXTEDIT_UNDOCHARCOUNT - state->redo_char_point);
             NK_MEMCPY(state->undo_char + state->redo_char_point,
-                state->undo_char + state->redo_char_point-n, num * sizeof(char));
+                state->undo_char + state->redo_char_point-n, num * sizeof(nk_rune));
             for (i = state->redo_point; i < k; ++i) {
                 if (state->undo_rec[i].char_storage >= 0) {
                     state->undo_rec[i].char_storage = (short)
@@ -32375,10 +32400,11 @@ nk_textedit_discard_redo(struct nk_text_undo_state *state)
                 }
             }
         }
-        ++state->redo_point;
-        num = (nk_size)(NK_TEXTEDIT_UNDOSTATECOUNT - state->redo_point);
-        if (num) NK_MEMCPY(state->undo_rec + state->redo_point-1,
+        /* the other records move up into the place of the k'th */
+        num = (nk_size)(k - state->redo_point);
+        if (num) NK_MEMCPY(state->undo_rec + state->redo_point+1,
             state->undo_rec + state->redo_point, num * sizeof(state->undo_rec[0]));
+        ++state->redo_point;
     }
 }
 NK_INTERN struct nk_text_undo_record*
@@ -32416,7 +32442,7 @@ nk_textedit_createundo(struct nk_text_undo_state *state, int pos,
 
     r->where = pos;
     r->insert_length = (short) insert_len;
-    r->delete_length = (short) delete_len;
+    r->delete_length = delete_len;
 
     if (insert_len == 0) {
         r->char_storage = -1;
@@ -32437,50 +32463,34 @@ nk_textedit_undo(struct nk_text_edit *state)
 
     /* we need to do two things: apply the undo record, and create a redo record */
     u = s->undo_rec[s->undo_point-1];
-    r = &s->undo_rec[s->redo_point-1];
-    r->char_storage = -1;
+    s->undo_point--;
 
-    r->insert_length = u.delete_length;
-    r->delete_length = u.insert_length;
-    r->where = u.where;
+    if (s->undo_char_point + u.delete_length > NK_TEXTEDIT_UNDOCHARCOUNT) {
+        /* The redo record has to keep the characters that are deleted now, but there
+         * is no space for them. The later redo records build on this one, so none of
+         * them can be used any more. */
+        nk_textedit_flush_redo(s);
+    } else {
+        int i;
+        while (s->undo_char_point + u.delete_length > s->redo_char_point)
+            nk_textedit_discard_redo(s);
 
-    if (u.delete_length)
-    {
-       /*   if the undo record says to delete characters, then the redo record will
-            need to re-insert the characters that get deleted, so we need to store
-            them.
-            there are three cases:
-                - there's enough room to store the characters
-                - characters stored for *redoing* don't leave room for redo
-                - characters stored for *undoing* don't leave room for redo
-            if the last is true, we have to bail */
-        if (s->undo_char_point + u.delete_length >= NK_TEXTEDIT_UNDOCHARCOUNT) {
-            /* the undo records take up too much character space; there's no space
-            * to store the redo characters */
-            r->insert_length = 0;
-        } else {
-            int i;
-            /* there's definitely room to store the characters eventually */
-            while (s->undo_char_point + u.delete_length > s->redo_char_point) {
-                /* there's currently not enough room, so discard a redo record */
-                nk_textedit_discard_redo(s);
-                /* should never happen: */
-                if (s->redo_point == NK_TEXTEDIT_UNDOSTATECOUNT)
-                    return;
-            }
-
-            r = &s->undo_rec[s->redo_point-1];
-            r->char_storage = (short)(s->redo_char_point - u.delete_length);
-            s->redo_char_point = (short)(s->redo_char_point -  u.delete_length);
-
-            /* now save the characters */
+        s->redo_point--;
+        r = &s->undo_rec[s->redo_point];
+        r->where = u.where;
+        r->insert_length = (short)u.delete_length;
+        r->delete_length = u.insert_length;
+        r->char_storage = -1;
+        if (u.delete_length) {
+            s->redo_char_point = (short)(s->redo_char_point - u.delete_length);
+            r->char_storage = s->redo_char_point;
             for (i=0; i < u.delete_length; ++i)
                 s->undo_char[r->char_storage + i] =
                     nk_str_rune_at(&state->string, u.where + i);
         }
-        /* now we can carry out the deletion */
-        nk_str_delete_runes(&state->string, u.where, u.delete_length);
     }
+    if (u.delete_length)
+        nk_str_delete_runes(&state->string, u.where, u.delete_length);
 
     /* check type of recorded action: */
     if (u.insert_length) {
@@ -32489,10 +32499,7 @@ nk_textedit_undo(struct nk_text_edit *state)
             &s->undo_char[u.char_storage], u.insert_length);
         s->undo_char_point = (short)(s->undo_char_point - u.insert_length);
     }
-    state->cursor = (short)(u.where + u.insert_length);
-
-    s->undo_point--;
-    s->redo_point--;
+    state->cursor = u.where + u.insert_length;
 }
 NK_API void
 nk_textedit_redo(struct nk_text_edit *state)
@@ -32509,7 +32516,7 @@ nk_textedit_redo(struct nk_text_edit *state)
     /* we KNOW there must be room for the undo record, because the redo record
     was derived from an undo record */
     u->delete_length = r.insert_length;
-    u->insert_length = r.delete_length;
+    u->insert_length = (short)r.delete_length;
     u->where = r.where;
     u->char_storage = -1;
 
@@ -32537,6 +32544,7 @@ nk_textedit_redo(struct nk_text_edit *state)
         /* easy case: need to insert n characters */
         nk_str_insert_text_runes(&state->string, r.where,
             &s->undo_char[r.char_storage], r.insert_length);
+        s->redo_char_point = (short)(s->redo_char_point + r.insert_length);
     }
     state->cursor = r.where + r.insert_length;
 

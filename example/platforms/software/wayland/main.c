@@ -480,11 +480,6 @@ int main ()
     int running = 1;
     struct nk_software_pl pl;
 
-    #ifdef INCLUDE_CONFIGURATOR
-    static struct nk_color color_table[NK_COLOR_COUNT];
-    memcpy(color_table, nk_default_color_style, sizeof(color_table));
-    #endif
-
     //1. Initialize display
 	nk_wayland_ctx.display = wl_display_connect (NULL);
     if (nk_wayland_ctx.display == NULL) {
@@ -579,7 +574,7 @@ int main ()
           overview(&(nk_wayland_ctx.software->ctx));
         #endif
         #ifdef INCLUDE_CONFIGURATOR
-          style_configurator(&(nk_wayland_ctx.software->ctx), color_table);
+          style_configurator(&(nk_wayland_ctx.software->ctx));
         #endif
         #ifdef INCLUDE_NODE_EDITOR
           node_editor(&(nk_wayland_ctx.software->ctx));

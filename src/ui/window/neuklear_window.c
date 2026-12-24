@@ -132,6 +132,18 @@ nk_remove_window(struct nk_context *ctx, struct nk_window *win)
     win->prev = 0;
     ctx->count--;
 }
+/* Popups lie above all windows. This goes by the start of the frame: a chosen item
+ * closes its list before the window behind it is built, and that window must not get
+ * the same click. */
+NK_INTERN nk_bool
+nk_is_behind_popup(const struct nk_context *ctx, const struct nk_window *win)
+{
+    const struct nk_window *iter;
+    for (iter = ctx->begin; iter; iter = iter->next)
+        if (iter != win && iter->surface == win->surface && iter->popup.under_mouse)
+            return nk_true;
+    return nk_false;
+}
 /* Windows on another surface do not cover this one. */
 NK_INTERN struct nk_window*
 nk_next_on_surface(const struct nk_window *win)
@@ -222,8 +234,9 @@ nk_begin_titled(struct nk_context *ctx, const char *name, const char *title,
         !(win->flags & NK_WINDOW_DOCKED))
     {
         int inpanel, ishovered;
-        /* another surface lies between this window and the mouse */
-        const nk_bool covered = win->surface != ctx->mouse_surface;
+        /* another surface or a popup lies between this window and the mouse */
+        const nk_bool covered = win->surface != ctx->mouse_surface ||
+            nk_is_behind_popup(ctx, win);
         struct nk_window *iter = win;
         float h = ctx->style.font->height + 2.0f * style->window.header.padding.y +
             (2.0f * style->window.header.label_padding.y);
@@ -232,10 +245,10 @@ nk_begin_titled(struct nk_context *ctx, const char *name, const char *title,
 
         /* activate window if hovered and no other window is overlapping this window */
         inpanel = nk_input_is_mouse_click_down_in_rect(&ctx->input, NK_BUTTON_LEFT, win_bounds, nk_true);
-        inpanel = inpanel && !covered;
         ishovered = nk_input_is_mouse_hovering_rect(&ctx->input, win_bounds);
-        if (covered && ishovered && !(win->flags & NK_WINDOW_ROM))
+        if (covered && (ishovered || inpanel) && !(win->flags & NK_WINDOW_ROM))
             win->flags |= NK_WINDOW_ROM|NK_WINDOW_REMOVE_ROM; /* in this frame */
+        inpanel = inpanel && !covered;
         ishovered = ishovered && !covered;
         /* a mouse that only lies there takes nothing away from the keyboard */
         if (ctx->focus.shown && !nk_input_is_mouse_moved(&ctx->input))
@@ -459,6 +472,20 @@ nk_window_is_hovered(const struct nk_context *ctx)
         }
         return nk_input_is_mouse_hovering_rect(&ctx->input, actual_bounds);
     }
+}
+/* Whether the mouse lies in the open list, menu or popup of this window, as it was
+ * drawn in the last frame. */
+NK_LIB nk_bool
+nk_popup_is_under_mouse(const struct nk_context *ctx, const struct nk_window *win)
+{
+    const struct nk_popup_state *popup = &win->popup;
+    struct nk_rect bounds;
+    if (!popup->win || !popup->active || popup->type == NK_PANEL_TOOLTIP ||
+        popup->win->seq + 1 < ctx->seq || (win->flags & NK_WINDOW_HIDDEN))
+        return nk_false;
+    bounds = popup->win->bounds;
+    bounds.h = popup->drawn_h;
+    return nk_input_is_mouse_hovering_rect(&ctx->input, bounds);
 }
 NK_LIB nk_bool
 nk_window_is_under_mouse(const struct nk_context *ctx, const struct nk_window *win)

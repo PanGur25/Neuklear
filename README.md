@@ -18,7 +18,7 @@ additional library either.
 - Immediate-mode graphical user interface toolkit
 - Single-header library
 - Written in C89 (ANSI C)
-- About 30,000 lines together with the descriptions
+- About 38,000 lines together with the descriptions
 - Focus on portability, efficiency and simplicity
 - No dependencies (not even the standard library if not wanted)
 - Fully skinnable and customizable
@@ -123,7 +123,7 @@ With `--platform NAME` the script writes
 | `src/ui/style` | default theme, ready-made themes, style stacks, the style as text |
 | `src/system` | window, input, drawing on Windows, Linux and macOS, drawing with OpenGL, Direct3D and Vulkan; not part of `neuklear.h`, see [src/system/README.md](src/system/README.md) |
 | `modules` | finished parts for your own program: file browser, node editor, sequencer, curves, vector editor, text editor, style editor and others; not part of `neuklear.h`, see [modules/README.md](modules/README.md) |
-| `debug` | tests of `neuklear.h`, its input, focus, docking, styles and default font, of `neuklear_software.h` and of the modules; `graphics` compares the graphics card with the processor; `live.py` clicks through a program on a hidden Windows desktop |
+| `debug` | tests of `neuklear.h`, its input, text fields, focus, docking, styles and default font, of `neuklear_software.h` and of the modules; `graphics` compares the graphics card with the processor; `live.py` clicks through a program on a hidden Windows desktop |
 | `example` | example programs, see [example/README.md](example/README.md) |
 | `resource` | fonts and styles for the programs; a build takes only the files its program reads |
 | `resource/CC0_fonts`, `resource/extra_font` | fonts; Dzvin Sans is the default one, `src/font/embed_font.py` puts it into the code |

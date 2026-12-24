@@ -127,11 +127,6 @@ int main(void)
     struct nk_context *ctx;
     struct nk_colorf bg;
 
-    #ifdef INCLUDE_CONFIGURATOR
-    static struct nk_color color_table[NK_COLOR_COUNT];
-    memcpy(color_table, nk_default_color_style, sizeof(color_table));
-    #endif
-
     memset(&win, 0, sizeof(win));
     win.dpy = XOpenDisplay(NULL);
     if (!win.dpy) die("Failed to open X display\n");
@@ -321,7 +316,7 @@ int main(void)
           overview(ctx);
         #endif
         #ifdef INCLUDE_CONFIGURATOR
-          style_configurator(ctx, color_table);
+          style_configurator(ctx);
         #endif
         #ifdef INCLUDE_NODE_EDITOR
           node_editor(ctx);

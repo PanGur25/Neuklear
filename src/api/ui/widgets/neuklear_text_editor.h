@@ -47,7 +47,7 @@ struct nk_clipboard {
 struct nk_text_undo_record {
    int where;
    short insert_length;
-   short delete_length;
+   int delete_length; /**< no limit: a pasted text can be long */
    short char_storage;
 };
 

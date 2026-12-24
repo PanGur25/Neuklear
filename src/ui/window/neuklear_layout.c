@@ -478,7 +478,8 @@ nk_layout_space_bounds(const struct nk_context *ctx)
     ret.x = layout->clip.x;
     ret.y = layout->clip.y;
     ret.w = layout->clip.w;
-    ret.h = layout->row.height;
+    /* the space to the next row does not belong to it */
+    ret.h = NK_MAX(layout->row.height - ctx->style.window.spacing.y, 0);
     return ret;
 }
 NK_API struct nk_rect

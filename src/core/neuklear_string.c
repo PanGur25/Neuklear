@@ -188,8 +188,7 @@ nk_str_insert_text_utf8(struct nk_str *str, int pos, const char *text, int len)
     if (!str || !text || !len) return 0;
     for (i = 0; i < len; ++i)
         byte_len += nk_utf_decode(text+byte_len, &unicode, 4);
-    nk_str_insert_at_rune(str, pos, text, byte_len);
-    return len;
+    return nk_str_insert_at_rune(str, pos, text, byte_len) ? len : 0;
 }
 NK_API int
 nk_str_insert_str_utf8(struct nk_str *str, int pos, const char *text)
@@ -306,9 +305,7 @@ nk_str_delete_runes(struct nk_str *s, int pos, int len)
     temp = (char *)s->buffer.memory.ptr;
     begin = nk_str_at_rune(s, pos, &unicode, &unused);
     if (!begin) return;
-    s->buffer.memory.ptr = begin;
-    end = nk_str_at_rune(s, len, &unicode, &unused);
-    s->buffer.memory.ptr = temp;
+    end = nk_str_at_rune(s, pos + len, &unicode, &unused);
     if (!end) return;
     nk_str_delete_chars(s, (int)(begin - temp), (int)(end - begin));
 }
