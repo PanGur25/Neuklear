@@ -1,0 +1,21 @@
+digraph "system"
+{
+ // LATEX_PDF_SIZE
+  bgcolor="transparent";
+  edge [fontname=Helvetica,fontsize=10,labelfontname=Helvetica,labelfontsize=10];
+  node [fontname=Helvetica,fontsize=10,shape=box,height=0.2,width=0.4];
+  compound=true
+  subgraph clusterdir_68267d1309a1af8e8297ef4c3efbcdba {
+    graph [ bgcolor="#edf0f7", pencolor="grey25", label="src", fontname=Helvetica,fontsize=10 style="filled,dashed", URL="dir_68267d1309a1af8e8297ef4c3efbcdba.html",tooltip=""]
+  subgraph clusterdir_d501334aeb1b78ad67cd3c72c37b1e87 {
+    graph [ bgcolor="#edf0f7", pencolor="grey25", label="", fontname=Helvetica,fontsize=10 style="filled,bold", URL="dir_d501334aeb1b78ad67cd3c72c37b1e87.html",tooltip=""]
+    dir_d501334aeb1b78ad67cd3c72c37b1e87 [shape=plaintext, label="system"];
+  dir_583259d8ae789eb5454bb382da878aa9 [label="graphics", fillcolor="#a2b4d6", color="grey25", style="filled", URL="dir_583259d8ae789eb5454bb382da878aa9.html",tooltip=""];
+  dir_9c0dccac148ac8d3fe8234c34623c910 [label="linux", fillcolor="#a2b4d6", color="grey25", style="filled", URL="dir_9c0dccac148ac8d3fe8234c34623c910.html",tooltip=""];
+  dir_c313c1917256a56530cd3d443e9de0c4 [label="macos", fillcolor="#a2b4d6", color="grey25", style="filled", URL="dir_c313c1917256a56530cd3d443e9de0c4.html",tooltip=""];
+  dir_e65472126df13c213af99fbd951b38e8 [label="portable", fillcolor="#a2b4d6", color="grey25", style="filled", URL="dir_e65472126df13c213af99fbd951b38e8.html",tooltip=""];
+  dir_ed634ad6fdbef40c2f63d723f374c5cd [label="shared", fillcolor="#a2b4d6", color="grey25", style="filled", URL="dir_ed634ad6fdbef40c2f63d723f374c5cd.html",tooltip=""];
+  dir_88ad3784df135ff486bf66c242db7e2b [label="windows", fillcolor="#a2b4d6", color="grey25", style="filled", URL="dir_88ad3784df135ff486bf66c242db7e2b.html",tooltip=""];
+  }
+  }
+}

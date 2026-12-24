@@ -1,0 +1,12 @@
+digraph "list"
+{
+ // LATEX_PDF_SIZE
+  bgcolor="transparent";
+  edge [fontname=Helvetica,fontsize=10,labelfontname=Helvetica,labelfontsize=10];
+  node [fontname=Helvetica,fontsize=10,shape=box,height=0.2,width=0.4];
+  compound=true
+  subgraph clusterdir_57cec1657851407c6cc354408c5a57b6 {
+    graph [ bgcolor="#edf0f7", pencolor="grey50", label="draw", fontname=Helvetica,fontsize=10 style="filled,dashed", URL="dir_57cec1657851407c6cc354408c5a57b6.html",tooltip=""]
+  dir_d53b625a747ed7aee65614fb213c8f2e [label="list", fillcolor="#edf0f7", color="grey25", style="filled,bold", URL="dir_d53b625a747ed7aee65614fb213c8f2e.html",tooltip=""];
+  }
+}
