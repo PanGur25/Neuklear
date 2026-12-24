@@ -146,6 +146,43 @@ nk_xsurf_fill_rect(XSurface* surf, short x, short y, unsigned short w,
         (unsigned)r*2, (unsigned)2*r, -90 * 64, 90 * 64);}
 }
 
+/* X has no transparency: what lies below is read, mixed and written back. */
+NK_INTERN void
+nk_xsurf_gradient(XSurface *surf, const struct nk_command_rect_multi_color *q)
+{
+    const int x0 = NK_MAX(q->x, 0), y0 = NK_MAX(q->y, 0);
+    const int w = NK_MIN(q->x + q->w, (int)surf->w) - x0;
+    const int h = NK_MIN(q->y + q->h, (int)surf->h) - y0;
+    XImage *image;
+    nk_uint *pixels;
+    int x, y;
+    if (w <= 0 || h <= 0) return;
+
+    pixels = (nk_uint*)malloc((size_t)w * (size_t)h * sizeof(nk_uint));
+    if (!pixels) return;
+    image = XGetImage(surf->dpy, surf->drawable, x0, y0, (unsigned int)w,
+        (unsigned int)h, AllPlanes, ZPixmap);
+    if (image) {
+        nk_gradient_fill(q, x0, y0, w, h, pixels);
+        for (y = 0; y < h; ++y)
+        for (x = 0; x < w; ++x) {
+            const nk_uint c = pixels[y * w + x];
+            const unsigned long below = XGetPixel(image, x, y);
+            const unsigned long rest = 255 - (c >> 24);
+            unsigned long mixed = 0;
+            int shift;
+            for (shift = 0; shift < 24; shift += 8)
+                mixed |= ((c >> shift & 0xff) +
+                    ((below >> shift & 0xff) * rest + 127) / 255) << shift;
+            XPutPixel(image, x, y, mixed);
+        }
+        XPutImage(surf->dpy, surf->drawable, surf->gc, image, 0, 0, x0, y0,
+            (unsigned int)w, (unsigned int)h);
+        XDestroyImage(image);
+    }
+    free(pixels);
+}
+
 NK_INTERN void
 nk_xsurf_fill_triangle(XSurface *surf, short x0, short y0, short x1,
     short y1, short x2, short y2, struct nk_color col)

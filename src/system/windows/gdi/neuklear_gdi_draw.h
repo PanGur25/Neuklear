@@ -3,6 +3,7 @@
  * neuklear_gdi.h and neuklear_gdi_multi.h include this file themselves, it is not
  * meant to be included by programs.
  */
+#include "../../shared/neuklear_gradient.h"
 
 static void
 nk_create_image(struct nk_image * image, const char * frame_buffer, const int width, const int height)
@@ -168,56 +169,40 @@ nk_gdi_fill_rect(HDC dc, short x, short y, unsigned short w,
         RoundRect(dc, x, y, x + w, y + h, r, r);
     }
 }
-static void
-nk_gdi_set_vertexColor(PTRIVERTEX tri, struct nk_color col)
-{
-    tri->Red   = col.r << 8;
-    tri->Green = col.g << 8;
-    tri->Blue  = col.b << 8;
-    tri->Alpha = 0xff << 8;
-}
 
 static void
-nk_gdi_rect_multi_color(struct _nk_gdi_ctx *gdi, HDC dc, short x, short y, unsigned short w,
-    unsigned short h, struct nk_color left, struct nk_color top,
-    struct nk_color right, struct nk_color bottom)
+nk_gdi_rect_multi_color(HDC dc, const struct nk_command_rect_multi_color *q)
 {
-    BLENDFUNCTION alphaFunction;
-    GRADIENT_TRIANGLE gTri[2];
-    TRIVERTEX vt[4];
-    alphaFunction.BlendOp = AC_SRC_OVER;
-    alphaFunction.BlendFlags = 0;
-    alphaFunction.SourceConstantAlpha = 0;
-    alphaFunction.AlphaFormat = AC_SRC_ALPHA;
+    const BLENDFUNCTION blend = {AC_SRC_OVER, 0, 255, AC_SRC_ALPHA};
+    BITMAPINFO info = {0};
+    RECT seen, all;
+    HBITMAP bitmap;
+    HDC picture;
+    void *pixels;
+    int w, h;
 
-    /* TODO: This Case Needs Repair.*/
-    /* Top Left Corner */
-    vt[0].x     = x;
-    vt[0].y     = y;
-    nk_gdi_set_vertexColor(&vt[0], left);
-    /* Top Right Corner */
-    vt[1].x     = x+w;
-    vt[1].y     = y;
-    nk_gdi_set_vertexColor(&vt[1], top);
-    /* Bottom Left Corner */
-    vt[2].x     = x;
-    vt[2].y     = y+h;
-    nk_gdi_set_vertexColor(&vt[2], right);
+    SetRect(&all, q->x, q->y, q->x + q->w, q->y + q->h);
+    if (GetClipBox(dc, &seen) == ERROR || !IntersectRect(&seen, &seen, &all)) return;
+    w = seen.right - seen.left;
+    h = seen.bottom - seen.top;
 
-    /* Bottom Right Corner */
-    vt[3].x     = x+w;
-    vt[3].y     = y+h;
-    nk_gdi_set_vertexColor(&vt[3], bottom);
-
-    gTri[0].Vertex1 = 0;
-    gTri[0].Vertex2 = 1;
-    gTri[0].Vertex3 = 2;
-    gTri[1].Vertex1 = 2;
-    gTri[1].Vertex2 = 1;
-    gTri[1].Vertex3 = 3;
-    GdiGradientFill(dc, vt, 4, gTri, 2 , GRADIENT_FILL_TRIANGLE);
-    AlphaBlend(gdi->window_dc,  x, y, x+w, y+h,gdi->memory_dc, x, y, x+w, y+h,alphaFunction);
-
+    info.bmiHeader.biSize = sizeof(BITMAPINFOHEADER);
+    info.bmiHeader.biWidth = w;
+    info.bmiHeader.biHeight = -h; /* the first row is the upper one */
+    info.bmiHeader.biPlanes = 1;
+    info.bmiHeader.biBitCount = 32;
+    info.bmiHeader.biCompression = BI_RGB;
+    bitmap = CreateDIBSection(dc, &info, DIB_RGB_COLORS, &pixels, NULL, 0);
+    if (!bitmap) return;
+    picture = CreateCompatibleDC(dc);
+    if (picture) {
+        HGDIOBJ before = SelectObject(picture, bitmap);
+        nk_gradient_fill(q, seen.left, seen.top, w, h, (nk_uint*)pixels);
+        AlphaBlend(dc, seen.left, seen.top, w, h, picture, 0, 0, w, h, blend);
+        SelectObject(picture, before);
+        DeleteDC(picture);
+    }
+    DeleteObject(bitmap);
 }
 
 static BOOL

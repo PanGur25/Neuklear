@@ -1,5 +1,6 @@
 /*
- * Tests of neuklear.h: inserting text that is not only Latin (N-44).
+ * Tests of neuklear.h: inserting text that is not only Latin (N-44), keys in an
+ * empty field.
  *
  *     cl /Zi /fsanitize=address debug\test_text.c
  *     cc -g -fsanitize=address,undefined debug/test_text.c -lm
@@ -158,8 +159,31 @@ static void test_copy(void)
     nk_free(&ctx);
 }
 
+/* An empty text has memory, but no letters: nothing in it may be read. The address is
+ * one that nobody owns, and whose lower half is negative as a whole number. */
+static void test_empty(void)
+{
+    static const enum nk_keys keys[] = {NK_KEY_UP, NK_KEY_DOWN, NK_KEY_LEFT,
+        NK_KEY_RIGHT, NK_KEY_TEXT_LINE_START, NK_KEY_TEXT_LINE_END, NK_KEY_TEXT_START,
+        NK_KEY_TEXT_END, NK_KEY_TEXT_WORD_LEFT, NK_KEY_TEXT_WORD_RIGHT};
+    struct nk_user_font font;
+    int i, shift;
+    memset(&font, 0, sizeof(font));
+    font.height = 14;
+    font.width = text_width;
+    for (i = 0; i < (int)(sizeof(keys)/sizeof(keys[0])); ++i)
+    for (shift = 0; shift < 2; ++shift) {
+        struct nk_text_edit e;
+        nk_textedit_init_fixed(&e, (void*)(size_t)0x90000000u, 16);
+        e.single_line = 0;
+        nk_textedit_key(&e, keys[i], shift, &font, 16);
+        CHECK(e.cursor == 0 && e.select_start == 0 && e.select_end == 0);
+    }
+}
+
 int main(void)
 {
+    test_empty();
     test_copy();
     test_paste();
     test_paste_full();

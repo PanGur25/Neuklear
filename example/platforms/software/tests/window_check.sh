@@ -5,6 +5,13 @@
 # Needs Xvfb, xdotool, raw_keys, setxkbmap, openbox, xev, xprop.
 N=$1; KIND=$2; shift 2
 OPTIONS=(); while [ "$1" != -- ]; do OPTIONS+=("$1"); shift; done; shift
+# Two runs must not share a server: each would type into the window of the other. A number
+# that is taken is left out, the lock ends together with this run.
+for N in $N $((N + 100)) $((N + 200)) $((N + 300)) none; do
+  [ $N = none ] && { echo "BAD: no free number for the X server"; exit 1; }
+  exec 9>"/tmp/neuklear-window-check-$N"
+  flock -n 9 && ! DISPLAY=:$N xdotool getdisplaygeometry >/dev/null 2>&1 && break
+done
 export DISPLAY=:$N
 DIR=$(mktemp -d); LOG=$DIR/log; ERR=$DIR/err; MARK=0; BAD=0
 PATIENCE=${PATIENCE:-40} # tenths of a second

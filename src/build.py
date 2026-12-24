@@ -12,6 +12,7 @@ A new source file has to be added to SOURCES below, one for a platform to
 PLATFORMS, nowhere else.
 """
 import argparse
+import json
 import os
 import posixpath
 import re
@@ -19,7 +20,7 @@ import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 
-INTRO = "HEADER.h"
+INTRO = "HEADER.h"  # @VERSION@ is the one of clib.json, @LINES@ is counted
 PUBLIC = "neuklear.h"  # its #include "api/..." lines are replaced by the files
 
 # The order matters: static data and types have to come before their users.
@@ -227,8 +228,18 @@ def source(name):
     return LOCAL_INCLUDE.sub("", text)
 
 
+def intro():
+    """The text at the top, with the version and the size of the library."""
+    lines = 0
+    for name in SOURCES:  # a font in numbers is no code
+        if name != "font/neuklear_font_data.h":
+            lines += len(source(name).splitlines())
+    text = read(INTRO).replace("@LINES@", str(round(lines / 1000)))
+    return text.replace("@VERSION@", json.loads(read("../clib.json"))["version"])
+
+
 def pack():
-    out = [read(INTRO)]
+    out = [intro()]
     out.append("#ifndef NK_SINGLE_FILE\n  #define NK_SINGLE_FILE\n#endif\n\n")
     out.append(LOCAL_INCLUDE.sub(lambda m: read(m.group(1)) + "\n", read(PUBLIC)))
     out.append("\n#ifdef NK_IMPLEMENTATION\n\n")

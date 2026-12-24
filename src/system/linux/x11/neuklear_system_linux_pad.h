@@ -1,10 +1,11 @@
 /*
- * neuklear_system_linux_pad.h - the gamepad, a part of neuklear_system_x11.h.
+ * neuklear_system_linux_pad.h - the gamepad. neuklear_system_x11.h includes this file
+ * itself, it is not meant to be included by programs.
  *
  * Read from /dev/input/event*, which the desktop opens for the user who sits at the
  * computer. Other systems with X11 have no gamepad here.
  */
-#include "../portable/neuklear_system_pad.h"
+#include "../../portable/neuklear_system_pad.h"
 
 #ifdef __linux__
 #include <dirent.h>

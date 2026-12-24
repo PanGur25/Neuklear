@@ -1,5 +1,5 @@
 /*
- * Neuklear - 1.32.0 - public domain
+ * Neuklear - public domain
  * no warrenty implied; use at your own risk.
  * authored from 2015-2016 by Micha Mettke
  */

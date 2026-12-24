@@ -6,6 +6,36 @@ All notable changes of Neuklear. The form follows
 
 ## [Unreleased]
 
+## [5.4.2] - 2026-12-24
+
+**Break me like porcelain**
+
+### Changed
+
+- The code of the text field and of the beginning and the end of a window is divided by
+  purpose: input, measuring, scrolling, drawing; title, scrollbars, grip. It behaves and
+  looks as before.
+- Xlib and Xlib with OpenGL 2 and 3 share one file for keys and mouse. Who copies a single
+  header out of `src/system` also needs the folders `linux/shared` and `shared` now. The
+  shaders of Direct3D 11 and 12 lie in `windows/d3d11` and `windows/d3d12`, the gamepad of
+  Linux in `linux/x11`. The paths that programs include stay the same.
+- The version at the top of `neuklear.h` comes from `clib.json`. It said 4.13.4 until now.
+- `debug/test_windows.bat` builds and runs all tests on Windows, GitHub does it with every
+  change too.
+
+### Fixed
+
+- A key like Down, Home or End in an empty text field could read memory that does not
+  belong to it and crash the program. Whether it happened depended on the address.
+- Gradients (`nk_fill_rect_multi_color()`): GDI mixed up the two lower corners and ignored
+  the opacity, so the colour picker was black. GDI+ and Xlib did not draw them at all.
+- The Ctrl key reaches the interface with GDI, GDI+ and Direct3D 9, 11 and 12, so hotkeys
+  with Ctrl work there.
+- Ctrl with Left and Right goes by words with Xlib and Xlib with OpenGL, and Ctrl+A selects
+  all with OpenGL too.
+- Two runs of the window tests on Linux at the same time no longer type into the windows
+  of each other.
+
 ## [5.4.1] - 2026-12-24
 
 ### Changed
@@ -357,7 +387,8 @@ The first number goes up because a program written for Nuklear needs changes, se
 
 See the [releases of Nuklear](https://github.com/Immediate-Mode-UI/Nuklear/releases).
 
-[Unreleased]: https://github.com/PanGur25/Neuklear/compare/v5.4.1...main
+[Unreleased]: https://github.com/PanGur25/Neuklear/compare/v5.4.2...main
+[5.4.2]: https://github.com/PanGur25/Neuklear/compare/v5.4.1...v5.4.2
 [5.4.1]: https://github.com/PanGur25/Neuklear/compare/v5.4.0...v5.4.1
 [5.4.0]: https://github.com/PanGur25/Neuklear/compare/v5.3.1...v5.4.0
 [5.3.1]: https://github.com/PanGur25/Neuklear/compare/v5.3.0...v5.3.1

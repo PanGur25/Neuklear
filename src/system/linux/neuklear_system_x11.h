@@ -39,7 +39,7 @@ struct nkp_pane {
 };
 #include "../portable/neuklear_system_dock.h"
 #include "../portable/neuklear_system_owned.h"
-#include "neuklear_system_linux_pad.h"
+#include "x11/neuklear_system_linux_pad.h"
 
 struct nk_system {
     Display *display;

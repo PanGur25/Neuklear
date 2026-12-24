@@ -3,10 +3,11 @@
  * Single-header ANSI C immediate mode cross-platform GUI library.
  *
  * VERSION:
- *     v4.13.4
+ *     v@VERSION@
  *
  * HOMEPAGE:
- *     https://github.com/Immediate-Mode-UI/Nuklear/
+ *     https://github.com/PanGur25/Neuklear
+ *     Nuklear: https://github.com/Immediate-Mode-UI/Nuklear
  *
  * ABOUT:
  *     This is a minimal state immediate mode graphical user interface toolkit
@@ -22,7 +23,7 @@
  *     - Graphical user interface toolkit
  *     - Single header library
  *     - Written in C89 (a.k.a. ANSI C or ISO C90)
- *     - Small codebase (~18kLOC)
+ *     - Small codebase (~@LINES@kLOC)
  *     - Focus on portability, efficiency and simplicity
  *     - No dependencies (not even the standard library if not wanted)
  *     - Fully skinnable and customizable

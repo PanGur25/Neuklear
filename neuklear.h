@@ -3,10 +3,11 @@
  * Single-header ANSI C immediate mode cross-platform GUI library.
  *
  * VERSION:
- *     v4.13.4
+ *     v5.4.2
  *
  * HOMEPAGE:
- *     https://github.com/Immediate-Mode-UI/Nuklear/
+ *     https://github.com/PanGur25/Neuklear
+ *     Nuklear: https://github.com/Immediate-Mode-UI/Nuklear
  *
  * ABOUT:
  *     This is a minimal state immediate mode graphical user interface toolkit
@@ -22,7 +23,7 @@
  *     - Graphical user interface toolkit
  *     - Single header library
  *     - Written in C89 (a.k.a. ANSI C or ISO C90)
- *     - Small codebase (~18kLOC)
+ *     - Small codebase (~34kLOC)
  *     - Focus on portability, efficiency and simplicity
  *     - No dependencies (not even the standard library if not wanted)
  *     - Fully skinnable and customizable
@@ -27424,6 +27425,148 @@ nk_panel_is_nonblock(enum nk_panel_type type)
 {
     return ((int)type & (int)NK_PANEL_SET_NONBLOCK)?1:0;
 }
+NK_INTERN struct nk_rect
+nk_panel_header_bounds(const struct nk_context *ctx, const struct nk_window *win)
+{
+    const struct nk_style_window_header *style = &ctx->style.window.header;
+    struct nk_rect header;
+    header.x = win->bounds.x;
+    header.y = win->bounds.y;
+    header.w = win->bounds.w;
+    header.h = ctx->style.font->height + 2.0f * style->padding.y;
+    header.h += 2.0f * style->label_padding.y;
+    return header;
+}
+/* The title bar moves the window; one without a title is moved at its upper edge. */
+NK_INTERN void
+nk_panel_drag(struct nk_context *ctx, struct nk_window *win, struct nk_input *in,
+    const char *title, float padding)
+{
+    nk_bool left_mouse_down;
+    unsigned int left_mouse_clicked;
+    int left_mouse_click_in_cursor;
+    struct nk_rect header = nk_panel_header_bounds(ctx, win);
+    if (!nk_panel_has_header(win->flags, title)) header.h = padding;
+
+    left_mouse_down = in->mouse.buttons[NK_BUTTON_LEFT].down;
+    left_mouse_clicked = in->mouse.buttons[NK_BUTTON_LEFT].clicked;
+    left_mouse_click_in_cursor = nk_input_has_mouse_click_down_in_rect(in,
+        NK_BUTTON_LEFT, header, nk_true);
+    if (left_mouse_down && left_mouse_click_in_cursor && !left_mouse_clicked) {
+        win->bounds.x = win->bounds.x + in->mouse.delta.x;
+        win->bounds.y = win->bounds.y + in->mouse.delta.y;
+        in->mouse.buttons[NK_BUTTON_LEFT].clicked_pos.x += in->mouse.delta.x;
+        in->mouse.buttons[NK_BUTTON_LEFT].clicked_pos.y += in->mouse.delta.y;
+        ctx->style.cursor_active = ctx->style.cursors[NK_CURSOR_MOVE];
+    }
+}
+/* Draws the title bar and asks its buttons. */
+NK_INTERN void
+nk_panel_header(struct nk_context *ctx, struct nk_window *win, struct nk_input *in,
+    const char *title, struct nk_rect header)
+{
+    struct nk_text text;
+    const struct nk_style_item *background = 0;
+    const struct nk_style *style = &ctx->style;
+    const struct nk_user_font *font = style->font;
+    struct nk_panel *layout = win->layout;
+    struct nk_command_buffer *out = &win->buffer;
+
+    /* select correct header background and text color */
+    if (ctx->active == win) {
+        background = &style->window.header.active;
+        text.text = style->window.header.label_active;
+    } else if (nk_input_is_mouse_hovering_rect(&ctx->input, header)) {
+        background = &style->window.header.hover;
+        text.text = style->window.header.label_hover;
+    } else {
+        background = &style->window.header.normal;
+        text.text = style->window.header.label_normal;
+    }
+
+    /* draw header background */
+    header.h += 1.0f;
+
+    switch(background->type) {
+        case NK_STYLE_ITEM_IMAGE:
+            text.background = nk_rgba(0,0,0,0);
+            nk_draw_image(&win->buffer, header, &background->data.image, nk_white);
+            break;
+        case NK_STYLE_ITEM_NINE_SLICE:
+            text.background = nk_rgba(0, 0, 0, 0);
+            nk_draw_nine_slice(&win->buffer, header, &background->data.slice, nk_white);
+            break;
+        case NK_STYLE_ITEM_COLOR:
+            text.background = background->data.color;
+            nk_fill_rect(out, header, 0, background->data.color);
+            break;
+    }
+
+    /* window close button */
+    {struct nk_rect button;
+    button.y = header.y + style->window.header.padding.y;
+    button.h = header.h - 2 * style->window.header.padding.y;
+    button.w = button.h;
+    if (win->flags & NK_WINDOW_CLOSABLE) {
+        nk_flags ws = 0;
+        if (style->window.header.align == NK_HEADER_RIGHT) {
+            button.x = (header.w + header.x) - (button.w + style->window.header.padding.x);
+            header.w -= button.w + style->window.header.spacing.x + style->window.header.padding.x;
+        } else {
+            button.x = header.x + style->window.header.padding.x;
+            header.x += button.w + style->window.header.spacing.x + style->window.header.padding.x;
+        }
+
+        layout->close_button = button;
+        if ((nk_do_button_symbol(&ws, &win->buffer, button,
+            style->window.header.close_symbol, NK_BUTTON_DEFAULT,
+            &style->window.header.close_button, in, style->font) &&
+            !(win->flags & NK_WINDOW_ROM)) || win->focus.close)
+        {
+            layout->flags |= NK_WINDOW_HIDDEN;
+            layout->flags &= (nk_flags)~NK_WINDOW_MINIMIZED;
+        }
+    }
+
+    /* window minimize button */
+    if (win->flags & NK_WINDOW_MINIMIZABLE) {
+        nk_flags ws = 0;
+        if (style->window.header.align == NK_HEADER_RIGHT) {
+            button.x = (header.w + header.x) - button.w;
+            if (!(win->flags & NK_WINDOW_CLOSABLE)) {
+                button.x -= style->window.header.padding.x;
+                header.w -= style->window.header.padding.x;
+            }
+            header.w -= button.w + style->window.header.spacing.x;
+        } else {
+            button.x = header.x;
+            header.x += button.w + style->window.header.spacing.x + style->window.header.padding.x;
+        }
+        layout->minimize_button = button;
+        if ((nk_do_button_symbol(&ws, &win->buffer, button, (layout->flags & NK_WINDOW_MINIMIZED)?
+            style->window.header.maximize_symbol: style->window.header.minimize_symbol,
+            NK_BUTTON_DEFAULT, &style->window.header.minimize_button, in, style->font) &&
+            !(win->flags & NK_WINDOW_ROM)) || win->focus.minimize)
+            layout->flags = (layout->flags & NK_WINDOW_MINIMIZED) ?
+                layout->flags & (nk_flags)~NK_WINDOW_MINIMIZED:
+                layout->flags | NK_WINDOW_MINIMIZED;
+    }}
+    win->focus.close = win->focus.minimize = nk_false;
+
+    {/* window header title */
+    int text_len = nk_strlen(title);
+    struct nk_rect label = {0,0,0,0};
+    float t = font->width(font->userdata, font->height, title, text_len);
+    text.padding = nk_vec2(0,0);
+
+    label.x = header.x + style->window.header.padding.x;
+    label.x += style->window.header.label_padding.x;
+    label.y = header.y + style->window.header.label_padding.y;
+    label.h = font->height + 2 * style->window.header.label_padding.y;
+    label.w = t + 2 * style->window.header.spacing.x;
+    label.w = NK_CLAMP(0, label.w, header.x + header.w - label.x);
+    nk_widget_text(out, label, (const char*)title, text_len, &text, NK_TEXT_LEFT, font);}
+}
 NK_LIB nk_bool
 nk_panel_begin(struct nk_context *ctx, const char *title, enum nk_panel_type panel_type)
 {
@@ -27432,7 +27575,6 @@ nk_panel_begin(struct nk_context *ctx, const char *title, enum nk_panel_type pan
     struct nk_panel *layout;
     struct nk_command_buffer *out;
     const struct nk_style *style;
-    const struct nk_user_font *font;
 
     struct nk_vec2 scrollbar_size;
     struct nk_vec2 panel_padding;
@@ -27449,7 +27591,6 @@ nk_panel_begin(struct nk_context *ctx, const char *title, enum nk_panel_type pan
     }
     /* pull state into local stack */
     style = &ctx->style;
-    font = style->font;
     win = ctx->current;
     layout = win->layout;
     out = &win->buffer;
@@ -27463,32 +27604,7 @@ nk_panel_begin(struct nk_context *ctx, const char *title, enum nk_panel_type pan
 
     /* window movement */
     if ((win->flags & NK_WINDOW_MOVABLE) && !(win->flags & NK_WINDOW_ROM)) {
-        nk_bool left_mouse_down;
-        unsigned int left_mouse_clicked;
-        int left_mouse_click_in_cursor;
-
-        /* calculate draggable window space */
-        struct nk_rect header;
-        header.x = win->bounds.x;
-        header.y = win->bounds.y;
-        header.w = win->bounds.w;
-        if (nk_panel_has_header(win->flags, title)) {
-            header.h = font->height + 2.0f * style->window.header.padding.y;
-            header.h += 2.0f * style->window.header.label_padding.y;
-        } else header.h = panel_padding.y;
-
-        /* window movement by dragging */
-        left_mouse_down = in->mouse.buttons[NK_BUTTON_LEFT].down;
-        left_mouse_clicked = in->mouse.buttons[NK_BUTTON_LEFT].clicked;
-        left_mouse_click_in_cursor = nk_input_has_mouse_click_down_in_rect(in,
-            NK_BUTTON_LEFT, header, nk_true);
-        if (left_mouse_down && left_mouse_click_in_cursor && !left_mouse_clicked) {
-            win->bounds.x = win->bounds.x + in->mouse.delta.x;
-            win->bounds.y = win->bounds.y + in->mouse.delta.y;
-            in->mouse.buttons[NK_BUTTON_LEFT].clicked_pos.x += in->mouse.delta.x;
-            in->mouse.buttons[NK_BUTTON_LEFT].clicked_pos.y += in->mouse.delta.y;
-            ctx->style.cursor_active = ctx->style.cursors[NK_CURSOR_MOVE];
-        }
+        nk_panel_drag(ctx, win, in, title, panel_padding.y);
     }
 
     /* setup panel */
@@ -27535,117 +27651,13 @@ nk_panel_begin(struct nk_context *ctx, const char *title, enum nk_panel_type pan
     /* panel header */
     if (nk_panel_has_header(win->flags, title))
     {
-        struct nk_text text;
-        struct nk_rect header;
-        const struct nk_style_item *background = 0;
-
-        /* calculate header bounds */
-        header.x = win->bounds.x;
-        header.y = win->bounds.y;
-        header.w = win->bounds.w;
-        header.h = font->height + 2.0f * style->window.header.padding.y;
-        header.h += (2.0f * style->window.header.label_padding.y);
-
+        const struct nk_rect header = nk_panel_header_bounds(ctx, win);
         /* shrink panel by header */
         layout->header_height = header.h;
         layout->bounds.y += header.h;
         layout->bounds.h -= header.h;
         layout->at_y += header.h;
-
-        /* select correct header background and text color */
-        if (ctx->active == win) {
-            background = &style->window.header.active;
-            text.text = style->window.header.label_active;
-        } else if (nk_input_is_mouse_hovering_rect(&ctx->input, header)) {
-            background = &style->window.header.hover;
-            text.text = style->window.header.label_hover;
-        } else {
-            background = &style->window.header.normal;
-            text.text = style->window.header.label_normal;
-        }
-
-        /* draw header background */
-        header.h += 1.0f;
-
-        switch(background->type) {
-            case NK_STYLE_ITEM_IMAGE:
-                text.background = nk_rgba(0,0,0,0);
-                nk_draw_image(&win->buffer, header, &background->data.image, nk_white);
-                break;
-            case NK_STYLE_ITEM_NINE_SLICE:
-                text.background = nk_rgba(0, 0, 0, 0);
-                nk_draw_nine_slice(&win->buffer, header, &background->data.slice, nk_white);
-                break;
-            case NK_STYLE_ITEM_COLOR:
-                text.background = background->data.color;
-                nk_fill_rect(out, header, 0, background->data.color);
-                break;
-        }
-
-        /* window close button */
-        {struct nk_rect button;
-        button.y = header.y + style->window.header.padding.y;
-        button.h = header.h - 2 * style->window.header.padding.y;
-        button.w = button.h;
-        if (win->flags & NK_WINDOW_CLOSABLE) {
-            nk_flags ws = 0;
-            if (style->window.header.align == NK_HEADER_RIGHT) {
-                button.x = (header.w + header.x) - (button.w + style->window.header.padding.x);
-                header.w -= button.w + style->window.header.spacing.x + style->window.header.padding.x;
-            } else {
-                button.x = header.x + style->window.header.padding.x;
-                header.x += button.w + style->window.header.spacing.x + style->window.header.padding.x;
-            }
-
-            layout->close_button = button;
-            if ((nk_do_button_symbol(&ws, &win->buffer, button,
-                style->window.header.close_symbol, NK_BUTTON_DEFAULT,
-                &style->window.header.close_button, in, style->font) &&
-                !(win->flags & NK_WINDOW_ROM)) || win->focus.close)
-            {
-                layout->flags |= NK_WINDOW_HIDDEN;
-                layout->flags &= (nk_flags)~NK_WINDOW_MINIMIZED;
-            }
-        }
-
-        /* window minimize button */
-        if (win->flags & NK_WINDOW_MINIMIZABLE) {
-            nk_flags ws = 0;
-            if (style->window.header.align == NK_HEADER_RIGHT) {
-                button.x = (header.w + header.x) - button.w;
-                if (!(win->flags & NK_WINDOW_CLOSABLE)) {
-                    button.x -= style->window.header.padding.x;
-                    header.w -= style->window.header.padding.x;
-                }
-                header.w -= button.w + style->window.header.spacing.x;
-            } else {
-                button.x = header.x;
-                header.x += button.w + style->window.header.spacing.x + style->window.header.padding.x;
-            }
-            layout->minimize_button = button;
-            if ((nk_do_button_symbol(&ws, &win->buffer, button, (layout->flags & NK_WINDOW_MINIMIZED)?
-                style->window.header.maximize_symbol: style->window.header.minimize_symbol,
-                NK_BUTTON_DEFAULT, &style->window.header.minimize_button, in, style->font) &&
-                !(win->flags & NK_WINDOW_ROM)) || win->focus.minimize)
-                layout->flags = (layout->flags & NK_WINDOW_MINIMIZED) ?
-                    layout->flags & (nk_flags)~NK_WINDOW_MINIMIZED:
-                    layout->flags | NK_WINDOW_MINIMIZED;
-        }}
-        win->focus.close = win->focus.minimize = nk_false;
-
-        {/* window header title */
-        int text_len = nk_strlen(title);
-        struct nk_rect label = {0,0,0,0};
-        float t = font->width(font->userdata, font->height, title, text_len);
-        text.padding = nk_vec2(0,0);
-
-        label.x = header.x + style->window.header.padding.x;
-        label.x += style->window.header.label_padding.x;
-        label.y = header.y + style->window.header.label_padding.y;
-        label.h = font->height + 2 * style->window.header.label_padding.y;
-        label.w = t + 2 * style->window.header.spacing.x;
-        label.w = NK_CLAMP(0, label.w, header.x + header.w - label.x);
-        nk_widget_text(out, label, (const char*)title, text_len, &text, NK_TEXT_LEFT, font);}
+        nk_panel_header(ctx, win, in, title, header);
     }
 
     /* draw window background */
@@ -27717,6 +27729,218 @@ nk_panel_end_items(struct nk_context *ctx, struct nk_window *window)
         popup->win->seq = ctx->seq; /* stays open until the next frame */
     nk_item_end(&popup->contextual);
 }
+/* A panel as high as its content: its background is known only at the end. */
+NK_INTERN void
+nk_panel_fit(struct nk_context *ctx, struct nk_window *window)
+{
+    struct nk_panel *layout = window->layout;
+    struct nk_command_buffer *out = &window->buffer;
+    const struct nk_style *style = &ctx->style;
+    const struct nk_vec2 scrollbar_size = style->window.scrollbar_size;
+    const struct nk_vec2 panel_padding = nk_panel_get_padding(style, layout->type);
+    /* update panel height to fit dynamic growth */
+    struct nk_rect empty_space;
+    if (layout->at_y < (layout->bounds.y + layout->bounds.h))
+        layout->bounds.h = layout->at_y - layout->bounds.y;
+
+    /* fill top empty space */
+    empty_space.x = window->bounds.x;
+    empty_space.y = layout->bounds.y;
+    empty_space.h = panel_padding.y;
+    empty_space.w = window->bounds.w;
+    nk_fill_rect(out, empty_space, 0, style->window.background);
+
+    /* fill left empty space */
+    empty_space.x = window->bounds.x;
+    empty_space.y = layout->bounds.y;
+    empty_space.w = panel_padding.x + layout->border;
+    empty_space.h = layout->bounds.h;
+    nk_fill_rect(out, empty_space, 0, style->window.background);
+
+    /* fill right empty space */
+    empty_space.x = layout->bounds.x + layout->bounds.w;
+    empty_space.y = layout->bounds.y;
+    empty_space.w = panel_padding.x + layout->border;
+    empty_space.h = layout->bounds.h;
+    if (*layout->offset_y == 0 && !(layout->flags & NK_WINDOW_NO_SCROLLBAR))
+        empty_space.w += scrollbar_size.x;
+    nk_fill_rect(out, empty_space, 0, style->window.background);
+
+    /* fill bottom empty space */
+    if (layout->footer_height > 0) {
+        empty_space.x = window->bounds.x;
+        empty_space.y = layout->bounds.y + layout->bounds.h;
+        empty_space.w = window->bounds.w;
+        empty_space.h = layout->footer_height;
+        nk_fill_rect(out, empty_space, 0, style->window.background);
+    }
+}
+NK_INTERN void
+nk_panel_scrollbars(struct nk_context *ctx, struct nk_window *window,
+    struct nk_input *in)
+{
+    struct nk_panel *layout = window->layout;
+    struct nk_command_buffer *out = &window->buffer;
+    const struct nk_style *style = &ctx->style;
+    const struct nk_vec2 scrollbar_size = style->window.scrollbar_size;
+    const struct nk_vec2 panel_padding = nk_panel_get_padding(style, layout->type);
+    struct nk_rect scroll;
+    int scroll_has_scrolling;
+    float scroll_target;
+    float scroll_offset;
+    float scroll_step;
+    float scroll_inc;
+
+    /* mouse wheel scrolling */
+    if (nk_panel_is_sub(layout->type))
+    {
+        /* sub-window mouse wheel scrolling */
+        struct nk_window *root_window = window;
+        struct nk_panel *root_panel = window->layout;
+        while (root_panel->parent)
+            root_panel = root_panel->parent;
+        while (root_window->parent)
+            root_window = root_window->parent;
+
+        /* only allow scrolling if parent window is active */
+        scroll_has_scrolling = nk_false;
+        if ((root_window == ctx->active) && layout->has_scrolling) {
+            /* and panel is being hovered and inside clip rect*/
+            if (nk_input_is_mouse_hovering_rect(in, layout->bounds) &&
+                NK_INTERSECT(layout->bounds.x, layout->bounds.y, layout->bounds.w, layout->bounds.h,
+                    root_panel->clip.x, root_panel->clip.y, root_panel->clip.w, root_panel->clip.h))
+            {
+                /* deactivate all parent scrolling */
+                root_panel = window->layout;
+                while (root_panel->parent) {
+                    root_panel->has_scrolling = nk_false;
+                    root_panel = root_panel->parent;
+                }
+                root_panel->has_scrolling = nk_false;
+                scroll_has_scrolling = nk_true;
+            }
+        }
+    } else {
+        /* window mouse wheel scrolling */
+        scroll_has_scrolling = (window == ctx->active) && layout->has_scrolling;
+        if (in && (in->mouse.scroll_delta.y > 0 || in->mouse.scroll_delta.x > 0) && scroll_has_scrolling)
+            window->scrolled = nk_true;
+        else window->scrolled = nk_false;
+    }
+
+    {
+        /* vertical scrollbar */
+        nk_flags state = 0;
+        scroll.x = layout->bounds.x + layout->bounds.w + panel_padding.x;
+        scroll.y = layout->bounds.y;
+        scroll.w = scrollbar_size.x;
+        scroll.h = layout->bounds.h;
+
+        scroll_offset = (float)*layout->offset_y;
+        scroll_step = scroll.h * 0.10f;
+        scroll_inc = scroll.h * 0.01f;
+        scroll_target = (float)(int)(layout->at_y - scroll.y);
+        scroll_offset = nk_do_scrollbarv(&state, out, scroll, scroll_has_scrolling,
+            scroll_offset, scroll_target, scroll_step, scroll_inc,
+            &ctx->style.scrollv, in, style->font);
+        *layout->offset_y = (nk_uint)scroll_offset;
+        if (in && scroll_has_scrolling)
+            in->mouse.scroll_delta.y = 0;
+    }
+    {
+        /* horizontal scrollbar */
+        nk_flags state = 0;
+        scroll.x = layout->bounds.x;
+        scroll.y = layout->bounds.y + layout->bounds.h;
+        scroll.w = layout->bounds.w;
+        scroll.h = scrollbar_size.y;
+
+        scroll_offset = (float)*layout->offset_x;
+        scroll_target = (float)(int)(layout->max_x - scroll.x);
+        scroll_step = layout->max_x * 0.05f;
+        scroll_inc = layout->max_x * 0.005f;
+        scroll_offset = nk_do_scrollbarh(&state, out, scroll, scroll_has_scrolling,
+            scroll_offset, scroll_target, scroll_step, scroll_inc,
+            &ctx->style.scrollh, in, style->font);
+        *layout->offset_x = (nk_uint)scroll_offset;
+    }
+}
+/* The grip in the lower corner that changes the size of the window. */
+NK_INTERN void
+nk_panel_scale(struct nk_context *ctx, struct nk_window *window,
+    struct nk_input *in)
+{
+    struct nk_panel *layout = window->layout;
+    struct nk_command_buffer *out = &window->buffer;
+    const struct nk_style *style = &ctx->style;
+    const struct nk_vec2 scrollbar_size = style->window.scrollbar_size;
+    const struct nk_vec2 panel_padding = nk_panel_get_padding(style, layout->type);
+    /* calculate scaler bounds */
+    struct nk_rect scaler;
+    scaler.w = scrollbar_size.x;
+    scaler.h = scrollbar_size.y;
+    scaler.y = layout->bounds.y + layout->bounds.h;
+    if (layout->flags & NK_WINDOW_SCALE_LEFT)
+        scaler.x = layout->bounds.x - panel_padding.x * 0.5f;
+    else scaler.x = layout->bounds.x + layout->bounds.w + panel_padding.x;
+    if (layout->flags & NK_WINDOW_NO_SCROLLBAR)
+        scaler.x -= scaler.w;
+
+    /* draw scaler */
+    {const struct nk_style_item *item = &style->window.scaler;
+    if (item->type == NK_STYLE_ITEM_IMAGE)
+        nk_draw_image(out, scaler, &item->data.image, nk_white);
+    else {
+        /* a grip: slanted lines, the longer the farther from the corner */
+        const nk_bool left = (layout->flags & NK_WINDOW_SCALE_LEFT) != 0;
+        const float size = NK_MIN(scaler.w, scaler.h);
+        const float corner = left ? scaler.x : scaler.x + scaler.w;
+        const float bottom = scaler.y + scaler.h;
+        int i;
+        for (i = 1; i <= 2; ++i) {
+            const float near_to = size * 0.2f;
+            const float far_from = near_to + size * 0.35f * (float)i;
+            nk_soft_line(out, corner + (left ? near_to : -near_to),
+                bottom - far_from, corner + (left ? far_from : -far_from),
+                bottom - near_to, NK_MAX(size / 10, 1.5f), item->data.color);
+        }
+    }}
+
+    /* do window scaling */
+    if (!(window->flags & NK_WINDOW_ROM)) {
+        struct nk_vec2 window_size = style->window.min_size;
+        int left_mouse_down = in->mouse.buttons[NK_BUTTON_LEFT].down;
+        int left_mouse_click_in_scaler = nk_input_has_mouse_click_down_in_rect(in,
+                NK_BUTTON_LEFT, scaler, nk_true);
+
+        if (left_mouse_down && left_mouse_click_in_scaler) {
+            float delta_x = in->mouse.delta.x;
+            if (layout->flags & NK_WINDOW_SCALE_LEFT) {
+                delta_x = -delta_x;
+                window->bounds.x += in->mouse.delta.x;
+            }
+            /* dragging in x-direction  */
+            if (window->bounds.w + delta_x >= window_size.x) {
+                if ((delta_x < 0) || (delta_x > 0 && in->mouse.pos.x >= scaler.x)) {
+                    window->bounds.w = window->bounds.w + delta_x;
+                    scaler.x += in->mouse.delta.x;
+                }
+            }
+            /* dragging in y-direction (only possible if static window) */
+            if (!(layout->flags & NK_WINDOW_DYNAMIC)) {
+                if (window_size.y < window->bounds.h + in->mouse.delta.y) {
+                    if ((in->mouse.delta.y < 0) || (in->mouse.delta.y > 0 && in->mouse.pos.y >= scaler.y)) {
+                        window->bounds.h = window->bounds.h + in->mouse.delta.y;
+                        scaler.y += in->mouse.delta.y;
+                    }
+                }
+            }
+            ctx->style.cursor_active = ctx->style.cursors[NK_CURSOR_RESIZE_TOP_RIGHT_DOWN_LEFT];
+            in->mouse.buttons[NK_BUTTON_LEFT].clicked_pos.x = scaler.x + scaler.w/2.0f;
+            in->mouse.buttons[NK_BUTTON_LEFT].clicked_pos.y = scaler.y + scaler.h/2.0f;
+        }
+    }
+}
 NK_LIB void
 nk_panel_end(struct nk_context *ctx)
 {
@@ -27725,9 +27949,6 @@ nk_panel_end(struct nk_context *ctx)
     struct nk_panel *layout;
     const struct nk_style *style;
     struct nk_command_buffer *out;
-
-    struct nk_vec2 scrollbar_size;
-    struct nk_vec2 panel_padding;
 
     NK_ASSERT(ctx);
     NK_ASSERT(ctx->current);
@@ -27743,52 +27964,13 @@ nk_panel_end(struct nk_context *ctx)
     if (!nk_panel_is_sub(layout->type))
         nk_push_scissor(out, nk_null_rect);
 
-    /* cache configuration data */
-    scrollbar_size = style->window.scrollbar_size;
-    panel_padding = nk_panel_get_padding(style, layout->type);
-
     /* update the current cursor Y-position to point over the last added widget */
     layout->at_y += layout->row.height;
 
     /* dynamic panels */
     if (layout->flags & NK_WINDOW_DYNAMIC && !(layout->flags & NK_WINDOW_MINIMIZED))
     {
-        /* update panel height to fit dynamic growth */
-        struct nk_rect empty_space;
-        if (layout->at_y < (layout->bounds.y + layout->bounds.h))
-            layout->bounds.h = layout->at_y - layout->bounds.y;
-
-        /* fill top empty space */
-        empty_space.x = window->bounds.x;
-        empty_space.y = layout->bounds.y;
-        empty_space.h = panel_padding.y;
-        empty_space.w = window->bounds.w;
-        nk_fill_rect(out, empty_space, 0, style->window.background);
-
-        /* fill left empty space */
-        empty_space.x = window->bounds.x;
-        empty_space.y = layout->bounds.y;
-        empty_space.w = panel_padding.x + layout->border;
-        empty_space.h = layout->bounds.h;
-        nk_fill_rect(out, empty_space, 0, style->window.background);
-
-        /* fill right empty space */
-        empty_space.x = layout->bounds.x + layout->bounds.w;
-        empty_space.y = layout->bounds.y;
-        empty_space.w = panel_padding.x + layout->border;
-        empty_space.h = layout->bounds.h;
-        if (*layout->offset_y == 0 && !(layout->flags & NK_WINDOW_NO_SCROLLBAR))
-            empty_space.w += scrollbar_size.x;
-        nk_fill_rect(out, empty_space, 0, style->window.background);
-
-        /* fill bottom empty space */
-        if (layout->footer_height > 0) {
-            empty_space.x = window->bounds.x;
-            empty_space.y = layout->bounds.y + layout->bounds.h;
-            empty_space.w = window->bounds.w;
-            empty_space.h = layout->footer_height;
-            nk_fill_rect(out, empty_space, 0, style->window.background);
-        }
+        nk_panel_fit(ctx, window);
     }
 
     /* scrollbars */
@@ -27796,86 +27978,7 @@ nk_panel_end(struct nk_context *ctx)
         !(layout->flags & NK_WINDOW_MINIMIZED) &&
         window->scrollbar_hiding_timer < NK_SCROLLBAR_HIDING_TIMEOUT)
     {
-        struct nk_rect scroll;
-        int scroll_has_scrolling;
-        float scroll_target;
-        float scroll_offset;
-        float scroll_step;
-        float scroll_inc;
-
-        /* mouse wheel scrolling */
-        if (nk_panel_is_sub(layout->type))
-        {
-            /* sub-window mouse wheel scrolling */
-            struct nk_window *root_window = window;
-            struct nk_panel *root_panel = window->layout;
-            while (root_panel->parent)
-                root_panel = root_panel->parent;
-            while (root_window->parent)
-                root_window = root_window->parent;
-
-            /* only allow scrolling if parent window is active */
-            scroll_has_scrolling = nk_false;
-            if ((root_window == ctx->active) && layout->has_scrolling) {
-                /* and panel is being hovered and inside clip rect*/
-                if (nk_input_is_mouse_hovering_rect(in, layout->bounds) &&
-                    NK_INTERSECT(layout->bounds.x, layout->bounds.y, layout->bounds.w, layout->bounds.h,
-                        root_panel->clip.x, root_panel->clip.y, root_panel->clip.w, root_panel->clip.h))
-                {
-                    /* deactivate all parent scrolling */
-                    root_panel = window->layout;
-                    while (root_panel->parent) {
-                        root_panel->has_scrolling = nk_false;
-                        root_panel = root_panel->parent;
-                    }
-                    root_panel->has_scrolling = nk_false;
-                    scroll_has_scrolling = nk_true;
-                }
-            }
-        } else {
-            /* window mouse wheel scrolling */
-            scroll_has_scrolling = (window == ctx->active) && layout->has_scrolling;
-            if (in && (in->mouse.scroll_delta.y > 0 || in->mouse.scroll_delta.x > 0) && scroll_has_scrolling)
-                window->scrolled = nk_true;
-            else window->scrolled = nk_false;
-        }
-
-        {
-            /* vertical scrollbar */
-            nk_flags state = 0;
-            scroll.x = layout->bounds.x + layout->bounds.w + panel_padding.x;
-            scroll.y = layout->bounds.y;
-            scroll.w = scrollbar_size.x;
-            scroll.h = layout->bounds.h;
-
-            scroll_offset = (float)*layout->offset_y;
-            scroll_step = scroll.h * 0.10f;
-            scroll_inc = scroll.h * 0.01f;
-            scroll_target = (float)(int)(layout->at_y - scroll.y);
-            scroll_offset = nk_do_scrollbarv(&state, out, scroll, scroll_has_scrolling,
-                scroll_offset, scroll_target, scroll_step, scroll_inc,
-                &ctx->style.scrollv, in, style->font);
-            *layout->offset_y = (nk_uint)scroll_offset;
-            if (in && scroll_has_scrolling)
-                in->mouse.scroll_delta.y = 0;
-        }
-        {
-            /* horizontal scrollbar */
-            nk_flags state = 0;
-            scroll.x = layout->bounds.x;
-            scroll.y = layout->bounds.y + layout->bounds.h;
-            scroll.w = layout->bounds.w;
-            scroll.h = scrollbar_size.y;
-
-            scroll_offset = (float)*layout->offset_x;
-            scroll_target = (float)(int)(layout->max_x - scroll.x);
-            scroll_step = layout->max_x * 0.05f;
-            scroll_inc = layout->max_x * 0.005f;
-            scroll_offset = nk_do_scrollbarh(&state, out, scroll, scroll_has_scrolling,
-                scroll_offset, scroll_target, scroll_step, scroll_inc,
-                &ctx->style.scrollh, in, style->font);
-            *layout->offset_x = (nk_uint)scroll_offset;
-        }
+        nk_panel_scrollbars(ctx, window, in);
     }
 
     /* hide scroll if no user input */
@@ -27905,71 +28008,7 @@ nk_panel_end(struct nk_context *ctx)
     /* scaler */
     if ((layout->flags & NK_WINDOW_SCALABLE) && in && !(layout->flags & NK_WINDOW_MINIMIZED))
     {
-        /* calculate scaler bounds */
-        struct nk_rect scaler;
-        scaler.w = scrollbar_size.x;
-        scaler.h = scrollbar_size.y;
-        scaler.y = layout->bounds.y + layout->bounds.h;
-        if (layout->flags & NK_WINDOW_SCALE_LEFT)
-            scaler.x = layout->bounds.x - panel_padding.x * 0.5f;
-        else scaler.x = layout->bounds.x + layout->bounds.w + panel_padding.x;
-        if (layout->flags & NK_WINDOW_NO_SCROLLBAR)
-            scaler.x -= scaler.w;
-
-        /* draw scaler */
-        {const struct nk_style_item *item = &style->window.scaler;
-        if (item->type == NK_STYLE_ITEM_IMAGE)
-            nk_draw_image(out, scaler, &item->data.image, nk_white);
-        else {
-            /* a grip: slanted lines, the longer the farther from the corner */
-            const nk_bool left = (layout->flags & NK_WINDOW_SCALE_LEFT) != 0;
-            const float size = NK_MIN(scaler.w, scaler.h);
-            const float corner = left ? scaler.x : scaler.x + scaler.w;
-            const float bottom = scaler.y + scaler.h;
-            int i;
-            for (i = 1; i <= 2; ++i) {
-                const float near_to = size * 0.2f;
-                const float far_from = near_to + size * 0.35f * (float)i;
-                nk_soft_line(out, corner + (left ? near_to : -near_to),
-                    bottom - far_from, corner + (left ? far_from : -far_from),
-                    bottom - near_to, NK_MAX(size / 10, 1.5f), item->data.color);
-            }
-        }}
-
-        /* do window scaling */
-        if (!(window->flags & NK_WINDOW_ROM)) {
-            struct nk_vec2 window_size = style->window.min_size;
-            int left_mouse_down = in->mouse.buttons[NK_BUTTON_LEFT].down;
-            int left_mouse_click_in_scaler = nk_input_has_mouse_click_down_in_rect(in,
-                    NK_BUTTON_LEFT, scaler, nk_true);
-
-            if (left_mouse_down && left_mouse_click_in_scaler) {
-                float delta_x = in->mouse.delta.x;
-                if (layout->flags & NK_WINDOW_SCALE_LEFT) {
-                    delta_x = -delta_x;
-                    window->bounds.x += in->mouse.delta.x;
-                }
-                /* dragging in x-direction  */
-                if (window->bounds.w + delta_x >= window_size.x) {
-                    if ((delta_x < 0) || (delta_x > 0 && in->mouse.pos.x >= scaler.x)) {
-                        window->bounds.w = window->bounds.w + delta_x;
-                        scaler.x += in->mouse.delta.x;
-                    }
-                }
-                /* dragging in y-direction (only possible if static window) */
-                if (!(layout->flags & NK_WINDOW_DYNAMIC)) {
-                    if (window_size.y < window->bounds.h + in->mouse.delta.y) {
-                        if ((in->mouse.delta.y < 0) || (in->mouse.delta.y > 0 && in->mouse.pos.y >= scaler.y)) {
-                            window->bounds.h = window->bounds.h + in->mouse.delta.y;
-                            scaler.y += in->mouse.delta.y;
-                        }
-                    }
-                }
-                ctx->style.cursor_active = ctx->style.cursors[NK_CURSOR_RESIZE_TOP_RIGHT_DOWN_LEFT];
-                in->mouse.buttons[NK_BUTTON_LEFT].clicked_pos.x = scaler.x + scaler.w/2.0f;
-                in->mouse.buttons[NK_BUTTON_LEFT].clicked_pos.y = scaler.y + scaler.h/2.0f;
-            }
-        }
+        nk_panel_scale(ctx, window, in);
     }
     nk_panel_focus_header(ctx, window);
     nk_focus_end(ctx, window);
@@ -35270,11 +35309,12 @@ nk_textedit_layout_row(struct nk_text_edit_row *r, struct nk_text_edit *edit,
     int glyphs = 0;
     nk_rune unicode;
     const char *remaining;
-    int len = nk_str_len_char(&edit->string);
-    const char *end = nk_str_get_const(&edit->string) + len;
+    const char *begin = nk_str_get_const(&edit->string); /* NULL if there is no text */
     const char *text = nk_str_at_const(&edit->string, line_start_id, &unicode, &l);
+    const int len = (begin && text) ?
+        nk_str_len_char(&edit->string) - (int)(text - begin) : 0;
     const struct nk_vec2 size = nk_text_calculate_text_bounds(font,
-        text, (int)(end - text), row_height, &remaining, 0, &glyphs, NK_STOP_ON_NEW_LINE);
+        text, len, row_height, &remaining, 0, &glyphs, NK_STOP_ON_NEW_LINE);
 
     r->x0 = 0.0f;
     r->x1 = size.x;
@@ -36409,6 +36449,368 @@ nk_edit_draw_text(struct nk_command_buffer *out,
             &txt, NK_TEXT_LEFT, font);
     }}
 }
+/* Mouse, keys, typed text and clipboard. Returns whether the field has to scroll to
+ * the cursor. */
+NK_INTERN nk_bool
+nk_edit_input(struct nk_text_edit *edit, struct nk_input *in, struct nk_rect area,
+    nk_bool is_hovered, nk_bool select_all, nk_flags flags, nk_plugin_filter filter,
+    const struct nk_user_font *font, float row_height, nk_flags *ret)
+{
+    nk_bool cursor_follow = nk_false;
+    int shift_mod = in->keyboard.keys[NK_KEY_SHIFT].down;
+    const float mouse_x = (in->mouse.pos.x - area.x) + edit->scrollbar.x;
+    const float mouse_y = (in->mouse.pos.y - area.y) + edit->scrollbar.y;
+
+    /* mouse click handler */
+    if (select_all) {
+        nk_textedit_select_all(edit);
+    } else if (is_hovered && nk_input_is_mouse_pressed(in, NK_BUTTON_LEFT)) {
+        nk_textedit_click(edit, mouse_x, mouse_y, font, row_height);
+    } else if (is_hovered && in->mouse.buttons[NK_BUTTON_LEFT].down &&
+        nk_input_is_mouse_moved(in)) {
+        nk_textedit_drag(edit, mouse_x, mouse_y, font, row_height);
+        cursor_follow = nk_true;
+    } else if (is_hovered && nk_input_is_mouse_pressed(in, NK_BUTTON_RIGHT)) {
+        nk_textedit_key(edit, NK_KEY_TEXT_WORD_LEFT, nk_false, font, row_height);
+        nk_textedit_key(edit, NK_KEY_TEXT_WORD_RIGHT, nk_true, font, row_height);
+        cursor_follow = nk_true;
+    }
+
+    {int i; /* keyboard input */
+    int old_mode = edit->mode;
+    for (i = 0; i < NK_KEY_MAX; ++i) {
+        if (i == NK_KEY_ENTER || i == NK_KEY_TAB) continue; /* special case */
+        if (nk_input_is_key_pressed(in, (enum nk_keys)i)) {
+            nk_textedit_key(edit, (enum nk_keys)i, shift_mod, font, row_height);
+            cursor_follow = nk_true;
+        }
+    }
+    if (old_mode != edit->mode) {
+        in->keyboard.text_len = 0;
+    }}
+
+    /* text input */
+    edit->filter = filter;
+    if (in->keyboard.text_len) {
+        nk_textedit_text(edit, in->keyboard.text, in->keyboard.text_len);
+        cursor_follow = nk_true;
+        in->keyboard.text_len = 0;
+    }
+
+    /* enter key handler */
+    if (nk_input_is_key_pressed(in, NK_KEY_ENTER)) {
+        cursor_follow = nk_true;
+        if (flags & NK_EDIT_CTRL_ENTER_NEWLINE && shift_mod)
+            nk_textedit_text(edit, "\n", 1);
+        else if (flags & NK_EDIT_SIG_ENTER)
+            *ret |= NK_EDIT_COMMITTED;
+        else nk_textedit_text(edit, "\n", 1);
+    }
+
+    /* cut & copy handler */
+    {int copy= nk_input_is_key_pressed(in, NK_KEY_COPY);
+    int cut = nk_input_is_key_pressed(in, NK_KEY_CUT);
+    if ((copy || cut) && (flags & NK_EDIT_CLIPBOARD))
+    {
+        int glyph_len;
+        nk_rune unicode;
+        const char *text, *text_end;
+        int b = edit->select_start;
+        int e = edit->select_end;
+
+        int begin = NK_MIN(b, e);
+        int end = NK_MAX(b, e);
+        text = nk_str_at_const(&edit->string, begin, &unicode, &glyph_len);
+        text_end = nk_str_at_const(&edit->string, end, &unicode, &glyph_len);
+        /* the clipboard counts bytes, a selection counts runes */
+        if (edit->clip.copy && text && text_end > text)
+            edit->clip.copy(edit->clip.userdata, text, (int)(text_end - text));
+        if (cut && !(flags & NK_EDIT_READ_ONLY)){
+            nk_textedit_cut(edit);
+            cursor_follow = nk_true;
+        }
+    }}
+
+    /* paste handler */
+    {int paste = nk_input_is_key_pressed(in, NK_KEY_PASTE);
+    if (paste && (flags & NK_EDIT_CLIPBOARD) && edit->clip.paste) {
+        edit->clip.paste(edit->clip.userdata, edit);
+        cursor_follow = nk_true;
+    }}
+
+    /* tab handler */
+    {int tab = nk_input_is_key_pressed(in, NK_KEY_TAB);
+    if (tab && (flags & NK_EDIT_ALLOW_TAB)) {
+        nk_textedit_text(edit, "    ", 4);
+        cursor_follow = nk_true;
+    }}
+    return cursor_follow;
+}
+/* Where the cursor and the selection are: in the text and, counted from its left top
+ * corner, in pixels. */
+struct nk_edit_places {
+    struct nk_vec2 text_size;
+    const char *cursor;
+    const char *select_begin;
+    const char *select_end;
+    struct nk_vec2 cursor_pos;
+    struct nk_vec2 select_begin_pos;
+    struct nk_vec2 select_end_pos;
+};
+NK_INTERN struct nk_vec2
+nk_edit_place(const struct nk_user_font *font, const char *row, int len, int line,
+    float row_height)
+{
+    int glyphs;
+    const char *remaining;
+    struct nk_vec2 offset;
+    struct nk_vec2 size = nk_text_calculate_text_bounds(font, row, len, row_height,
+        &remaining, &offset, &glyphs, NK_STOP_ON_NEW_LINE);
+    return nk_vec2(size.x, (float)line * row_height);
+}
+NK_INTERN struct nk_edit_places
+nk_edit_measure(const struct nk_text_edit *edit, const struct nk_user_font *font,
+    float row_height)
+{
+    struct nk_edit_places at;
+    const char *text = nk_str_get_const(&edit->string);
+    const int len = nk_str_len_char(&edit->string);
+    const nk_bool selected = edit->select_start != edit->select_end;
+    const int selection_begin = NK_MIN(edit->select_start, edit->select_end);
+    const int selection_end = NK_MAX(edit->select_start, edit->select_end);
+
+    float line_width = 0;
+    float glyph_width;
+    int glyph_len;
+    nk_rune unicode = 0;
+    int text_len = 0;
+    int glyphs = 0;
+    int row_begin = 0;
+    int line = 0;
+
+    nk_zero_struct(at);
+    if (!text || !len) return at;
+
+    glyph_len = nk_utf_decode(text, &unicode, len);
+    glyph_width = font->width(font->userdata, font->height, text, glyph_len);
+    while ((text_len < len) && glyph_len)
+    {
+        const char *row = text + row_begin;
+        const int before = text_len - row_begin;
+        if (!at.cursor && glyphs == edit->cursor) {
+            at.cursor_pos = nk_edit_place(font, row, before, line, row_height);
+            at.cursor = text + text_len;
+        }
+        if (!at.select_begin && selected && glyphs == selection_begin) {
+            at.select_begin_pos = nk_edit_place(font, row, before, line, row_height);
+            at.select_begin = text + text_len;
+        }
+        if (!at.select_end && selected && glyphs == selection_end) {
+            at.select_end_pos = nk_edit_place(font, row, before, line, row_height);
+            at.select_end = text + text_len;
+        }
+        if (unicode == '\n') {
+            at.text_size.x = NK_MAX(at.text_size.x, line_width);
+            line++;
+            line_width = 0;
+            text_len++;
+            row_begin = text_len;
+        } else {
+            text_len += glyph_len;
+            line_width += (float)glyph_width;
+        }
+        glyphs++;
+        glyph_len = nk_utf_decode(text + text_len, &unicode, len-text_len);
+        glyph_width = font->width(font->userdata, font->height, text+text_len, glyph_len);
+    }
+    at.text_size.y = (float)(line + 1) * row_height;
+
+    /* handle case when cursor is at end of text buffer */
+    if (!at.cursor && edit->cursor == edit->string.len)
+        at.cursor_pos = nk_vec2(line_width, at.text_size.y - row_height);
+    return at;
+}
+/* It only scrolls if the cursor leaves the visible area. */
+NK_INTERN void
+nk_edit_scroll_to(struct nk_text_edit *edit, struct nk_vec2 cursor_pos,
+    struct nk_rect area, nk_flags flags, float row_height)
+{
+    if (!(flags & NK_EDIT_NO_HORIZONTAL_SCROLL)) {
+        /* horizontal scroll */
+        const float scroll_increment = area.w * 0.25f;
+        if (cursor_pos.x < edit->scrollbar.x)
+            edit->scrollbar.x = (float)(int)NK_MAX(0.0f, cursor_pos.x - scroll_increment);
+        if (cursor_pos.x >= edit->scrollbar.x + area.w)
+            edit->scrollbar.x = (float)(int)NK_MAX(0.0f, cursor_pos.x - area.w + scroll_increment);
+    } else edit->scrollbar.x = 0;
+
+    if (flags & NK_EDIT_MULTILINE) {
+        /* vertical scroll: like horizontal, it only adjusts if the
+         * cursor leaves the visible area, and then only just enough
+         * to keep it visible */
+        if (cursor_pos.y < edit->scrollbar.y)
+            edit->scrollbar.y = NK_MAX(0.0f, cursor_pos.y);
+        if (cursor_pos.y > edit->scrollbar.y + area.h - row_height)
+            edit->scrollbar.y = edit->scrollbar.y + row_height;
+    } else edit->scrollbar.y = 0;
+}
+NK_INTERN void
+nk_edit_scrollbar(struct nk_text_edit *edit, struct nk_command_buffer *out,
+    struct nk_rect bounds, struct nk_rect area, float text_height, nk_bool is_hovered,
+    const struct nk_style_edit *style, struct nk_input *in, const struct nk_user_font *font)
+{
+    nk_flags ws;
+    struct nk_rect scroll;
+    float scroll_target;
+    float scroll_offset;
+    float scroll_step;
+    float scroll_inc;
+
+    scroll = area;
+    scroll.x = (bounds.x + bounds.w - style->border) - style->scrollbar_size.x;
+    scroll.w = style->scrollbar_size.x;
+
+    scroll_offset = edit->scrollbar.y;
+    scroll_step = scroll.h * 0.10f;
+    scroll_inc = scroll.h * 0.01f;
+    scroll_target = text_height;
+    edit->scrollbar.y = nk_do_scrollbarv(&ws, out, scroll, is_hovered,
+            scroll_offset, scroll_target, scroll_step, scroll_inc,
+            &style->scrollbar, in, font);
+    /* Eat mouse scroll if we're active */
+    if (is_hovered && in->mouse.scroll_delta.y) {
+        in->mouse.scroll_delta.y = 0;
+    }
+}
+struct nk_edit_colors {
+    struct nk_color background, text;
+    struct nk_color select_background, select_text;
+    struct nk_color cursor, cursor_text;
+};
+NK_INTERN struct nk_edit_colors
+nk_edit_get_colors(const struct nk_style_edit *style, nk_flags state)
+{
+    struct nk_edit_colors colors;
+    const struct nk_style_item *background;
+    if (state & (NK_WIDGET_STATE_ACTIVED|NK_WIDGET_STATE_HOVER)) {
+        const nk_bool active = (state & NK_WIDGET_STATE_ACTIVED) != 0;
+        background = active ? &style->active : &style->hover;
+        colors.text = active ? style->text_active : style->text_hover;
+        colors.select_text = style->selected_text_hover;
+        colors.select_background = style->selected_hover;
+        colors.cursor = style->cursor_hover;
+        colors.cursor_text = style->cursor_text_hover;
+    } else {
+        background = &style->normal;
+        colors.text = style->text_normal;
+        colors.select_text = style->selected_text_normal;
+        colors.select_background = style->selected_normal;
+        colors.cursor = style->cursor_normal;
+        colors.cursor_text = style->cursor_text_normal;
+    }
+    if (background->type == NK_STYLE_ITEM_IMAGE)
+        colors.background = nk_rgba(0,0,0,0);
+    else colors.background = background->data.color;
+    return colors;
+}
+/* The text, what is selected in it, and the cursor. */
+NK_INTERN void
+nk_edit_draw_active(struct nk_command_buffer *out, const struct nk_style_edit *style,
+    struct nk_edit_colors colors, const struct nk_text_edit *edit,
+    const struct nk_edit_places *at, struct nk_rect area, float row_height,
+    const struct nk_user_font *font)
+{
+    const char *select_end = at->select_end;
+    const int selection_begin = NK_MIN(edit->select_start, edit->select_end);
+    const int selection_end = NK_MAX(edit->select_start, edit->select_end);
+
+    colors.cursor = nk_rgb_factor(colors.cursor, style->color_factor);
+    colors.cursor_text = nk_rgb_factor(colors.cursor_text, style->color_factor);
+
+    if (edit->select_start == edit->select_end) {
+        /* no selection so just draw the complete text */
+        const char *begin = nk_str_get_const(&edit->string);
+        int l = nk_str_len_char(&edit->string);
+        nk_edit_draw_text(out, style, area.x - edit->scrollbar.x,
+            area.y - edit->scrollbar.y, 0, begin, l, row_height, font,
+            colors.background, colors.text, nk_false);
+    } else {
+        /* edit has selection so draw 1-3 text chunks */
+        if (edit->select_start != edit->select_end && selection_begin > 0){
+            /* draw unselected text before selection */
+            const char *begin = nk_str_get_const(&edit->string);
+            NK_ASSERT(at->select_begin);
+            nk_edit_draw_text(out, style, area.x - edit->scrollbar.x,
+                area.y - edit->scrollbar.y, 0, begin, (int)(at->select_begin - begin),
+                row_height, font, colors.background, colors.text, nk_false);
+        }
+        if (edit->select_start != edit->select_end) {
+            /* draw selected text */
+            NK_ASSERT(at->select_begin);
+            if (!select_end) {
+                const char *begin = nk_str_get_const(&edit->string);
+                select_end = begin + nk_str_len_char(&edit->string);
+            }
+            nk_edit_draw_text(out, style,
+                area.x - edit->scrollbar.x,
+                area.y + at->select_begin_pos.y - edit->scrollbar.y,
+                at->select_begin_pos.x,
+                at->select_begin, (int)(select_end - at->select_begin),
+                row_height, font, colors.select_background, colors.select_text, nk_true);
+        }
+        if ((edit->select_start != edit->select_end &&
+            selection_end < edit->string.len))
+        {
+            /* draw unselected text after selected text */
+            const char *begin = select_end;
+            const char *end = nk_str_get_const(&edit->string) +
+                                nk_str_len_char(&edit->string);
+            NK_ASSERT(select_end);
+            nk_edit_draw_text(out, style,
+                area.x - edit->scrollbar.x,
+                area.y + at->select_end_pos.y - edit->scrollbar.y,
+                at->select_end_pos.x,
+                begin, (int)(end - begin), row_height, font,
+                colors.background, colors.text, nk_true);
+        }
+    }
+
+    /* cursor */
+    if (edit->select_start == edit->select_end)
+    {
+        if (edit->cursor >= nk_str_len(&edit->string) ||
+            (at->cursor && *at->cursor == '\n')) {
+            /* draw cursor at end of line */
+            struct nk_rect cursor;
+            cursor.w = style->cursor_size;
+            cursor.h = font->height;
+            cursor.x = area.x + at->cursor_pos.x - edit->scrollbar.x;
+            cursor.y = area.y + at->cursor_pos.y + row_height/2.0f - cursor.h/2.0f;
+            cursor.y -= edit->scrollbar.y;
+            nk_fill_rect(out, cursor, 0, colors.cursor);
+        } else {
+            /* draw cursor inside text */
+            int glyph_len;
+            struct nk_rect label;
+            struct nk_text txt;
+
+            nk_rune unicode;
+            NK_ASSERT(at->cursor);
+            glyph_len = nk_utf_decode(at->cursor, &unicode, 4);
+
+            label.x = area.x + at->cursor_pos.x - edit->scrollbar.x;
+            label.y = area.y + at->cursor_pos.y - edit->scrollbar.y;
+            label.w = font->width(font->userdata, font->height, at->cursor, glyph_len);
+            label.h = row_height;
+
+            txt.padding = nk_vec2(0,0);
+            txt.background = colors.cursor;
+            txt.text = colors.cursor_text;
+            nk_fill_rect(out, label, 0, colors.cursor);
+            nk_widget_text(out, label, at->cursor, glyph_len, &txt, NK_TEXT_LEFT, font);
+        }
+    }
+}
 NK_LIB nk_flags
 nk_do_edit(nk_flags *state, struct nk_command_buffer *out,
     struct nk_rect bounds, nk_flags flags, nk_plugin_filter filter,
@@ -36419,9 +36821,9 @@ nk_do_edit(nk_flags *state, struct nk_command_buffer *out,
     nk_flags ret = 0;
     float row_height;
     char prev_state = 0;
-    char is_hovered = 0;
-    char select_all = 0;
-    char cursor_follow = 0;
+    nk_bool is_hovered = nk_false;
+    nk_bool select_all = nk_false;
+    nk_bool cursor_follow = nk_false;
     struct nk_rect old_clip;
     struct nk_rect clip;
 
@@ -36478,94 +36880,9 @@ nk_do_edit(nk_flags *state, struct nk_command_buffer *out,
     /* handle user input */
     if (edit->active && in)
     {
-        int shift_mod = in->keyboard.keys[NK_KEY_SHIFT].down;
-        const float mouse_x = (in->mouse.pos.x - area.x) + edit->scrollbar.x;
-        const float mouse_y = (in->mouse.pos.y - area.y) + edit->scrollbar.y;
-
-        /* mouse click handler */
-        is_hovered = (char)nk_input_is_mouse_hovering_rect(in, area);
-        if (select_all) {
-            nk_textedit_select_all(edit);
-        } else if (is_hovered && nk_input_is_mouse_pressed(in, NK_BUTTON_LEFT)) {
-            nk_textedit_click(edit, mouse_x, mouse_y, font, row_height);
-        } else if (is_hovered && in->mouse.buttons[NK_BUTTON_LEFT].down &&
-            nk_input_is_mouse_moved(in)) {
-            nk_textedit_drag(edit, mouse_x, mouse_y, font, row_height);
-            cursor_follow = nk_true;
-        } else if (is_hovered && nk_input_is_mouse_pressed(in, NK_BUTTON_RIGHT)) {
-            nk_textedit_key(edit, NK_KEY_TEXT_WORD_LEFT, nk_false, font, row_height);
-            nk_textedit_key(edit, NK_KEY_TEXT_WORD_RIGHT, nk_true, font, row_height);
-            cursor_follow = nk_true;
-        }
-
-        {int i; /* keyboard input */
-        int old_mode = edit->mode;
-        for (i = 0; i < NK_KEY_MAX; ++i) {
-            if (i == NK_KEY_ENTER || i == NK_KEY_TAB) continue; /* special case */
-            if (nk_input_is_key_pressed(in, (enum nk_keys)i)) {
-                nk_textedit_key(edit, (enum nk_keys)i, shift_mod, font, row_height);
-                cursor_follow = nk_true;
-            }
-        }
-        if (old_mode != edit->mode) {
-            in->keyboard.text_len = 0;
-        }}
-
-        /* text input */
-        edit->filter = filter;
-        if (in->keyboard.text_len) {
-            nk_textedit_text(edit, in->keyboard.text, in->keyboard.text_len);
-            cursor_follow = nk_true;
-            in->keyboard.text_len = 0;
-        }
-
-        /* enter key handler */
-        if (nk_input_is_key_pressed(in, NK_KEY_ENTER)) {
-            cursor_follow = nk_true;
-            if (flags & NK_EDIT_CTRL_ENTER_NEWLINE && shift_mod)
-                nk_textedit_text(edit, "\n", 1);
-            else if (flags & NK_EDIT_SIG_ENTER)
-                ret |= NK_EDIT_COMMITTED;
-            else nk_textedit_text(edit, "\n", 1);
-        }
-
-        /* cut & copy handler */
-        {int copy= nk_input_is_key_pressed(in, NK_KEY_COPY);
-        int cut = nk_input_is_key_pressed(in, NK_KEY_CUT);
-        if ((copy || cut) && (flags & NK_EDIT_CLIPBOARD))
-        {
-            int glyph_len;
-            nk_rune unicode;
-            const char *text, *text_end;
-            int b = edit->select_start;
-            int e = edit->select_end;
-
-            int begin = NK_MIN(b, e);
-            int end = NK_MAX(b, e);
-            text = nk_str_at_const(&edit->string, begin, &unicode, &glyph_len);
-            text_end = nk_str_at_const(&edit->string, end, &unicode, &glyph_len);
-            /* the clipboard counts bytes, a selection counts runes */
-            if (edit->clip.copy && text && text_end > text)
-                edit->clip.copy(edit->clip.userdata, text, (int)(text_end - text));
-            if (cut && !(flags & NK_EDIT_READ_ONLY)){
-                nk_textedit_cut(edit);
-                cursor_follow = nk_true;
-            }
-        }}
-
-        /* paste handler */
-        {int paste = nk_input_is_key_pressed(in, NK_KEY_PASTE);
-        if (paste && (flags & NK_EDIT_CLIPBOARD) && edit->clip.paste) {
-            edit->clip.paste(edit->clip.userdata, edit);
-            cursor_follow = nk_true;
-        }}
-
-        /* tab handler */
-        {int tab = nk_input_is_key_pressed(in, NK_KEY_TAB);
-        if (tab && (flags & NK_EDIT_ALLOW_TAB)) {
-            nk_textedit_text(edit, "    ", 4);
-            cursor_follow = nk_true;
-        }}
+        is_hovered = nk_input_is_mouse_hovering_rect(in, area);
+        cursor_follow = nk_edit_input(edit, in, area, is_hovered, select_all, flags,
+            filter, font, row_height, &ret);
     }
 
     /* set widget state */
@@ -36577,9 +36894,6 @@ nk_do_edit(nk_flags *state, struct nk_command_buffer *out,
         *state |= NK_WIDGET_STATE_HOVERED;
 
     /* DRAW EDIT */
-    {const char *text = nk_str_get_const(&edit->string);
-    int len = nk_str_len_char(&edit->string);
-
     {/* select background colors/images  */
     const struct nk_style_item *background;
     if (*state & NK_WIDGET_STATE_ACTIVED)
@@ -36606,334 +36920,33 @@ nk_do_edit(nk_flags *state, struct nk_command_buffer *out,
     area.w = NK_MAX(0, area.w - style->cursor_size);
     if (edit->active)
     {
-        int total_lines = 1;
-        struct nk_vec2 text_size = nk_vec2(0,0);
+        const struct nk_edit_places at = nk_edit_measure(edit, font, row_height);
+        if (cursor_follow)
+            nk_edit_scroll_to(edit, at.cursor_pos, area, flags, row_height);
+        if (flags & NK_EDIT_MULTILINE)
+            nk_edit_scrollbar(edit, out, bounds, area, at.text_size.y, is_hovered,
+                style, in, font);
+        edit->caret = nk_rect(area.x + at.cursor_pos.x - edit->scrollbar.x,
+            area.y + at.cursor_pos.y - edit->scrollbar.y, style->cursor_size, row_height);
 
-        /* text pointer positions */
-        const char *cursor_ptr = 0;
-        const char *select_begin_ptr = 0;
-        const char *select_end_ptr = 0;
-
-        /* 2D pixel positions */
-        struct nk_vec2 cursor_pos = nk_vec2(0,0);
-        struct nk_vec2 selection_offset_start = nk_vec2(0,0);
-        struct nk_vec2 selection_offset_end = nk_vec2(0,0);
-
-        int selection_begin = NK_MIN(edit->select_start, edit->select_end);
-        int selection_end = NK_MAX(edit->select_start, edit->select_end);
-
-        /* calculate total line count + total space + cursor/selection position */
-        float line_width = 0.0f;
-        if (text && len)
-        {
-            /* utf8 encoding */
-            float glyph_width;
-            int glyph_len = 0;
-            nk_rune unicode = 0;
-            int text_len = 0;
-            int glyphs = 0;
-            int row_begin = 0;
-
-            glyph_len = nk_utf_decode(text, &unicode, len);
-            glyph_width = font->width(font->userdata, font->height, text, glyph_len);
-            line_width = 0;
-
-            /* iterate all lines */
-            while ((text_len < len) && glyph_len)
-            {
-                /* set cursor 2D position and line */
-                if (!cursor_ptr && glyphs == edit->cursor)
-                {
-                    int glyph_offset;
-                    struct nk_vec2 out_offset;
-                    struct nk_vec2 row_size;
-                    const char *remaining;
-
-                    /* calculate 2d position */
-                    cursor_pos.y = (float)(total_lines-1) * row_height;
-                    row_size = nk_text_calculate_text_bounds(font, text+row_begin,
-                                text_len-row_begin, row_height, &remaining,
-                                &out_offset, &glyph_offset, NK_STOP_ON_NEW_LINE);
-                    cursor_pos.x = row_size.x;
-                    cursor_ptr = text + text_len;
-                }
-
-                /* set start selection 2D position and line */
-                if (!select_begin_ptr && edit->select_start != edit->select_end &&
-                    glyphs == selection_begin)
-                {
-                    int glyph_offset;
-                    struct nk_vec2 out_offset;
-                    struct nk_vec2 row_size;
-                    const char *remaining;
-
-                    /* calculate 2d position */
-                    selection_offset_start.y = (float)(NK_MAX(total_lines-1,0)) * row_height;
-                    row_size = nk_text_calculate_text_bounds(font, text+row_begin,
-                                text_len-row_begin, row_height, &remaining,
-                                &out_offset, &glyph_offset, NK_STOP_ON_NEW_LINE);
-                    selection_offset_start.x = row_size.x;
-                    select_begin_ptr = text + text_len;
-                }
-
-                /* set end selection 2D position and line */
-                if (!select_end_ptr && edit->select_start != edit->select_end &&
-                    glyphs == selection_end)
-                {
-                    int glyph_offset;
-                    struct nk_vec2 out_offset;
-                    struct nk_vec2 row_size;
-                    const char *remaining;
-
-                    /* calculate 2d position */
-                    selection_offset_end.y = (float)(total_lines-1) * row_height;
-                    row_size = nk_text_calculate_text_bounds(font, text+row_begin,
-                                text_len-row_begin, row_height, &remaining,
-                                &out_offset, &glyph_offset, NK_STOP_ON_NEW_LINE);
-                    selection_offset_end.x = row_size.x;
-                    select_end_ptr = text + text_len;
-                }
-                if (unicode == '\n') {
-                    text_size.x = NK_MAX(text_size.x, line_width);
-                    total_lines++;
-                    line_width = 0;
-                    text_len++;
-                    glyphs++;
-                    row_begin = text_len;
-                    glyph_len = nk_utf_decode(text + text_len, &unicode, len-text_len);
-                    glyph_width = font->width(font->userdata, font->height, text+text_len, glyph_len);
-                    continue;
-                }
-
-                glyphs++;
-                text_len += glyph_len;
-                line_width += (float)glyph_width;
-
-                glyph_len = nk_utf_decode(text + text_len, &unicode, len-text_len);
-                glyph_width = font->width(font->userdata, font->height,
-                    text+text_len, glyph_len);
-                continue;
-            }
-            text_size.y = (float)total_lines * row_height;
-
-            /* handle case when cursor is at end of text buffer */
-            if (!cursor_ptr && edit->cursor == edit->string.len) {
-                cursor_pos.x = line_width;
-                cursor_pos.y = text_size.y - row_height;
-            }
-        }
-        {
-            /* scrollbar */
-            if (cursor_follow)
-            {
-                /* update scrollbar to follow cursor */
-                if (!(flags & NK_EDIT_NO_HORIZONTAL_SCROLL)) {
-                    /* horizontal scroll */
-                    const float scroll_increment = area.w * 0.25f;
-                    if (cursor_pos.x < edit->scrollbar.x)
-                        edit->scrollbar.x = (float)(int)NK_MAX(0.0f, cursor_pos.x - scroll_increment);
-                    if (cursor_pos.x >= edit->scrollbar.x + area.w)
-                        edit->scrollbar.x = (float)(int)NK_MAX(0.0f, cursor_pos.x - area.w + scroll_increment);
-                } else edit->scrollbar.x = 0;
-
-                if (flags & NK_EDIT_MULTILINE) {
-                    /* vertical scroll: like horizontal, it only adjusts if the
-                     * cursor leaves the visible area, and then only just enough
-                     * to keep it visible */
-                    if (cursor_pos.y < edit->scrollbar.y)
-                        edit->scrollbar.y = NK_MAX(0.0f, cursor_pos.y);
-                    if (cursor_pos.y > edit->scrollbar.y + area.h - row_height)
-                        edit->scrollbar.y = edit->scrollbar.y + row_height;
-                } else edit->scrollbar.y = 0;
-            }
-
-            /* scrollbar widget */
-            if (flags & NK_EDIT_MULTILINE)
-            {
-                nk_flags ws;
-                struct nk_rect scroll;
-                float scroll_target;
-                float scroll_offset;
-                float scroll_step;
-                float scroll_inc;
-
-                scroll = area;
-                scroll.x = (bounds.x + bounds.w - style->border) - style->scrollbar_size.x;
-                scroll.w = style->scrollbar_size.x;
-
-                scroll_offset = edit->scrollbar.y;
-                scroll_step = scroll.h * 0.10f;
-                scroll_inc = scroll.h * 0.01f;
-                scroll_target = text_size.y;
-                edit->scrollbar.y = nk_do_scrollbarv(&ws, out, scroll, is_hovered,
-                        scroll_offset, scroll_target, scroll_step, scroll_inc,
-                        &style->scrollbar, in, font);
-                /* Eat mouse scroll if we're active */
-                if (is_hovered && in->mouse.scroll_delta.y) {
-                    in->mouse.scroll_delta.y = 0;
-                }
-            }
-        }
-
-        edit->caret = nk_rect(area.x + cursor_pos.x - edit->scrollbar.x,
-            area.y + cursor_pos.y - edit->scrollbar.y, style->cursor_size, row_height);
-
-        /* draw text */
-        {struct nk_color background_color;
-        struct nk_color text_color;
-        struct nk_color sel_background_color;
-        struct nk_color sel_text_color;
-        struct nk_color cursor_color;
-        struct nk_color cursor_text_color;
-        const struct nk_style_item *background;
         nk_push_scissor(out, clip);
-
-        /* select correct colors to draw */
-        if (*state & NK_WIDGET_STATE_ACTIVED) {
-            background = &style->active;
-            text_color = style->text_active;
-            sel_text_color = style->selected_text_hover;
-            sel_background_color = style->selected_hover;
-            cursor_color = style->cursor_hover;
-            cursor_text_color = style->cursor_text_hover;
-        } else if (*state & NK_WIDGET_STATE_HOVER) {
-            background = &style->hover;
-            text_color = style->text_hover;
-            sel_text_color = style->selected_text_hover;
-            sel_background_color = style->selected_hover;
-            cursor_text_color = style->cursor_text_hover;
-            cursor_color = style->cursor_hover;
-        } else {
-            background = &style->normal;
-            text_color = style->text_normal;
-            sel_text_color = style->selected_text_normal;
-            sel_background_color = style->selected_normal;
-            cursor_color = style->cursor_normal;
-            cursor_text_color = style->cursor_text_normal;
-        }
-        if (background->type == NK_STYLE_ITEM_IMAGE)
-            background_color = nk_rgba(0,0,0,0);
-        else
-            background_color = background->data.color;
-
-        cursor_color = nk_rgb_factor(cursor_color, style->color_factor);
-        cursor_text_color = nk_rgb_factor(cursor_text_color, style->color_factor);
-
-        if (edit->select_start == edit->select_end) {
-            /* no selection so just draw the complete text */
-            const char *begin = nk_str_get_const(&edit->string);
-            int l = nk_str_len_char(&edit->string);
-            nk_edit_draw_text(out, style, area.x - edit->scrollbar.x,
-                area.y - edit->scrollbar.y, 0, begin, l, row_height, font,
-                background_color, text_color, nk_false);
-        } else {
-            /* edit has selection so draw 1-3 text chunks */
-            if (edit->select_start != edit->select_end && selection_begin > 0){
-                /* draw unselected text before selection */
-                const char *begin = nk_str_get_const(&edit->string);
-                NK_ASSERT(select_begin_ptr);
-                nk_edit_draw_text(out, style, area.x - edit->scrollbar.x,
-                    area.y - edit->scrollbar.y, 0, begin, (int)(select_begin_ptr - begin),
-                    row_height, font, background_color, text_color, nk_false);
-            }
-            if (edit->select_start != edit->select_end) {
-                /* draw selected text */
-                NK_ASSERT(select_begin_ptr);
-                if (!select_end_ptr) {
-                    const char *begin = nk_str_get_const(&edit->string);
-                    select_end_ptr = begin + nk_str_len_char(&edit->string);
-                }
-                nk_edit_draw_text(out, style,
-                    area.x - edit->scrollbar.x,
-                    area.y + selection_offset_start.y - edit->scrollbar.y,
-                    selection_offset_start.x,
-                    select_begin_ptr, (int)(select_end_ptr - select_begin_ptr),
-                    row_height, font, sel_background_color, sel_text_color, nk_true);
-            }
-            if ((edit->select_start != edit->select_end &&
-                selection_end < edit->string.len))
-            {
-                /* draw unselected text after selected text */
-                const char *begin = select_end_ptr;
-                const char *end = nk_str_get_const(&edit->string) +
-                                    nk_str_len_char(&edit->string);
-                NK_ASSERT(select_end_ptr);
-                nk_edit_draw_text(out, style,
-                    area.x - edit->scrollbar.x,
-                    area.y + selection_offset_end.y - edit->scrollbar.y,
-                    selection_offset_end.x,
-                    begin, (int)(end - begin), row_height, font,
-                    background_color, text_color, nk_true);
-            }
-        }
-
-        /* cursor */
-        if (edit->select_start == edit->select_end)
-        {
-            if (edit->cursor >= nk_str_len(&edit->string) ||
-                (cursor_ptr && *cursor_ptr == '\n')) {
-                /* draw cursor at end of line */
-                struct nk_rect cursor;
-                cursor.w = style->cursor_size;
-                cursor.h = font->height;
-                cursor.x = area.x + cursor_pos.x - edit->scrollbar.x;
-                cursor.y = area.y + cursor_pos.y + row_height/2.0f - cursor.h/2.0f;
-                cursor.y -= edit->scrollbar.y;
-                nk_fill_rect(out, cursor, 0, cursor_color);
-            } else {
-                /* draw cursor inside text */
-                int glyph_len;
-                struct nk_rect label;
-                struct nk_text txt;
-
-                nk_rune unicode;
-                NK_ASSERT(cursor_ptr);
-                glyph_len = nk_utf_decode(cursor_ptr, &unicode, 4);
-
-                label.x = area.x + cursor_pos.x - edit->scrollbar.x;
-                label.y = area.y + cursor_pos.y - edit->scrollbar.y;
-                label.w = font->width(font->userdata, font->height, cursor_ptr, glyph_len);
-                label.h = row_height;
-
-                txt.padding = nk_vec2(0,0);
-                txt.background = cursor_color;;
-                txt.text = cursor_text_color;
-                nk_fill_rect(out, label, 0, cursor_color);
-                nk_widget_text(out, label, cursor_ptr, glyph_len, &txt, NK_TEXT_LEFT, font);
-            }
-        }}
+        nk_edit_draw_active(out, style, nk_edit_get_colors(style, *state), edit, &at,
+            area, row_height, font);
     } else {
         /* not active so just draw text */
         int l = nk_str_len_char(&edit->string);
         const char *begin = nk_str_get_const(&edit->string);
 
-        const struct nk_style_item *background;
-        struct nk_color background_color;
-        struct nk_color text_color;
+        struct nk_edit_colors colors = nk_edit_get_colors(style, *state);
         nk_push_scissor(out, clip);
-        if (*state & NK_WIDGET_STATE_ACTIVED) {
-            background = &style->active;
-            text_color = style->text_active;
-        } else if (*state & NK_WIDGET_STATE_HOVER) {
-            background = &style->hover;
-            text_color = style->text_hover;
-        } else {
-            background = &style->normal;
-            text_color = style->text_normal;
-        }
-        if (background->type == NK_STYLE_ITEM_IMAGE)
-            background_color = nk_rgba(0,0,0,0);
-        else
-            background_color = background->data.color;
-
-        background_color = nk_rgb_factor(background_color, style->color_factor);
-        text_color = nk_rgb_factor(text_color, style->color_factor);
+        colors.background = nk_rgb_factor(colors.background, style->color_factor);
+        colors.text = nk_rgb_factor(colors.text, style->color_factor);
 
         nk_edit_draw_text(out, style, area.x - edit->scrollbar.x,
             area.y - edit->scrollbar.y, 0, begin, l, row_height, font,
-            background_color, text_color, nk_false);
+            colors.background, colors.text, nk_false);
     }
-    nk_push_scissor(out, old_clip);}
+    nk_push_scissor(out, old_clip);
     return ret;
 }
 

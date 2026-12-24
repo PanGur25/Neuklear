@@ -1,4 +1,4 @@
-/* neuklear - v1.32.0 - public domain */
+/* neuklear - public domain */
 #include <assert.h>
 #include <stdio.h>
 #include <stdlib.h>

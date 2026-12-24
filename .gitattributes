@@ -6,3 +6,4 @@
 *.c text eol=auto
 *.nks text eol=lf
 debug/data/*.txt text eol=lf
+debug/test_windows.bat text eol=crlf

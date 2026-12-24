@@ -27,6 +27,7 @@ typedef Status GpStatus;
 typedef float REAL;
 typedef DWORD ARGB;
 typedef POINT GpPoint;
+typedef struct GpRect {INT X, Y, Width, Height;} GpRect;
 typedef struct PointF {REAL X, Y;} PointF;
 
 typedef enum {
@@ -150,6 +151,12 @@ GdipCreateBitmapFromGraphics(INT width,
                              GpGraphics* target,
                              GpBitmap** bitmap);
 
+#define PixelFormat32bppPARGB 0x000E200B /* colours multiplied by their opacity */
+
+GpStatus WINGDIPAPI
+GdipCreateBitmapFromScan0(INT width, INT height, INT stride, INT format,
+                          BYTE* scan0, GpBitmap** bitmap);
+
 GpStatus WINGDIPAPI
 GdipDisposeImage(GpImage *image);
 
@@ -267,6 +274,9 @@ GdipSetSmoothingMode(GpGraphics *graphics, SmoothingMode smoothingMode);
 GpStatus WINGDIPAPI
 GdipSetClipRectI(GpGraphics *graphics, INT x, INT y,
     INT width, INT height, CombineMode combineMode);
+
+GpStatus WINGDIPAPI
+GdipGetVisibleClipBoundsI(GpGraphics *graphics, GpRect *rect);
 
 GpStatus WINGDIPAPI
 GdipDrawLine(GpGraphics *graphics, GpPen *pen, REAL x1, REAL y1,

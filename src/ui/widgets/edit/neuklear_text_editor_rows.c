@@ -88,11 +88,12 @@ nk_textedit_layout_row(struct nk_text_edit_row *r, struct nk_text_edit *edit,
     int glyphs = 0;
     nk_rune unicode;
     const char *remaining;
-    int len = nk_str_len_char(&edit->string);
-    const char *end = nk_str_get_const(&edit->string) + len;
+    const char *begin = nk_str_get_const(&edit->string); /* NULL if there is no text */
     const char *text = nk_str_at_const(&edit->string, line_start_id, &unicode, &l);
+    const int len = (begin && text) ?
+        nk_str_len_char(&edit->string) - (int)(text - begin) : 0;
     const struct nk_vec2 size = nk_text_calculate_text_bounds(font,
-        text, (int)(end - text), row_height, &remaining, 0, &glyphs, NK_STOP_ON_NEW_LINE);
+        text, len, row_height, &remaining, 0, &glyphs, NK_STOP_ON_NEW_LINE);
 
     r->x0 = 0.0f;
     r->x1 = size.x;

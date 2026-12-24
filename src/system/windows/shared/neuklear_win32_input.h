@@ -93,6 +93,10 @@ nk_win32_handle_input(struct nk_context *ctx, HWND wnd, UINT msg, WPARAM wparam,
             nk_input_key(ctx, NK_KEY_SHIFT, down);
             return 1;
 
+        case VK_CONTROL:
+            nk_input_key(ctx, NK_KEY_CTRL, down);
+            return 1;
+
         case VK_DELETE:
             nk_input_key(ctx, NK_KEY_DEL, down);
             return 1;

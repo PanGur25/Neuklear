@@ -228,10 +228,9 @@ nk_gdi_draw_frame(struct _nk_gdi_ctx *gdi, struct nk_color clear)
             nk_gdi_stroke_curve(memory_dc, q->begin, q->ctrl[0], q->ctrl[1],
                 q->end, q->line_thickness, q->color);
         } break;
-        case NK_COMMAND_RECT_MULTI_COLOR: {
-            const struct nk_command_rect_multi_color *r = (const struct nk_command_rect_multi_color *)cmd;
-            nk_gdi_rect_multi_color(gdi, memory_dc, r->x, r->y,r->w, r->h, r->left, r->top, r->right, r->bottom);
-        } break;
+        case NK_COMMAND_RECT_MULTI_COLOR:
+            nk_gdi_rect_multi_color(memory_dc, (const struct nk_command_rect_multi_color *)cmd);
+            break;
         case NK_COMMAND_IMAGE: {
             const struct nk_command_image *i = (const struct nk_command_image *)cmd;
             nk_gdi_draw_image(gdi, i->x, i->y, i->w, i->h, i->img, i->col);

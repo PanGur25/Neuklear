@@ -224,6 +224,32 @@ nk_gdip_draw_turned_text(const struct nk_command_text *t)
 }
 
 static void
+nk_gdip_rect_multi_color(const struct nk_command_rect_multi_color *q)
+{
+    GpRect clip;
+    GpBitmap *bitmap;
+    nk_uint *pixels;
+    RECT seen, all;
+    int w, h;
+
+    if (GdipGetVisibleClipBoundsI(gdip.memory, &clip)) return;
+    SetRect(&seen, clip.X, clip.Y, clip.X + clip.Width, clip.Y + clip.Height);
+    SetRect(&all, q->x, q->y, q->x + q->w, q->y + q->h);
+    if (!IntersectRect(&seen, &seen, &all)) return;
+    w = seen.right - seen.left;
+    h = seen.bottom - seen.top;
+
+    pixels = (nk_uint*)malloc((size_t)w * h * sizeof(nk_uint));
+    if (!pixels) return;
+    nk_gradient_fill(q, seen.left, seen.top, w, h, pixels);
+    if (!GdipCreateBitmapFromScan0(w, h, w * 4, PixelFormat32bppPARGB, (BYTE*)pixels, &bitmap)) {
+        GdipDrawImageRectI(gdip.memory, bitmap, seen.left, seen.top, w, h);
+        GdipDisposeImage(bitmap);
+    }
+    free(pixels); /* the picture has used them until now */
+}
+
+static void
 nk_gdip_draw_image(short x, short y, unsigned short w, unsigned short h,
     struct nk_image img, struct nk_color col)
 {

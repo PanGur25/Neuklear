@@ -1,5 +1,5 @@
 /*
- * Neuklear - 1.32.0 - public domain
+ * Neuklear - public domain
  * no warrenty implied; use at your own risk.
  * authored from 2015-2016 by Micha Mettke
  *
@@ -95,8 +95,8 @@ NK_API void nk_d3d12_shutdown(void);
 #include <assert.h>
 #include "shared/neuklear_win32_input.h"
 
-#include "neuklear_d3d12_vertex_shader.h"
-#include "neuklear_d3d12_pixel_shader.h"
+#include "d3d12/neuklear_d3d12_vertex_shader.h"
+#include "d3d12/neuklear_d3d12_pixel_shader.h"
 
 struct nk_d3d12_vertex
 {

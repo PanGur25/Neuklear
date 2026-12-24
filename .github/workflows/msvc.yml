@@ -3,6 +3,30 @@ name: MSVC CI
 on: [push, pull_request]
 
 jobs:
+  tests:
+
+    runs-on: windows-2025
+
+    steps:
+
+    - uses: actions/checkout@v4
+    - uses: ilammy/msvc-dev-cmd@v1
+      with:
+        arch: x64
+
+    - name: test
+      shell: cmd
+      run: debug\test_windows.bat
+    - name: build software native
+      working-directory: example/platforms/software/native
+      run: ./build.bat
+    - name: build opengl native
+      working-directory: example/platforms/graphics/opengl/native
+      run: ./build.bat
+    - name: build features
+      working-directory: example/features
+      run: ./build.bat
+
   build:
 
     runs-on: windows-2025

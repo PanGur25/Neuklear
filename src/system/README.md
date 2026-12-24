@@ -212,9 +212,11 @@ program has a window already.
 
 Programs include the files that lie directly in these folders. The folders below them
 (`windows/gdi`, `linux/xcb`, `portable/software` and so on) hold the parts of the header with
-the same name, `windows/shared` what GDI, GDI+ and Direct3D have in common. To copy a
-backend into your program, take the header together with its folders, or make one file of
-it with `python src/build.py --platform NAME`.
+the same name. What several headers have in common lies in a folder `shared`:
+`windows/shared` for GDI, GDI+ and Direct3D, `linux/shared` for the three of Xlib, and
+`shared` beside these folders for both systems. To copy a backend into your program, take
+the header together with its folders, or make one file of it with
+`python src/build.py --platform NAME`.
 
 `python src/build.py --list` shows their names for `--platform`. [example/platforms](../../example/platforms/)
 has complete programs for them.

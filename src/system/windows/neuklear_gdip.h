@@ -1,5 +1,5 @@
 /*
- * Neuklear - 1.40.8 - public domain
+ * Neuklear - public domain
  * no warrenty implied; use at your own risk.
  * authored from 2015-2017 by Micha Mettke
  */
@@ -50,6 +50,7 @@ NK_API void nk_gdip_image_free(struct nk_image image);
 #define _USE_MATH_DEFINES
 #include <math.h>
 #include "shared/neuklear_win32_input.h"
+#include "../shared/neuklear_gradient.h"
 #include "gdip/neuklear_gdip_api.h"
 
 struct GdipFont
@@ -387,6 +388,8 @@ nk_gdip_prerender_gui(enum nk_anti_aliasing AA)
             nk_gdip_fill_arc(i->cx, i->cy, i->r, i->a[0], i->a[1], i->color);
         } break;
         case NK_COMMAND_RECT_MULTI_COLOR:
+            nk_gdip_rect_multi_color((const struct nk_command_rect_multi_color *)cmd);
+            break;
         default: break;
         }
     }

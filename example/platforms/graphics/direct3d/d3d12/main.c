@@ -1,4 +1,4 @@
-/* neuklear - 1.32.0 - public domain */
+/* neuklear - public domain */
 
 /*
  *   === IMPORTATE NOTE FOR D3D12 ===

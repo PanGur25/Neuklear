@@ -1,4 +1,4 @@
-/* neuklear - v1.32.0 - public domain */
+/* neuklear - public domain */
 #include <stdio.h>
 #include <stdlib.h>
 #include <stdint.h>

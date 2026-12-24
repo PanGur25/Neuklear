@@ -25,6 +25,8 @@ static int checks, failures;
 #define CHECK(e) do { ++checks; if (!(e)) { ++failures; \
     printf("  FAILED %s:%d: %s\n", __FILE__, __LINE__, #e); } } while (0)
 
+#include "backends/gradient.h"
+
 enum { SIZE_X = 200, SIZE_Y = 200 };
 
 /* An interface and the picture that stands for its window. */
@@ -98,7 +100,8 @@ test_keys(struct sheet *s)
 {
     static const struct { WPARAM code; enum nk_keys key; } keys[] = {
         {VK_UP, NK_KEY_UP}, {VK_DOWN, NK_KEY_DOWN}, {VK_LEFT, NK_KEY_LEFT},
-        {VK_RIGHT, NK_KEY_RIGHT}, {VK_RETURN, NK_KEY_ENTER}, {VK_DELETE, NK_KEY_DEL}
+        {VK_RIGHT, NK_KEY_RIGHT}, {VK_RETURN, NK_KEY_ENTER}, {VK_DELETE, NK_KEY_DEL},
+        {VK_SHIFT, NK_KEY_SHIFT}, {VK_CONTROL, NK_KEY_CTRL}
     };
     int i;
     for (i = 0; i < (int)(sizeof keys / sizeof keys[0]); ++i) {
@@ -143,6 +146,13 @@ test_shapes(struct sheet *s)
         CHECK(arc > 40); }
 }
 
+static unsigned long
+pixel(void *target, int x, int y)
+{
+    const COLORREF c = GetPixel(((struct sheet*)target)->dc, x, y);
+    return (unsigned long)GetRValue(c) << 16 | (unsigned long)GetGValue(c) << 8 | GetBValue(c);
+}
+
 int main(void)
 {
     struct sheet one;
@@ -150,6 +160,12 @@ int main(void)
     sheet_open(&one, font);
     test_keys(&one);
     test_shapes(&one);
+    gradient_draw(one.ctx);
+    sheet_show(&one);
+    gradient_check(&one);
+    picker_draw(one.ctx);
+    sheet_show(&one);
+    picker_check(&one);
 #ifdef NK_TEST_GDI_MULTI
     {   struct sheet two;
         sheet_open(&two, font);

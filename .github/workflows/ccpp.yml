@@ -20,6 +20,11 @@ jobs:
       run: sudo apt-get update -qq
     - name: apt get demo-libs
       run: sudo apt-get install -y --no-install-recommends libcairo2-dev libgl-dev libglu1-mesa-dev libwayland-dev libx11-dev libxcb1-dev libxcb-util0-dev libxcb-keysyms1-dev libxft-dev libxkbcommon-x11-dev wayland-protocols
+    - name: test xlib
+      run: |
+        sudo apt-get install -y --no-install-recommends xvfb xauth
+        gcc -g -Wall -Wextra -Wno-unused-function -fsanitize=address,undefined debug/test_xlib.c -o debug/bin/test_xlib -lX11 -lm
+        xvfb-run -a -s "-screen 0 640x480x24" debug/bin/test_xlib
     - name: build wayland
       run: make -C example/platforms/software/wayland
     - name: build x11

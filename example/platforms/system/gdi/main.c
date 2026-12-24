@@ -1,4 +1,4 @@
-/* neuklear - 1.32.0 - public domain */
+/* neuklear - public domain */
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
 #include <stdio.h>

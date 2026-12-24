@@ -1,5 +1,5 @@
 /*
- * Neuklear - v1.40.8 - public domain
+ * Neuklear - public domain
  * no warrenty implied; use at your own risk.
  * authored from 2015-2017 by Micha Mettke
  */
@@ -66,19 +66,15 @@ NK_API void                 nk_xfont_del(Display *dpy, XFont *font);
 #include <unistd.h>
 #include <time.h>
 
+#include "../shared/neuklear_gradient.h"
+#include "shared/neuklear_x11_input.h"
+
 #ifdef NK_XLIB_IMPLEMENT_STB_IMAGE
 #define STB_IMAGE_IMPLEMENTATION
 #endif
 
 #ifdef NK_XLIB_INCLUDE_STB_IMAGE
 #include "../../../example/stb_image.h"
-#endif
-
-#ifndef NK_X11_DOUBLE_CLICK_LO
-#define NK_X11_DOUBLE_CLICK_LO 0.02
-#endif
-#ifndef NK_X11_DOUBLE_CLICK_HI
-#define NK_X11_DOUBLE_CLICK_HI 0.20
 #endif
 
 typedef struct XSurface XSurface;
@@ -133,14 +129,6 @@ static struct  {
     double last_button_click;
     double time_of_last_frame;
 } xlib;
-
-NK_INTERN double
-nk_get_time(void)
-{
-    struct timeval tv;
-    if (gettimeofday(&tv, NULL) < 0) return 0;
-    return ((double)tv.tv_sec + (double)tv.tv_usec/1000000);
-}
 
 NK_INTERN unsigned long
 nk_color_from_byte(const nk_byte *c)
@@ -338,135 +326,12 @@ nk_xlib_copy(nk_handle handle, const char* str, int len)
 NK_API int
 nk_xlib_handle_event(Display *dpy, int screen, Window win, XEvent *evt)
 {
-    struct nk_context *ctx = &xlib.ctx;
-    static int insert_toggle = 0;
-
     NK_UNUSED(screen);
 
-    /* optional grabbing behavior */
-    if (ctx->input.mouse.grab) {
-        XDefineCursor(xlib.dpy, xlib.root, xlib.cursor);
-        ctx->input.mouse.grab = 0;
-    } else if (ctx->input.mouse.ungrab) {
-        XWarpPointer(xlib.dpy, None, xlib.root, 0, 0, 0, 0,
-            (int)ctx->input.mouse.prev.x, (int)ctx->input.mouse.prev.y);
-        XUndefineCursor(xlib.dpy, xlib.root);
-        ctx->input.mouse.ungrab = 0;
-    }
+    if (nk_x11_handle_input(&xlib.ctx, xlib.dpy, xlib.root, xlib.cursor,
+        &xlib.last_button_click, evt)) return 1;
 
-    if (evt->type == KeyPress || evt->type == KeyRelease)
-    {
-        /* Key handler */
-        int ret, down = (evt->type == KeyPress);
-        KeySym *code = XGetKeyboardMapping(xlib.surf->dpy, (KeyCode)evt->xkey.keycode, 1, &ret);
-        if (*code == XK_Shift_L || *code == XK_Shift_R) nk_input_key(ctx, NK_KEY_SHIFT, down);
-        else if (*code == XK_Control_L || *code == XK_Control_R) nk_input_key(ctx, NK_KEY_CTRL, down);
-        else if (*code == XK_Delete)    nk_input_key(ctx, NK_KEY_DEL, down);
-        else if (*code == XK_Return || *code == XK_KP_Enter)    nk_input_key(ctx, NK_KEY_ENTER, down);
-        else if (*code == XK_Tab)       nk_input_key(ctx, NK_KEY_TAB, down);
-        else if (*code == XK_Left)      nk_input_key(ctx, NK_KEY_LEFT, down);
-        else if (*code == XK_Right)     nk_input_key(ctx, NK_KEY_RIGHT, down);
-        else if (*code == XK_Up)        nk_input_key(ctx, NK_KEY_UP, down);
-        else if (*code == XK_Down)      nk_input_key(ctx, NK_KEY_DOWN, down);
-        else if (*code == XK_BackSpace) nk_input_key(ctx, NK_KEY_BACKSPACE, down);
-        else if (*code == XK_Escape)    nk_input_key(ctx, NK_KEY_TEXT_RESET_MODE, down);
-        else if (*code == XK_Alt_L || *code == XK_Alt_R) nk_input_key(ctx, NK_KEY_ALT, down);
-        else if (*code == XK_Page_Up)   nk_input_key(ctx, NK_KEY_SCROLL_UP, down);
-        else if (*code == XK_Page_Down) nk_input_key(ctx, NK_KEY_SCROLL_DOWN, down);
-        else if (*code == XK_F1)        nk_input_key(ctx, NK_KEY_F1, down);
-        else if (*code == XK_F2)        nk_input_key(ctx, NK_KEY_F2, down);
-        else if (*code == XK_F3)        nk_input_key(ctx, NK_KEY_F3, down);
-        else if (*code == XK_F4)        nk_input_key(ctx, NK_KEY_F4, down);
-        else if (*code == XK_F5)        nk_input_key(ctx, NK_KEY_F5, down);
-        else if (*code == XK_F6)        nk_input_key(ctx, NK_KEY_F6, down);
-        else if (*code == XK_F7)        nk_input_key(ctx, NK_KEY_F7, down);
-        else if (*code == XK_F8)        nk_input_key(ctx, NK_KEY_F8, down);
-        else if (*code == XK_F9)        nk_input_key(ctx, NK_KEY_F9, down);
-        else if (*code == XK_F10)       nk_input_key(ctx, NK_KEY_F10, down);
-        else if (*code == XK_F11)       nk_input_key(ctx, NK_KEY_F11, down);
-        else if (*code == XK_F12)       nk_input_key(ctx, NK_KEY_F12, down);
-        else if (*code == XK_Home) {
-            nk_input_key(ctx, NK_KEY_TEXT_START, down);
-            nk_input_key(ctx, NK_KEY_SCROLL_START, down);
-        } else if (*code == XK_End) {
-            nk_input_key(ctx, NK_KEY_TEXT_END, down);
-            nk_input_key(ctx, NK_KEY_SCROLL_END, down);
-        } else {
-            if (*code == 'c' && (evt->xkey.state & ControlMask))
-                nk_input_key(ctx, NK_KEY_COPY, down);
-            else if (*code == 'v' && (evt->xkey.state & ControlMask))
-                nk_input_key(ctx, NK_KEY_PASTE, down);
-            else if (*code == 'x' && (evt->xkey.state & ControlMask))
-                nk_input_key(ctx, NK_KEY_CUT, down);
-            else if (*code == 'z' && (evt->xkey.state & ControlMask))
-                nk_input_key(ctx, NK_KEY_TEXT_UNDO, down);
-            else if (*code == 'r' && (evt->xkey.state & ControlMask))
-                nk_input_key(ctx, NK_KEY_TEXT_REDO, down);
-            else if (*code == XK_Left && (evt->xkey.state & ControlMask))
-                nk_input_key(ctx, NK_KEY_TEXT_WORD_LEFT, down);
-            else if (*code == XK_Right && (evt->xkey.state & ControlMask))
-                nk_input_key(ctx, NK_KEY_TEXT_WORD_RIGHT, down);
-            else if (*code == 'b' && (evt->xkey.state & ControlMask))
-                nk_input_key(ctx, NK_KEY_TEXT_LINE_START, down);
-            else if (*code == 'e' && (evt->xkey.state & ControlMask))
-                nk_input_key(ctx, NK_KEY_TEXT_LINE_END, down);
-            else if (*code == 'a' && (evt->xkey.state & ControlMask))
-                nk_input_key(ctx,NK_KEY_TEXT_SELECT_ALL, down);
-            else if (*code == XK_Insert) {
-                if (down) insert_toggle = !insert_toggle;
-                if (insert_toggle) {
-                    nk_input_key(ctx, NK_KEY_TEXT_INSERT_MODE, down);
-                } else {
-                    nk_input_key(ctx, NK_KEY_TEXT_REPLACE_MODE, down);
-                }
-            } else {
-                if (down) {
-                    char buf[32];
-                    KeySym keysym = 0;
-                    if (XLookupString((XKeyEvent*)evt, buf, 32, &keysym, NULL) != NoSymbol)
-                        nk_input_glyph(ctx, buf);
-                }
-            }
-        }
-        XFree(code);
-        return 1;
-    } else if (evt->type == ButtonPress || evt->type == ButtonRelease) {
-        /* Button handler */
-        int down = (evt->type == ButtonPress);
-        const int x = evt->xbutton.x, y = evt->xbutton.y;
-        if (evt->xbutton.button == Button1) {
-            if (down) { /* Double-Click Button handler */
-                float dt = nk_get_time() - xlib.last_button_click;
-                if (dt > NK_X11_DOUBLE_CLICK_LO && dt < NK_X11_DOUBLE_CLICK_HI)
-                    nk_input_button(ctx, NK_BUTTON_DOUBLE, x, y, nk_true);
-                xlib.last_button_click = nk_get_time();
-            } else nk_input_button(ctx, NK_BUTTON_DOUBLE, x, y, nk_false);
-            nk_input_button(ctx, NK_BUTTON_LEFT, x, y, down);
-        } else if (evt->xbutton.button == Button2)
-            nk_input_button(ctx, NK_BUTTON_MIDDLE, x, y, down);
-        else if (evt->xbutton.button == Button3)
-            nk_input_button(ctx, NK_BUTTON_RIGHT, x, y, down);
-        else if (evt->xbutton.button == Button4)
-            nk_input_scroll(ctx, nk_vec2(0, 1.0f));
-        else if (evt->xbutton.button == Button5)
-            nk_input_scroll(ctx, nk_vec2(0, -1.0f));
-        else if (evt->xbutton.button == 8)
-            nk_input_button(ctx, NK_BUTTON_X1, x, y, down);
-        else if (evt->xbutton.button == 9)
-            nk_input_button(ctx, NK_BUTTON_X2, x, y, down);
-        else return 0;
-        return 1;
-    } else if (evt->type == MotionNotify) {
-        /* Mouse motion handler */
-        const int x = evt->xmotion.x, y = evt->xmotion.y;
-        nk_input_motion(ctx, x, y);
-        if (ctx->input.mouse.grabbed) {
-            ctx->input.mouse.pos.x = ctx->input.mouse.prev.x;
-            ctx->input.mouse.pos.y = ctx->input.mouse.prev.y;
-            XWarpPointer(xlib.dpy, None, xlib.surf->root, 0, 0, 0, 0, (int)ctx->input.mouse.pos.x, (int)ctx->input.mouse.pos.y);
-        }
-        return 1;
-    } else if (evt->type == Expose || evt->type == ConfigureNotify) {
+    if (evt->type == Expose || evt->type == ConfigureNotify) {
         /* Window resize handler */
         unsigned int width, height;
         XWindowAttributes attr;
@@ -474,9 +339,6 @@ nk_xlib_handle_event(Display *dpy, int screen, Window win, XEvent *evt)
         width = (unsigned int)attr.width;
         height = (unsigned int)attr.height;
         nk_xsurf_resize(xlib.surf, width, height);
-        return 1;
-    } else if (evt->type == KeymapNotify) {
-        XRefreshKeyboardMapping(&evt->xmapping);
         return 1;
     } else if (evt->type == SelectionClear) {
         free(xlib.clipboard_data);
@@ -634,6 +496,8 @@ nk_xlib_render(Drawable screen, struct nk_color clear)
             nk_xsurf_draw_image(surf, i->x, i->y, i->w, i->h, i->img, i->col);
         } break;
         case NK_COMMAND_RECT_MULTI_COLOR:
+            nk_xsurf_gradient(surf, (const struct nk_command_rect_multi_color *)cmd);
+            break;
         case NK_COMMAND_CUSTOM:
         default: break;
         }
