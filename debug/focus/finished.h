@@ -4,7 +4,8 @@
 
 enum value { SLIDER, KNOB, PROGRESS, NUMBER, REAL, COLOR, CHECK, RADIO, SELECT, LIST,
     FIRST, SECOND, LONG, AGAIN, VALUES };
-static int ends[VALUES], buttons_ends;
+static int ends[VALUES], changes[VALUES], holds[VALUES], buttons_ends;
+static float whole_per_pixel = 1;
 static struct nk_rect places[VALUES], beside_place;
 static float dragged_value, again_value, real_value;
 static int knob_value, whole_value, list_value;
@@ -18,6 +19,8 @@ static void
 ask_end(enum value which)
 {
     if (nk_widget_edit_finished(ctx)) ++ends[which];
+    if (nk_item_is_changed(ctx)) ++changes[which];
+    if (nk_item_is_pressed(ctx, NK_BUTTON_LEFT)) ++holds[which];
 }
 
 #define PLACE(which) places[which] = nk_widget_bounds(ctx)
@@ -34,7 +37,7 @@ values(void)
         } else nk_spacing(ctx, 1); /* nothing else comes under the mouse */
         PLACE(KNOB); nk_knob_int(ctx, 0, &knob_value, 100, 1, NK_DOWN, 60); ask_end(KNOB);
         PLACE(PROGRESS); nk_progress(ctx, &progress_value, 100, 1); ask_end(PROGRESS);
-        PLACE(NUMBER); nk_property_int(ctx, "Number", 0, &whole_value, 100, 1, 1);
+        PLACE(NUMBER); nk_property_int(ctx, "Number", 0, &whole_value, 100, 1, whole_per_pixel);
         ask_end(NUMBER);
         PLACE(REAL); nk_property_float(ctx, "Real", 0, &real_value, 100, 1, 1);
         ask_end(REAL);
@@ -113,6 +116,7 @@ start_values(void)
     buttons_ends = 0;
     start(values);
     frame();
+    memset(changes, 0, sizeof(changes));
     CHECK(ended(SLIDER, 0));
 }
 
@@ -172,8 +176,10 @@ drag_over(enum value which, float from, float to)
     mouse(at.x + at.w * from, y, nk_true);
     for (i = 1; i <= 5; ++i)
         mouse(at.x + at.w * (from + (to - from) * (float)i / 5), y, nk_true);
+    memset(holds, 0, sizeof(holds));
     frame();
     CHECK(ended(which, 0));
+    for (i = 0; i < VALUES; ++i) CHECK(holds[i] == (i == (int)which));
     mouse(at.x + at.w * to, y, nk_false);
     CHECK(ended(which, 1));
     frame(); frame();
@@ -234,6 +240,45 @@ test_finished_drag(void)
     values_hidden = nk_false;
     frame(); frame();
     CHECK(dragged_value < 90 && ended(SLIDER, 0));
+    nk_free(ctx);
+}
+
+/* The same way in small steps and at once; the mouse returns between the frames as
+ * a window that holds it does. */
+static int
+drag_whole(int steps, float step)
+{
+    const struct nk_rect at = places[NUMBER];
+    const float x = at.x + at.w * 0.4f, y = at.y + 12;
+    int i;
+    whole_value = 20;
+    mouse(x, y, nk_false);
+    mouse(x, y, nk_true);
+    for (i = 0; i < steps; ++i) {
+        nk_input_begin(ctx);
+        nk_input_motion(ctx, (int)(x + step), (int)y);
+        ctx->input.mouse.pos = ctx->input.mouse.prev;
+        nk_input_end(ctx);
+        frame();
+    }
+    mouse(x, y, nk_false);
+    memset(ends, 0, sizeof(ends));
+    return whole_value - 20;
+}
+
+static void
+test_slow_drag(void)
+{
+    printf("a slow drag of a whole number\n");
+    start_values();
+    whole_per_pixel = 0.25f;
+    CHECK(drag_whole(1, 60) == 15);
+    CHECK(drag_whole(60, 1) == 15);
+    CHECK(drag_whole(60, -1) == -15);
+    CHECK(drag_whole(3, 1) == 0); /* what is left does not stay for the next drag */
+    CHECK(drag_whole(3, 1) == 0);
+    CHECK(drag_whole(4, 1) == 1);
+    whole_per_pixel = 1;
     nk_free(ctx);
 }
 

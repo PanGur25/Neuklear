@@ -16,33 +16,44 @@ nkp_count_levels(int width, int height)
     return count;
 }
 
-/* To be halved again and again; release it with free(). */
-static nk_byte*
-nkp_copy_level(const nk_byte *rgba, int width, int height)
+/* The picture, then one smaller copy after the other. */
+struct nkp_level {
+    const nk_byte *pixels;
+    int width, height;
+    nk_byte *room; /* for the copies; release it with free() */
+};
+
+/* Begins with the picture itself. Returns 0 without memory for the copies. */
+static int
+nkp_first_level(struct nkp_level *l, const nk_byte *rgba, int width, int height,
+    int count)
 {
-    const nk_size size = (nk_size)width * (nk_size)height * 4;
-    nk_byte *copy = (nk_byte*)malloc(size);
-    if (copy) memcpy(copy, rgba, size);
-    return copy;
+    l->pixels = rgba;
+    l->width = width;
+    l->height = height;
+    l->room = count > 1 ? (nk_byte*)malloc((nk_size)rfb_max(width / 2, 1) *
+        (nk_size)rfb_max(height / 2, 1) * 4) : 0;
+    return count < 2 || l->room;
 }
 
-/* Turns a level into the next one, at the same place in memory. */
+/* Goes on to the next one, half as large. */
 static void
-nkp_halve_level(nk_byte *rgba, int *width, int *height)
+nkp_next_level(struct nkp_level *l)
 {
-    const int w = *width, h = *height;
+    const int w = l->width, h = l->height;
     const int half_w = rfb_max(w / 2, 1), half_h = rfb_max(h / 2, 1);
-    nk_byte *to = rgba;
+    const int next = w > 1 ? 4 : 0;
+    nk_byte *to = l->room; /* it may lie over the pixels, but never ahead of them */
     int x, y, i;
     for (y = 0; y < half_h; ++y) {
-        const nk_byte *upper = rgba + (nk_size)(y * 2) * (nk_size)w * 4;
+        const nk_byte *upper = l->pixels + (nk_size)(y * 2) * (nk_size)w * 4;
         const nk_byte *lower = upper + (h > 1 ? (nk_size)w * 4 : 0);
-        const int next = w > 1 ? 4 : 0;
         for (x = 0; x < half_w; ++x, upper += 8, lower += 8)
             for (i = 0; i < 4; ++i)
                 *to++ = (nk_byte)((upper[i] + upper[i+next] + lower[i] +
                     lower[i+next] + 2) / 4);
     }
-    *width = half_w;
-    *height = half_h;
+    l->pixels = l->room;
+    l->width = half_w;
+    l->height = half_h;
 }

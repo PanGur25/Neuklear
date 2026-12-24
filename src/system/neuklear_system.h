@@ -103,6 +103,9 @@ NK_API struct nk_system *nk_system_open_owned(struct nk_system *owner,
  *     default: return;
  *     }
  *
+ * Without an owner, NULL, it is a window of its own: for an error before the program has
+ * a window. Its font is a usual one of the system then.
+ *
  * It can be called from anywhere, also in the middle of a frame of the owner, which takes
  * no input and does not go on meanwhile; if it has to, open a window of your own with
  * nk_system_open_owned(). Returns the number of the button, counted from 0, or -1 if the

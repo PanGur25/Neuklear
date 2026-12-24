@@ -40,6 +40,7 @@ struct nkp_d3d12 {
     ID3D12GraphicsCommandList *list, *aside_list;
     ID3D12CommandAllocator *upload_allocator;
     ID3D12GraphicsCommandList *upload_list;
+    struct nkp_d3d12_buffer upload; /* for pictures that change */
     int frame;
     int is_open; /* between nkp_d3d12_begin() and nkp_d3d12_show() */
 
@@ -107,6 +108,7 @@ static const struct nkp_card_calls nkp_d3d12_calls = {
     nkp_d3d12_begin,
     nkp_d3d12_show,
     nkp_d3d12_add_texture,
+    nkp_d3d12_update_texture,
     nkp_d3d12_remove_texture,
     nkp_d3d12_find_texture,
     nkp_d3d12_start_view,

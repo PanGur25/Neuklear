@@ -18,6 +18,9 @@ struct nkp_d3d9 {
     UINT corners_room, order_room;
     UINT corner_count;
 
+    IDirect3DTexture9 *source; /* the pixels of a texture on their way to the card */
+    int source_width, source_height;
+
     /* a view that goes into memory: drawn into one, copied into the other */
     IDirect3DSurface9 *picture, *copy;
     int width, height;
@@ -65,6 +68,7 @@ static const struct nkp_card_calls nkp_d3d9_calls = {
     nkp_d3d9_begin,
     nkp_d3d9_show,
     nkp_d3d9_add_texture,
+    nkp_d3d9_update_texture,
     nkp_d3d9_remove_texture,
     nkp_d3d9_find_texture,
     nkp_d3d9_start_view,

@@ -72,23 +72,16 @@ nkp_ask_set_look(struct nk_context *ctx)
 static const enum nk_scans nkp_answers[] = {NK_SCAN_ENTER, NK_SCAN_PAD_ENTER,
     NK_SCAN_ESCAPE};
 
-static struct nk_system*
-nkp_ask_open(struct nk_system *owner, const char *title, struct nkp_question *q)
+/* The size of the window, with the font that the question will have. */
+static void
+nkp_ask_measure(struct nk_context *ctx, const struct nk_user_font *f,
+    struct nkp_question *q, int *wide, int *high)
 {
-    struct nk_context *ctx = &owner->gui->ctx;
-    const struct nk_user_font *pushed = ctx->style.font, *f;
-    struct nk_system *p;
-    float line, width = 0, buttons, height;
-    nk_bool held[3];
+    const struct nk_user_font *pushed = ctx->style.font;
+    const float line = f->height;
+    float width = 0, buttons, height;
     int i;
-    /* before it is opened: then the owner lets go of all keys */
-    for (i = 0; i < 3; ++i) {
-        held[i] = ctx->input.keyboard.scans[nkp_answers[i]].down;
-        if (held[i]) q->held = 1;
-    }
-    /* measured with the font that the question will have */
-    f = ctx->style.font = nk_system_get_font(owner, 0);
-    line = f->height;
+    ctx->style.font = f;
     q->button_width = 6 * line;
     for (i = 0; i < q->count; ++i)
         q->button_width = NK_MAX(q->button_width, 2 * line + f->width(f->userdata,
@@ -99,15 +92,83 @@ nkp_ask_open(struct nk_system *owner, const char *title, struct nkp_question *q)
     width = NK_MAX(NK_CLAMP(16 * line, width, 34 * line), buttons);
     height = NK_MIN(nkp_ask_text(ctx, 0, q->text, width, 0), 24 * line);
     ctx->style.font = pushed;
-    p = nk_system_open_owned(owner, title, rfb_int(width + 2 * line) + 1,
-        rfb_int(height + 3 * line + q->button_height) + 2, nk_true);
+    *wide = rfb_int(width + 2 * line) + 1;
+    *high = rfb_int(height + 3 * line + q->button_height) + 2;
+}
+
+static struct nk_system*
+nkp_ask_open(struct nk_system *owner, const char *title, struct nkp_question *q)
+{
+    struct nk_context *ctx = &owner->gui->ctx;
+    struct nk_system *p;
+    nk_bool held[3];
+    int i, width, height;
+    /* before it is opened: then the owner lets go of all keys */
+    for (i = 0; i < 3; ++i) {
+        held[i] = ctx->input.keyboard.scans[nkp_answers[i]].down;
+        if (held[i]) q->held = 1;
+    }
+    nkp_ask_measure(ctx, nk_system_get_font(owner, 0), q, &width, &height);
+    p = nk_system_open_owned(owner, title, width, height, nk_true);
     if (!p) return 0;
     nkp_take_back_style(&p->gui->ctx, ctx);
     p->gui->ctx.style.font = nk_system_get_font(p, 0);
-    nkp_ask_set_look(&p->gui->ctx);
     for (i = 0; i < 3; ++i)
         p->gui->ctx.input.keyboard.scans[nkp_answers[i]].down = held[i];
     if (q->held > 0) q->held = nk_system_time() + 1;
+    return p;
+}
+
+/* A font that is there without the program, for the built-in one has only the letters
+ * of English. Without any of them that one stays. */
+static void
+nkp_ask_find_font(struct nk_software_context *gui)
+{
+    static const char *const paths[] = {
+#if defined(_WIN32)
+        "C:/Windows/Fonts/segoeui.ttf", "C:/Windows/Fonts/tahoma.ttf",
+        "C:/Windows/Fonts/arial.ttf"
+#elif defined(__APPLE__)
+        "/System/Library/Fonts/Supplemental/Arial.ttf", "/Library/Fonts/Arial.ttf"
+#else
+        "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
+        "/usr/share/fonts/TTF/DejaVuSans.ttf",
+        "/usr/share/fonts/dejavu-sans-fonts/DejaVuSans.ttf",
+        "/usr/share/fonts/dejavu/DejaVuSans.ttf",
+        "/usr/share/fonts/truetype/noto/NotoSans-Regular.ttf",
+        "/usr/share/fonts/noto/NotoSans-Regular.ttf",
+        "/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf",
+        "/usr/share/fonts/liberation/LiberationSans-Regular.ttf"
+#endif
+    };
+    struct nk_software_font font;
+    int i, found = 0;
+    memset(&font, 0, sizeof(font));
+    font.height = 18;
+    font.range = nk_font_cyrillic_glyph_ranges(); /* English and accents too */
+    for (i = 0; i < (int)NK_LEN(paths) && !found; ++i) {
+        void *file = nk_system_read_file(paths[i], &font.size);
+        font.ttf = file;
+        found = file && nk_software_set_fonts(gui, &font, 1);
+        nk_system_free(file);
+    }
+}
+
+/* Without an owner: an error before the program has a window. */
+static struct nk_system*
+nkp_ask_open_alone(const char *title, struct nkp_question *q)
+{
+    static const struct nk_software_pl format = {4, 16, 8, 0, 24, 0, 0, 0, 0};
+    nk_uint pixel = 0; /* the size is known only with a font */
+    struct nk_software_context *look = nk_software_init(&pixel, 0, 1, 1, 4, format);
+    struct nk_system *p;
+    int width, height;
+    if (!look) return 0;
+    nkp_ask_find_font(look);
+    nkp_ask_measure(&look->ctx, nk_software_get_font(look, 0), q, &width, &height);
+    p = nk_system_open(title, width, height);
+    if (p) nk_software_share_fonts(p->gui, look);
+    nk_software_shutdown(look);
     return p;
 }
 
@@ -179,14 +240,16 @@ nk_system_ask(struct nk_system *owner, const char *title, const char *text,
     struct nkp_question q;
     struct nk_system *p;
     int answer = -1;
-    if (!owner || !text || !buttons || count < 1 ||
+    if (!text || !buttons || count < 1 ||
         count >= NK_MAX_LAYOUT_ROW_TEMPLATE_COLUMNS) return -1;
     memset(&q, 0, sizeof(q));
     q.text = text;
     q.buttons = buttons;
     q.count = count;
-    p = nkp_ask_open(owner, title ? title : "", &q);
+    title = title ? title : "";
+    p = owner ? nkp_ask_open(owner, title, &q) : nkp_ask_open_alone(title, &q);
     if (!p) return -1;
+    nkp_ask_set_look(&p->gui->ctx);
     while (answer < 0) answer = nkp_ask_show(p, &q);
     nk_system_close(p);
     return answer;

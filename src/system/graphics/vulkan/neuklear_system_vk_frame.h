@@ -18,6 +18,7 @@ nkp_vk_close(struct nkp_card *card)
         f->DestroyFramebuffer(v->device, v->picture_target, 0);
         nkp_vk_remove_image(v, &v->picture);
         nkp_vk_remove_buffer(v, &v->copy);
+        nkp_vk_remove_buffer(v, &v->upload_buffer);
         for (i = 0; i < 4; ++i)
             f->DestroyPipeline(v->device, v->pipelines[i / 2][i % 2], 0);
         f->DestroyPipelineLayout(v->device, v->layout, 0);

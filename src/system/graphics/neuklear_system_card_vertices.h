@@ -7,12 +7,6 @@
  * this way it is shown like in a window without a graphics card.
  */
 
-struct nkp_vertex {
-    float at[2];
-    float uv[2];
-    nk_byte color[4]; /* red, green, blue, opacity; not multiplied */
-};
-
 static void
 nkp_start_card(struct nkp_card *card)
 {

@@ -473,16 +473,21 @@ nk_window_is_hovered(const struct nk_context *ctx)
         return nk_input_is_mouse_hovering_rect(&ctx->input, actual_bounds);
     }
 }
-/* Whether the mouse lies in the open list, menu or popup of this window, as it was
- * drawn in the last frame. */
+/* Whether this window had a list, menu or popup in the last frame. */
+NK_LIB nk_bool
+nk_popup_is_open(const struct nk_context *ctx, const struct nk_window *win)
+{
+    const struct nk_popup_state *popup = &win->popup;
+    return popup->win && popup->active && popup->type != NK_PANEL_TOOLTIP &&
+        popup->win->seq + 1 >= ctx->seq && !(win->flags & NK_WINDOW_HIDDEN);
+}
+/* Whether the mouse lies in it, as it was drawn. */
 NK_LIB nk_bool
 nk_popup_is_under_mouse(const struct nk_context *ctx, const struct nk_window *win)
 {
     const struct nk_popup_state *popup = &win->popup;
     struct nk_rect bounds;
-    if (!popup->win || !popup->active || popup->type == NK_PANEL_TOOLTIP ||
-        popup->win->seq + 1 < ctx->seq || (win->flags & NK_WINDOW_HIDDEN))
-        return nk_false;
+    if (!nk_popup_is_open(ctx, win)) return nk_false;
     bounds = popup->win->bounds;
     bounds.h = popup->drawn_h;
     return nk_input_is_mouse_hovering_rect(&ctx->input, bounds);

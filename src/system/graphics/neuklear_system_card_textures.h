@@ -8,6 +8,7 @@ struct nkp_texture {
     struct nkp_texture *next;
     const struct rfb_picture *picture; /* 0: it was released */
     unsigned number; /* of the picture when it was copied */
+    int has_smaller; /* the smaller copies belong to these pixels too */
     nk_handle name; /* its pointer is 0 if the card cannot hold it */
 };
 
@@ -30,29 +31,57 @@ nkp_update_letters(struct nkp_card *card, const struct rfb_atlas *atlas)
 }
 
 /* Colours are multiplied by their opacity, otherwise the invisible pixels at
- * the edge of a picture would shine through when it is stretched. */
-static nk_handle
-nkp_add_picture(struct nkp_card *card, const struct rfb_picture *p)
+ * the edge of a picture would shine through when it is stretched. Returns NULL
+ * without memory. */
+static const nk_byte*
+nkp_get_pixels(struct nkp_card *card, const struct rfb_picture *p)
 {
     const nk_size size = (nk_size)p->width * (nk_size)p->height * 4;
-    nk_byte *rgba = (nk_byte*)malloc(size);
-    nk_handle name = nk_handle_ptr(0);
+    const nk_byte *from = p->pixels;
+    unsigned all = 255;
+    nk_byte *to;
     nk_size i;
-    if (!rgba) return name;
-    for (i = 0; i < size; i += 4) {
-        const unsigned opacity = p->pixels[i+3];
-        if (opacity == 255) { /* often all of them */
-            memcpy(rgba + i, p->pixels + i, 4);
-            continue;
-        }
-        rgba[i] = (nk_byte)rfb_mix(p->pixels[i], 0, opacity);
-        rgba[i+1] = (nk_byte)rfb_mix(p->pixels[i+1], 0, opacity);
-        rgba[i+2] = (nk_byte)rfb_mix(p->pixels[i+2], 0, opacity);
-        rgba[i+3] = (nk_byte)opacity;
+    for (i = 3; i < size; i += 4) all &= from[i];
+    if (all == 255) return from; /* as is usual for a picture that changes */
+    if (card->pixels_room < size) {
+        free(card->pixels);
+        card->pixels = (nk_byte*)malloc(size);
+        card->pixels_room = card->pixels ? size : 0;
     }
-    name = card->call->add_texture(card, rgba, p->width, p->height, 1);
-    free(rgba);
-    return name;
+    to = card->pixels;
+    if (!to) return 0;
+    for (i = 0; i < size; i += 4) {
+        const unsigned opacity = from[i+3];
+        to[i] = (nk_byte)rfb_mix(from[i], 0, opacity);
+        to[i+1] = (nk_byte)rfb_mix(from[i+1], 0, opacity);
+        to[i+2] = (nk_byte)rfb_mix(from[i+2], 0, opacity);
+        to[i+3] = (nk_byte)opacity;
+    }
+    return to;
+}
+
+/* Whether something of the part has fewer pixels than the picture there. */
+static int
+nkp_is_reduced(const struct nkp_card *card, const struct nkp_part *part,
+    int width, int height)
+{
+    const struct nkp_vertex *corners =
+        (const struct nkp_vertex*)nk_buffer_memory_const(&card->corners);
+    const nk_draw_index *order =
+        (const nk_draw_index*)nk_buffer_memory_const(&card->order) + part->first;
+    unsigned i;
+    int side;
+    for (i = 0; i + 2 < part->count; i += 3) {
+        for (side = 0; side < 3; ++side) {
+            const struct nkp_vertex *a = corners + order[i + (unsigned)side];
+            const struct nkp_vertex *b = corners + order[i + (unsigned)(side + 1) % 3];
+            const float x = b->at[0] - a->at[0], y = b->at[1] - a->at[1];
+            const float u = (b->uv[0] - a->uv[0]) * (float)width;
+            const float v = (b->uv[1] - a->uv[1]) * (float)height;
+            if (u * u + v * v > (x * x + y * y) * 1.0001f) return 1;
+        }
+    }
+    return 0;
 }
 
 /* Another picture may get the same address later, so the texture has to be told
@@ -92,27 +121,38 @@ nkp_delete_textures(struct nkp_card *card)
     nkp_delete_forgotten(card);
     if (card->letters.ptr) card->call->remove_texture(card, card->letters);
     card->letters = nk_handle_ptr(0);
+    free(card->pixels);
+    card->pixels = 0;
+    card->pixels_room = 0;
 }
 
-/* The copy of a picture on the card. Its pointer is 0 if there is none. */
+/* The copy of a picture on the card. Its pointer is 0 if there is none. Pictures
+ * that change in every frame get new pixels at the same place, and smaller copies
+ * only where they are needed. */
 static nk_handle
-nkp_find_copy(struct nkp_card *card, const struct rfb_picture *p)
+nkp_find_copy(struct nkp_card *card, const struct rfb_picture *p, int is_reduced)
 {
-    struct nkp_texture *t, *old;
-    for (old = card->textures; old && old->picture != p;) old = old->next;
-    if (old && old->number == p->number) return old->name;
-    t = (struct nkp_texture*)calloc(1, sizeof(*t));
-    if (!t) return old ? old->name : nk_handle_ptr(0);
-    t->picture = p;
-    t->number = p->number;
-    t->name = nkp_add_picture(card, p);
-    if (old && !t->name.ptr) { /* the old view stays, once more in the next frame */
-        free(t);
-        return old->name;
+    struct nkp_texture *t = card->textures;
+    const nk_byte *pixels;
+    while (t && t->picture != p) t = t->next;
+    if (t && t->number == p->number && (t->has_smaller || !is_reduced || !t->name.ptr))
+        return t->name;
+    pixels = nkp_get_pixels(card, p);
+    if (!pixels) return t ? t->name : nk_handle_ptr(0); /* once more in the next frame */
+    if (!t) {
+        t = (struct nkp_texture*)calloc(1, sizeof(*t));
+        if (!t) return nk_handle_ptr(0);
+        t->picture = p;
+        t->next = card->textures;
+        card->textures = t;
     }
-    if (old) old->picture = 0; /* the card may still draw with it */
-    t->next = card->textures;
-    card->textures = t;
+    if (!t->name.ptr) {
+        t->name = card->call->add_texture(card, pixels, p->width, p->height, 1);
+        is_reduced = 1; /* it has all of them */
+    } else if (!card->call->update_texture(card, t->name, pixels, p->width, p->height,
+        is_reduced)) return t->name; /* the old view stays */
+    t->number = p->number;
+    t->has_smaller = is_reduced;
     return t->name;
 }
 
@@ -125,6 +165,7 @@ nkp_find_texture(struct nkp_card *card, const struct nk_software_context *gui,
     part->straight = image.ptr && !p; /* one of the program */
     part->sharp = p && p->sharp;
     if (!image.ptr) part->texture = card->letters;
-    else if (p) part->texture = nkp_find_copy(card, p);
+    else if (p) part->texture = nkp_find_copy(card, p,
+        nkp_is_reduced(card, part, p->width, p->height));
     else part->texture = card->call->find_texture(card, image);
 }

@@ -140,6 +140,42 @@ nk_widget_edit_finished(const struct nk_context *ctx)
     NK_ASSERT(ctx);
     return ctx ? ctx->edit_finished : nk_false;
 }
+/* The visible part of the last element, if the mouse can reach it. */
+NK_INTERN nk_bool
+nk_item_takes_mouse(const struct nk_context *ctx, struct nk_rect *visible)
+{
+    const struct nk_window *win;
+    const struct nk_panel *layout;
+    NK_ASSERT(ctx);
+    if (!ctx || !ctx->current || !ctx->current->layout) return nk_false;
+    win = ctx->current;
+    layout = win->layout;
+    if (layout->item_disabled || win->popup.open || (layout->flags & NK_WINDOW_ROM))
+        return nk_false;
+    nk_unify(visible, &layout->clip, layout->item.x, layout->item.y,
+        layout->item.x + layout->item.w, layout->item.y + layout->item.h);
+    return visible->w > 0 && visible->h > 0;
+}
+NK_API nk_bool
+nk_item_is_hovered(const struct nk_context *ctx)
+{
+    struct nk_rect visible;
+    return nk_item_takes_mouse(ctx, &visible) &&
+        nk_input_is_mouse_hovering_rect(&ctx->input, visible);
+}
+NK_API nk_bool
+nk_item_is_pressed(const struct nk_context *ctx, enum nk_buttons button)
+{
+    struct nk_rect visible;
+    return nk_item_takes_mouse(ctx, &visible) &&
+        nk_input_has_mouse_click_down_in_rect(&ctx->input, button, visible, nk_true);
+}
+NK_API nk_bool
+nk_item_is_changed(const struct nk_context *ctx)
+{
+    NK_ASSERT(ctx);
+    return ctx ? ctx->item_changed : nk_false;
+}
 /* Every element with a value calls this once per frame, also while it is scrolled away.
  * As long as the change goes on it is remembered, in the end it is told once. */
 NK_LIB void
@@ -147,6 +183,7 @@ nk_edit_watch(struct nk_context *ctx, nk_bool changed, nk_bool goes_on)
 {
     struct nk_item *edited = ctx->current->edited;
     struct nk_item *mine = ctx->item_edited;
+    ctx->item_changed = changed;
     if (!goes_on) {
         ctx->edit_finished = changed || mine;
         if (mine) mine->id = 0;

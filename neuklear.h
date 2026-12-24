@@ -3,7 +3,7 @@
  * Single-header ANSI C immediate mode cross-platform GUI library.
  *
  * VERSION:
- *     v5.5.0
+ *     v5.6.0
  *
  * HOMEPAGE:
  *     https://github.com/PanGur25/Neuklear
@@ -844,6 +844,7 @@ NK_API void nk_set_display_bounds(struct nk_context *ctx, struct nk_rect bounds)
  * \ref nk_input_caret  | Tells where text is being typed
  * \ref nk_wants_text_input| Tells whether the keyboard belongs to a text field now
  * \ref nk_wants_mouse  | Tells whether the mouse belongs to the interface now
+ * \ref nk_hold_mouse   | Hides the mouse and keeps it in its place while a camera turns
  * \ref nk_input_compose| Shows text that an input method is still working on
  * \ref nk_input_end    | Ends the input mirroring process by calculating state changes. Don't call any `nk_input_xxx` function referenced above after this call
  */
@@ -1073,6 +1074,27 @@ NK_API nk_bool nk_wants_text_input(const struct nk_context*);
  * \param[in] ctx     | Must point to a previously initialized `nk_context` struct
  */
 NK_API nk_bool nk_wants_mouse(const struct nk_context*);
+
+/**
+ * \brief Hides the mouse and keeps it in its place, to turn a camera without an end
+ *
+ * \details
+ * Call it in every frame as long as it is wanted. In the first frame without the call
+ * the mouse is free again, at the place where it was. Meanwhile
+ * `ctx->input.mouse.delta` tells how far it was moved. The backend has to support
+ * `grab` and `ungrab`, as for dragging the number of `nk_property_int`.
+ *
+ * ```c
+ * nk_image(&ctx, view);
+ * if (nk_item_is_pressed(&ctx, NK_BUTTON_RIGHT)) {
+ *     nk_hold_mouse(&ctx);
+ *     turn_camera(ctx.input.mouse.delta);
+ * }
+ * ```
+ *
+ * \param[in] ctx     | Must point to a previously initialized `nk_context` struct
+ */
+NK_API void nk_hold_mouse(struct nk_context*);
 
 /**
  * \brief Shows text at the text cursor that is not part of the text yet
@@ -3697,6 +3719,39 @@ NK_API nk_bool nk_widget_has_mouse_click_down(const struct nk_context*, enum nk_
  * do not count. An element that is not built any more cannot tell that it was changed.
  */
 NK_API nk_bool nk_widget_edit_finished(const struct nk_context*);
+/**
+ * \brief Whether the mouse is over the last element and belongs to it
+ *
+ * \details
+ * The same for every element, also for an own one that has only called `nk_widget`; after
+ * `nk_group_end` it means the whole group. `nk_widget_is_hovered` asks about the next one.
+ *
+ * ```c
+ * nk_image(ctx, view);
+ * if (nk_item_is_hovered(ctx)) zoom(ctx->input.mouse.scroll_delta.y);
+ * ```
+ *
+ * False for a disabled element, under another window, and as long as a list, menu or
+ * popup of this window is open: also in the frame in which a click closes it, and until
+ * the button of that click is up again.
+ */
+NK_API nk_bool nk_item_is_hovered(const struct nk_context*);
+/**
+ * \brief Whether a mouse button is held down that was pressed on the last element
+ *
+ * \details
+ * It stays true wherever the mouse goes, until the button is up. The click itself is
+ * `nk_item_is_hovered(ctx) && nk_input_is_mouse_pressed(&ctx->input, button)`.
+ */
+NK_API nk_bool nk_item_is_pressed(const struct nk_context*, enum nk_buttons);
+/**
+ * \brief Whether the user has changed the last value in this frame
+ *
+ * \details
+ * During a drag or while typing in every frame with a new value, at the end of it ask
+ * `nk_widget_edit_finished`. Changes made by the program do not count.
+ */
+NK_API nk_bool nk_item_is_changed(const struct nk_context*);
 NK_API void nk_spacing(struct nk_context*, int cols);
 NK_API void nk_widget_disable_begin(struct nk_context* ctx);
 NK_API void nk_widget_disable_end(struct nk_context* ctx);
@@ -6753,6 +6808,8 @@ struct nk_panel {
     nk_hash scope; /**< goes into the numbers of the elements */
     struct nk_rect close_button, minimize_button; /**< in the header, without width: none */
     nk_hash own_scope; /**< the same without trees and nk_id_push */
+    struct nk_rect item; /**< the last element, see nk_item_is_hovered; without width: none */
+    nk_bool item_disabled;
 };
 
 /*==============================================================
@@ -6789,6 +6846,7 @@ struct nk_popup_state {
     float drawn_h; /**< height of what was drawn, a dynamic popup is smaller than its bounds */
     float last_h; /**< last frame's content height; used to flip without a gap */
     nk_bool pinned_up; /**< keep drop-up once chosen so expand/collapse does not jump */
+    nk_bool open; /**< a list, menu or popup is there; known at the same time as */
     nk_bool under_mouse; /**< at the start of the frame; while a button is held, when it went down */
 };
 
@@ -6813,6 +6871,7 @@ struct nk_property_state {
     int select_start;
     int select_end;
     int state;
+    float drag_rest; /**< moved, but not yet enough for the next whole number */
     int prev_state;
     struct nk_item prev_item;
     char prev_buffer[NK_MAX_NUMBER_BUFFER];
@@ -7046,6 +7105,7 @@ struct nk_context {
     nk_bool keeps_tab, keeps_tab_found; /**< the field takes Tab for itself */
     nk_bool keeps_enter, keeps_enter_found; /**< the same for Enter */
     nk_bool wants_mouse, mouse_held;
+    nk_bool holds_mouse, holds_mouse_found; /**< see nk_hold_mouse */
     nk_bool keep_text; /**< nobody could take it yet */
 
     /** the element built last, the name for the next one and the parts */
@@ -7053,6 +7113,7 @@ struct nk_context {
     nk_bool item_named;
     struct nk_item *item_edited; /**< its place in `edited` of the window, if it has one */
     nk_bool edit_finished;       /**< see nk_widget_edit_finished */
+    nk_bool item_changed;        /**< see nk_item_is_changed */
     const void *item_address; /**< of a value that is passed on as a copy */
     nk_hash scopes[NK_ID_STACK_SIZE];
     int scope_count;
@@ -7667,7 +7728,9 @@ enum nk_window_insert_location {
 };
 NK_LIB void *nk_create_window(struct nk_context *ctx);
 NK_LIB void nk_remove_window(struct nk_context*, struct nk_window*);
+NK_LIB void nk_input_end_hold(struct nk_context*);
 NK_LIB nk_bool nk_window_is_under_mouse(const struct nk_context *ctx, const struct nk_window *win);
+NK_LIB nk_bool nk_popup_is_open(const struct nk_context*, const struct nk_window*);
 NK_LIB nk_bool nk_popup_is_under_mouse(const struct nk_context*, const struct nk_window*);
 NK_LIB void nk_free_window(struct nk_context *ctx, struct nk_window *win);
 NK_LIB struct nk_window *nk_find_window(const struct nk_context *ctx, nk_hash hash, const char *name);
@@ -7940,6 +8003,7 @@ struct nk_property_variant {
     union nk_property min_value;
     union nk_property max_value;
     union nk_property step;
+    float rest; /* what a drag has moved, but is less than one of a whole number */
 };
 NK_LIB struct nk_property_variant nk_property_variant_int(int value, int min_value, int max_value, int step);
 NK_LIB struct nk_property_variant nk_property_variant_float(float value, float min_value, float max_value, float step);
@@ -20069,12 +20133,35 @@ nk_input_find_mouse(struct nk_context *ctx)
         struct nk_window *win;
         ctx->wants_mouse = nk_false;
         for (win = ctx->begin; win; win = win->next) {
+            win->popup.open = nk_popup_is_open(ctx, win);
             win->popup.under_mouse = nk_popup_is_under_mouse(ctx, win);
             if (!(win->flags & NK_WINDOW_NO_INPUT) && nk_window_is_under_mouse(ctx, win))
                 ctx->wants_mouse = nk_true;
         }
     }
     ctx->mouse_held = held;
+}
+NK_API void
+nk_hold_mouse(struct nk_context *ctx)
+{
+    struct nk_mouse *mouse;
+    NK_ASSERT(ctx);
+    if (!ctx) return;
+    mouse = &ctx->input.mouse;
+    ctx->holds_mouse_found = nk_true;
+    if (!mouse->grabbed) mouse->grab = mouse->grabbed = nk_true;
+}
+/* At the end of a frame: nobody has asked for the mouse again. */
+NK_LIB void
+nk_input_end_hold(struct nk_context *ctx)
+{
+    struct nk_mouse *mouse = &ctx->input.mouse;
+    if (ctx->holds_mouse && !ctx->holds_mouse_found) {
+        mouse->grab = mouse->grabbed = nk_false;
+        mouse->ungrab = nk_true;
+    }
+    ctx->holds_mouse = ctx->holds_mouse_found;
+    ctx->holds_mouse_found = nk_false;
 }
 NK_API void
 nk_input_end(struct nk_context *ctx)
@@ -26029,6 +26116,7 @@ nk_clear(struct nk_context *ctx)
     ctx->scope_count = 0;
     nk_focus_forget(ctx);
     nk_hotkey_end(ctx);
+    nk_input_end_hold(ctx);
     if (!ctx->has_caret) ctx->composing_len = 0;
     ctx->memory.calls = 0;
     ctx->last_widget_state = 0;
@@ -26528,7 +26616,7 @@ nk_item_data(struct nk_context *ctx, const void *data, int len)
         nk_id_hash(data, len, nk_id_scope(ctx));
     ctx->next_id = 0;
     ctx->item_edited = 0;
-    ctx->edit_finished = nk_false;
+    ctx->edit_finished = ctx->item_changed = nk_false;
     if (ctx->current) {
         struct nk_item *edited = ctx->current->edited;
         const nk_bool first = nk_item_find(&edited[0], ctx->item_id);
@@ -28578,16 +28666,21 @@ nk_window_is_hovered(const struct nk_context *ctx)
         return nk_input_is_mouse_hovering_rect(&ctx->input, actual_bounds);
     }
 }
-/* Whether the mouse lies in the open list, menu or popup of this window, as it was
- * drawn in the last frame. */
+/* Whether this window had a list, menu or popup in the last frame. */
+NK_LIB nk_bool
+nk_popup_is_open(const struct nk_context *ctx, const struct nk_window *win)
+{
+    const struct nk_popup_state *popup = &win->popup;
+    return popup->win && popup->active && popup->type != NK_PANEL_TOOLTIP &&
+        popup->win->seq + 1 >= ctx->seq && !(win->flags & NK_WINDOW_HIDDEN);
+}
+/* Whether the mouse lies in it, as it was drawn. */
 NK_LIB nk_bool
 nk_popup_is_under_mouse(const struct nk_context *ctx, const struct nk_window *win)
 {
     const struct nk_popup_state *popup = &win->popup;
     struct nk_rect bounds;
-    if (!popup->win || !popup->active || popup->type == NK_PANEL_TOOLTIP ||
-        popup->win->seq + 1 < ctx->seq || (win->flags & NK_WINDOW_HIDDEN))
-        return nk_false;
+    if (!nk_popup_is_open(ctx, win)) return nk_false;
     bounds = popup->win->bounds;
     bounds.h = popup->drawn_h;
     return nk_input_is_mouse_hovering_rect(&ctx->input, bounds);
@@ -30117,6 +30210,8 @@ nk_panel_alloc_space(struct nk_rect *bounds, const struct nk_context *ctx)
     /* calculate widget position and size */
     nk_layout_widget_space(bounds, ctx, win, nk_true);
     layout->row.index++;
+    layout->item = *bounds;
+    layout->item_disabled = win->widgets_disabled;
 }
 NK_LIB void
 nk_layout_peek(struct nk_rect *bounds, const struct nk_context *ctx)
@@ -31491,6 +31586,42 @@ nk_widget_edit_finished(const struct nk_context *ctx)
     NK_ASSERT(ctx);
     return ctx ? ctx->edit_finished : nk_false;
 }
+/* The visible part of the last element, if the mouse can reach it. */
+NK_INTERN nk_bool
+nk_item_takes_mouse(const struct nk_context *ctx, struct nk_rect *visible)
+{
+    const struct nk_window *win;
+    const struct nk_panel *layout;
+    NK_ASSERT(ctx);
+    if (!ctx || !ctx->current || !ctx->current->layout) return nk_false;
+    win = ctx->current;
+    layout = win->layout;
+    if (layout->item_disabled || win->popup.open || (layout->flags & NK_WINDOW_ROM))
+        return nk_false;
+    nk_unify(visible, &layout->clip, layout->item.x, layout->item.y,
+        layout->item.x + layout->item.w, layout->item.y + layout->item.h);
+    return visible->w > 0 && visible->h > 0;
+}
+NK_API nk_bool
+nk_item_is_hovered(const struct nk_context *ctx)
+{
+    struct nk_rect visible;
+    return nk_item_takes_mouse(ctx, &visible) &&
+        nk_input_is_mouse_hovering_rect(&ctx->input, visible);
+}
+NK_API nk_bool
+nk_item_is_pressed(const struct nk_context *ctx, enum nk_buttons button)
+{
+    struct nk_rect visible;
+    return nk_item_takes_mouse(ctx, &visible) &&
+        nk_input_has_mouse_click_down_in_rect(&ctx->input, button, visible, nk_true);
+}
+NK_API nk_bool
+nk_item_is_changed(const struct nk_context *ctx)
+{
+    NK_ASSERT(ctx);
+    return ctx ? ctx->item_changed : nk_false;
+}
 /* Every element with a value calls this once per frame, also while it is scrolled away.
  * As long as the change goes on it is remembered, in the end it is told once. */
 NK_LIB void
@@ -31498,6 +31629,7 @@ nk_edit_watch(struct nk_context *ctx, nk_bool changed, nk_bool goes_on)
 {
     struct nk_item *edited = ctx->current->edited;
     struct nk_item *mine = ctx->item_edited;
+    ctx->item_changed = changed;
     if (!goes_on) {
         ctx->edit_finished = changed || mine;
         if (mine) mine->id = 0;
@@ -33807,7 +33939,7 @@ nk_check_text(struct nk_context *ctx, const char *text, int len, nk_bool active)
     in = (state == NK_WIDGET_ROM || state == NK_WIDGET_DISABLED || layout->flags & NK_WINDOW_ROM) ? 0 : &ctx->input;
     nk_do_toggle(&ctx->last_widget_state, &win->buffer, bounds, &active,
         text, len, NK_TOGGLE_CHECK, &style->checkbox, in, style->font, NK_WIDGET_LEFT, NK_TEXT_LEFT);
-    ctx->edit_finished = active != old;
+    nk_edit_watch(ctx, active != old, nk_false);
     return active;
 }
 NK_API nk_bool
@@ -33839,7 +33971,7 @@ nk_check_text_align(struct nk_context *ctx, const char *text, int len, nk_bool a
     in = (state == NK_WIDGET_ROM || state == NK_WIDGET_DISABLED || layout->flags & NK_WINDOW_ROM) ? 0 : &ctx->input;
     nk_do_toggle(&ctx->last_widget_state, &win->buffer, bounds, &active,
         text, len, NK_TOGGLE_CHECK, &style->checkbox, in, style->font, widget_alignment, text_alignment);
-    ctx->edit_finished = active != old;
+    nk_edit_watch(ctx, active != old, nk_false);
     return active;
 }
 NK_API unsigned int
@@ -33954,7 +34086,7 @@ nk_option_text(struct nk_context *ctx, const char *text, int len, nk_bool is_act
     in = (state == NK_WIDGET_ROM || state == NK_WIDGET_DISABLED || layout->flags & NK_WINDOW_ROM) ? 0 : &ctx->input;
     nk_do_toggle(&ctx->last_widget_state, &win->buffer, bounds, &is_active,
         text, len, NK_TOGGLE_OPTION, &style->option, in, style->font, NK_WIDGET_LEFT, NK_TEXT_LEFT);
-    ctx->edit_finished = is_active && !old; /* once more is no other choice */
+    nk_edit_watch(ctx, is_active && !old, nk_false); /* once more is no other choice */
     return is_active;
 }
 NK_API nk_bool
@@ -33986,7 +34118,7 @@ nk_option_text_align(struct nk_context *ctx, const char *text, int len, nk_bool 
     in = (state == NK_WIDGET_ROM || state == NK_WIDGET_DISABLED || layout->flags & NK_WINDOW_ROM) ? 0 : &ctx->input;
     nk_do_toggle(&ctx->last_widget_state, &win->buffer, bounds, &is_active,
         text, len, NK_TOGGLE_OPTION, &style->option, in, style->font, widget_alignment, text_alignment);
-    ctx->edit_finished = is_active && !old; /* once more is no other choice */
+    nk_edit_watch(ctx, is_active && !old, nk_false); /* once more is no other choice */
     return is_active;
 }
 NK_API nk_bool
@@ -34261,7 +34393,7 @@ nk_selectable_text(struct nk_context *ctx, const char *str, int len,
     in = (state == NK_WIDGET_ROM || state == NK_WIDGET_DISABLED || layout->flags & NK_WINDOW_ROM) ? 0 : &ctx->input;
     if (nk_do_selectable(&ctx->last_widget_state, &win->buffer, bounds,
                 str, len, align, value, &style->selectable, in, style->font)) pressed = nk_true;
-    ctx->edit_finished = *value != old;
+    nk_edit_watch(ctx, *value != old, nk_false);
     return pressed;
 }
 NK_API nk_bool
@@ -34296,7 +34428,7 @@ nk_selectable_image_text(struct nk_context *ctx, struct nk_image img,
     in = (state == NK_WIDGET_ROM || state == NK_WIDGET_DISABLED || layout->flags & NK_WINDOW_ROM) ? 0 : &ctx->input;
     if (nk_do_selectable_image(&ctx->last_widget_state, &win->buffer, bounds,
                 str, len, align, value, &img, &style->selectable, in, style->font)) pressed = nk_true;
-    ctx->edit_finished = *value != old;
+    nk_edit_watch(ctx, *value != old, nk_false);
     return pressed;
 }
 NK_API nk_bool
@@ -34331,7 +34463,7 @@ nk_selectable_symbol_text(struct nk_context *ctx, enum nk_symbol_type sym,
     in = (state == NK_WIDGET_ROM || state == NK_WIDGET_DISABLED || layout->flags & NK_WINDOW_ROM) ? 0 : &ctx->input;
     if (nk_do_selectable_symbol(&ctx->last_widget_state, &win->buffer, bounds,
                 str, len, align, value, sym, &style->selectable, in, style->font)) pressed = nk_true;
-    ctx->edit_finished = *value != old;
+    nk_edit_watch(ctx, *value != old, nk_false);
     return pressed;
 }
 NK_API nk_bool
@@ -34415,7 +34547,9 @@ nk_slider_behavior(nk_flags *state, struct nk_rect *logical_cursor,
             slider_value = NK_CLAMP(slider_min, slider_value, slider_max);
             ratio = (slider_value - slider_min)/slider_step;
             logical_cursor->x = bounds.x + (logical_cursor->w * ratio);
-            in->mouse.buttons[NK_BUTTON_LEFT].clicked_pos.x = logical_cursor->x;
+            /* the largest value lies at the edge, just beside the slider */
+            in->mouse.buttons[NK_BUTTON_LEFT].clicked_pos.x =
+                NK_MIN(logical_cursor->x, bounds.x + bounds.w - 1);
         }
     }
 
@@ -37454,6 +37588,8 @@ nk_drag_behavior(nk_flags *state, const struct nk_input *in,
         switch (variant->kind) {
         default: break;
         case NK_PROPERTY_INT:
+            delta += variant->rest; /* a slow mouse moves less than one per frame */
+            variant->rest = delta - (float)(int)delta;
             variant->value.i = variant->value.i + (int)delta;
             variant->value.i = NK_CLAMP(variant->min_value.i, variant->value.i, variant->max_value.i);
             break;
@@ -37725,6 +37861,7 @@ nk_property_variant_int(int value, int min_value, int max_value, int step)
     result.min_value.i = min_value;
     result.max_value.i = max_value;
     result.step.i = step;
+    result.rest = 0;
     return result;
 }
 NK_LIB struct nk_property_variant
@@ -37736,6 +37873,7 @@ nk_property_variant_float(float value, float min_value, float max_value, float s
     result.min_value.f = min_value;
     result.max_value.f = max_value;
     result.step.f = step;
+    result.rest = 0;
     return result;
 }
 NK_LIB struct nk_property_variant
@@ -37748,6 +37886,7 @@ nk_property_variant_double(double value, double min_value, double max_value,
     result.min_value.d = min_value;
     result.max_value.d = max_value;
     result.step.d = step;
+    result.rest = 0;
     return result;
 }
 NK_INTERN nk_bool
@@ -37855,10 +37994,12 @@ nk_property(struct nk_context *ctx, const char *name, struct nk_property_variant
     in = ((s == NK_WIDGET_ROM && !win->property.active && !begin) ||
         layout->flags & NK_WINDOW_ROM || s == NK_WIDGET_DISABLED) ? 0 : &ctx->input;
     if (begin && in) *state = NK_PROPERTY_BEGIN;
+    variant->rest = *state == NK_PROPERTY_DRAG ? win->property.drag_rest : 0;
     nk_do_property(&ctx->last_widget_state, &win->buffer, bounds, name,
         variant, inc_per_pixel, buffer, len, state, cursor, select_begin,
         select_end, &style->property, filter, in, style->font, &ctx->text_edit,
         ctx->button_behavior);
+    if (*state == NK_PROPERTY_DRAG) win->property.drag_rest = variant->rest;
     if (begin && in) { /* the first letter replaces the old number */
         *select_begin = 0;
         *select_end = *len;
@@ -39386,7 +39527,7 @@ nk_combo(struct nk_context *ctx, const char *const *items, int count,
         }
         nk_combo_end(ctx);
     }
-    ctx->edit_finished = selected != old;
+    nk_edit_watch(ctx, selected != old, nk_false);
     return selected;
 }
 NK_API int
@@ -39434,7 +39575,7 @@ nk_combo_separator(struct nk_context *ctx, const char *items_separated_by_separa
         }
         nk_combo_end(ctx);
     }
-    ctx->edit_finished = selected != old;
+    nk_edit_watch(ctx, selected != old, nk_false);
     return selected;
 }
 NK_API int
@@ -39472,7 +39613,7 @@ nk_combo_callback(struct nk_context *ctx, void(*item_getter)(void*, int, const c
         }
         nk_combo_end(ctx);
     }
-    ctx->edit_finished = selected != old;
+    nk_edit_watch(ctx, selected != old, nk_false);
     return selected;
 }
 NK_API nk_bool

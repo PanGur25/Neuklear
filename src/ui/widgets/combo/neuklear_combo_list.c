@@ -82,7 +82,7 @@ nk_combo(struct nk_context *ctx, const char *const *items, int count,
         }
         nk_combo_end(ctx);
     }
-    ctx->edit_finished = selected != old;
+    nk_edit_watch(ctx, selected != old, nk_false);
     return selected;
 }
 NK_API int
@@ -130,7 +130,7 @@ nk_combo_separator(struct nk_context *ctx, const char *items_separated_by_separa
         }
         nk_combo_end(ctx);
     }
-    ctx->edit_finished = selected != old;
+    nk_edit_watch(ctx, selected != old, nk_false);
     return selected;
 }
 NK_API int
@@ -168,7 +168,7 @@ nk_combo_callback(struct nk_context *ctx, void(*item_getter)(void*, int, const c
         }
         nk_combo_end(ctx);
     }
-    ctx->edit_finished = selected != old;
+    nk_edit_watch(ctx, selected != old, nk_false);
     return selected;
 }
 NK_API nk_bool

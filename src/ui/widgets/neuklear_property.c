@@ -73,6 +73,8 @@ nk_drag_behavior(nk_flags *state, const struct nk_input *in,
         switch (variant->kind) {
         default: break;
         case NK_PROPERTY_INT:
+            delta += variant->rest; /* a slow mouse moves less than one per frame */
+            variant->rest = delta - (float)(int)delta;
             variant->value.i = variant->value.i + (int)delta;
             variant->value.i = NK_CLAMP(variant->min_value.i, variant->value.i, variant->max_value.i);
             break;
@@ -344,6 +346,7 @@ nk_property_variant_int(int value, int min_value, int max_value, int step)
     result.min_value.i = min_value;
     result.max_value.i = max_value;
     result.step.i = step;
+    result.rest = 0;
     return result;
 }
 NK_LIB struct nk_property_variant
@@ -355,6 +358,7 @@ nk_property_variant_float(float value, float min_value, float max_value, float s
     result.min_value.f = min_value;
     result.max_value.f = max_value;
     result.step.f = step;
+    result.rest = 0;
     return result;
 }
 NK_LIB struct nk_property_variant
@@ -367,6 +371,7 @@ nk_property_variant_double(double value, double min_value, double max_value,
     result.min_value.d = min_value;
     result.max_value.d = max_value;
     result.step.d = step;
+    result.rest = 0;
     return result;
 }
 NK_INTERN nk_bool
@@ -474,10 +479,12 @@ nk_property(struct nk_context *ctx, const char *name, struct nk_property_variant
     in = ((s == NK_WIDGET_ROM && !win->property.active && !begin) ||
         layout->flags & NK_WINDOW_ROM || s == NK_WIDGET_DISABLED) ? 0 : &ctx->input;
     if (begin && in) *state = NK_PROPERTY_BEGIN;
+    variant->rest = *state == NK_PROPERTY_DRAG ? win->property.drag_rest : 0;
     nk_do_property(&ctx->last_widget_state, &win->buffer, bounds, name,
         variant, inc_per_pixel, buffer, len, state, cursor, select_begin,
         select_end, &style->property, filter, in, style->font, &ctx->text_edit,
         ctx->button_behavior);
+    if (*state == NK_PROPERTY_DRAG) win->property.drag_rest = variant->rest;
     if (begin && in) { /* the first letter replaces the old number */
         *select_begin = 0;
         *select_end = *len;

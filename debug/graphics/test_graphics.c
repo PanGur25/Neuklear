@@ -263,8 +263,9 @@ test_changing_image(void)
     enum { W = 1280, H = 720, FRAMES = 30 };
     static nk_byte rgba[W * H * 4], part[40 * 40 * 4];
     struct nk_image image;
+    nk_handle name = nk_handle_ptr(0);
     double time = 0;
-    int i;
+    int i, count = 0;
     memset(rgba, 255, sizeof(rgba));
     image = nk_system_add_image(window, rgba, W, H);
     for (i = 0; i < FRAMES; ++i) {
@@ -289,7 +290,10 @@ test_changing_image(void)
             WIDTH * 4, 0, 0, nk_rgb(BACK_R, BACK_G, BACK_B));
         time += nk_system_time() - start;
         CHECK((unsigned)at(by_card, 100, 60) == want && (unsigned)at(by_card, 300, 60) == want);
-        CHECK(count_textures() <= 2); /* the new one and the last one */
+        /* it stays the same one, with new pixels */
+        if (!i) { count = count_textures(); name = window_card()->textures->name; }
+        CHECK(count_textures() == count);
+        CHECK(window_card()->textures->name.ptr == name.ptr);
         end_frame();
     }
     printf("  changing %d x %d: %.2f ms a frame\n", (int)W, (int)H, time * 1000 / FRAMES);
@@ -311,6 +315,40 @@ test_changing_image(void)
         CHECK(at(by_card, 80, 40) == 0xFF0000);
         end_frame();
     }
+    nk_system_remove_image(window, image);
+}
+
+/* The smaller copies are made only when somebody needs them: a changed picture is
+ * shown in its own size first, then reduced, then both ways, also half transparent. */
+static void
+test_changing_sizes(void)
+{
+    enum { W = 200, H = 120, FRAMES = 12 };
+    static nk_byte rgba[W * H * 4];
+    struct nk_image image;
+    int i, n;
+    memset(rgba, 255, sizeof(rgba));
+    image = nk_system_add_image(window, rgba, W, H);
+    for (i = 0; i < FRAMES; ++i) {
+        struct nk_command_buffer *b;
+        if (i % 3 != 1) { /* in between the old pixels are shown in another size */
+            for (n = 0; n < W * H; ++n) {
+                rgba[n*4] = (nk_byte)(i * 20);
+                rgba[n*4+1] = (nk_byte)(n % W);
+                rgba[n*4+2] = (nk_byte)(255 - i * 20);
+                rgba[n*4+3] = (nk_byte)(i < FRAMES / 2 ? 255 : 100 + n / W);
+            }
+            CHECK(nk_system_update_image(window, image, rgba, 0, 0, W, H));
+        }
+        b = begin_canvas();
+        if (i % 3 != 1) nk_draw_image(b, nk_rect(20, 20, W, H), &image, nk_white);
+        if (i % 3 != 0) nk_draw_image(b, nk_rect(300, 20, W / 4, H / 4), &image, nk_white);
+        end_canvas();
+        draw_both(0, 0);
+        compare("changing sizes");
+        end_frame();
+    }
+    way->check();
     nk_system_remove_image(window, image);
 }
 
@@ -401,6 +439,7 @@ test_images(void)
     nk_system_remove_image(window, second);
 
     test_changing_image();
+    test_changing_sizes();
     test_sharp_image();
 
     /* a texture that belongs to the program */

@@ -260,7 +260,8 @@ them at the end as `SKIPPED`; Windows is asked for it, not Neuklear. `NEUKLEAR_O
 a folder with another `opengl32.dll`, for example [Mesa](https://mesa3d.org), which draws
 with the processor. The files are copied only beside the test programs. With
 `NEUKLEAR_TEST_OPENGL` set to a part of its name the run fails when it gets another OpenGL.
-GitHub runs both: with Mesa and without any driver.
+GitHub runs both: with Mesa and without any driver. On Linux `debug/test_opengl_refused.c`
+checks what happens when the driver refuses the wanted version.
 
 ```bat
 set NEUKLEAR_OPENGL=C:\mesa\x64
@@ -500,6 +501,14 @@ nk_focus_default(ctx, nk_id(ctx, "Save"));
 /* once for the whole drag: one step for undo */
 nk_slider_float(ctx, 0, &volume, 1, 0.01f);
 if (nk_widget_edit_finished(ctx)) add_undo_step();
+
+/* the last element, here a view of the program: it takes the mouse while the button is held */
+nk_image(ctx, view);
+if (nk_item_is_hovered(ctx)) zoom(in->mouse.scroll_delta.y);
+if (nk_item_is_pressed(ctx, NK_BUTTON_RIGHT)) {
+    nk_hold_mouse(ctx);
+    turn_camera(in->mouse.delta);
+}
 
 /* equal rows: each has numbers of its own */
 nk_id_push_int(ctx, row);

@@ -137,6 +137,19 @@ nkp_gl_add_texture(struct nkp_card *card, const nk_byte *rgba, int width,
     return nk_handle_id((int)name);
 }
 
+static int
+nkp_gl_update_texture(struct nkp_card *card, nk_handle texture, const nk_byte *rgba,
+    int width, int height, int with_smaller)
+{
+    const struct nkp_gl_functions *f = &((struct nkp_gl*)card)->call;
+    f->BindTexture(NKP_GL_TEXTURE_2D, (unsigned)texture.id);
+    f->PixelStorei(NKP_GL_UNPACK_ROW_LENGTH, 0);
+    f->TexSubImage2D(NKP_GL_TEXTURE_2D, 0, 0, 0, width, height, NKP_GL_RGBA,
+        NKP_GL_UNSIGNED_BYTE, rgba);
+    if (with_smaller) f->GenerateMipmap(NKP_GL_TEXTURE_2D);
+    return 1;
+}
+
 static void
 nkp_gl_remove_texture(struct nkp_card *card, nk_handle texture)
 {

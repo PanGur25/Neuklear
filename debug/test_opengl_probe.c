@@ -107,7 +107,7 @@ test_real(const char *what, int major, int minor, int profile)
     printf("real, %s: %s\n", what, reason);
     CHECK(answer == GL_PROBE_MISSING);
     /* without a driver the version alone decides, a driver has to refuse by name */
-    if (f.can_ask && f.major >= major)
+    if (f.can_ask && !f.generic)
         CHECK((f.error & 0xffff) == (DWORD)(profile == GL_CORE ? 0x2095 : 0x2096));
 }
 

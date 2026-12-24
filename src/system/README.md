@@ -136,6 +136,8 @@ static const char *const buttons[] = {"Save", "Don't save", "Cancel"};
 if (nk_system_ask(p, "Editor", "Save the changes?", buttons, 3) == 0) save();
 ```
 
+With NULL instead of `p` it needs no window: for an error before the program has one.
+
 On Linux the window manager keeps the order of the windows; one that ignores the usual hints
 may do it differently, but the owner does not take the input there either. On macOS the
 window also moves along with its owner, as is usual there.
@@ -148,7 +150,7 @@ green, blue and opacity. Reading a file is up to the program, see
 
 `nk_system_update_image()` puts new pixels into a picture or a part of it, for a map, small
 views of files or the frame of a game. The `struct nk_image` stays valid, no new memory is
-needed, and it can be done in every frame: 1280 x 720 pixels take 4 to 8 ms with a
+needed, and it can be done in every frame: 1280 x 720 pixels take 2 to 5 ms with a
 graphics card. The size of a picture never changes; for another one add a new picture and
 remove the old one. If the call fails, the old picture stays.
 

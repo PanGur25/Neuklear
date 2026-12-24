@@ -6,6 +6,29 @@ All notable changes of Neuklear. The form follows
 
 ## [Unreleased]
 
+## [5.6.0] - 2026-12-24
+
+### Added
+
+- Questions to the last element, the same for every kind and also for an own one:
+  `nk_item_is_hovered()`, `nk_item_is_pressed()` for any mouse button until it is up, and
+  `nk_item_is_changed()`. An open list or menu keeps the mouse from the elements of its
+  window, also in the frame in which a click closes it.
+- `nk_hold_mouse()` hides the mouse and keeps it in its place as long as it is called in every
+  frame, to turn a camera without an end.
+- `nk_system_ask()` also works without an owner, for an error before the program has a
+  window. It takes a usual font of the system then, with Cyrillic letters.
+- `debug/test_opengl_refused.c` checks on Linux what happens when a real driver refuses the
+  wanted OpenGL. GitHub runs it with every change.
+
+### Fixed
+
+- A whole number stood still when it was dragged slowly (`nk_property_int()`): the part of the
+  movement that is less than one was lost in every frame.
+- A picture that changes in every frame got a new texture each time. Now the same one gets
+  new pixels, with OpenGL, Direct3D and Vulkan, and the smaller copies are made only when the
+  picture is shown reduced. The processor has up to four times less to do.
+
 ## [5.5.0] - 2026-12-24
 
 ### Added

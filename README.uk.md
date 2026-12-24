@@ -267,7 +267,8 @@ nk_end(ctx);
 папку з іншою `opengl32.dll`, наприклад [Mesa](https://mesa3d.org), яка малює процесором.
 Файли копіюються лише до тестових програм. Якщо `NEUKLEAR_TEST_OPENGL` містить частину
 назви, запуск з іншим OpenGL завершиться збоєм. GitHub робить обидва запуски: з Mesa і
-зовсім без драйвера.
+зовсім без драйвера. На Linux `debug/test_opengl_refused.c` перевіряє, що буде,
+коли драйвер відмовляє в потрібній версії.
 
 ```bat
 set NEUKLEAR_OPENGL=C:\mesa\x64
@@ -504,6 +505,14 @@ nk_focus_default(ctx, nk_id(ctx, "Save"));
 /* один раз на все перетягування: один крок для скасування */
 nk_slider_float(ctx, 0, &volume, 1, 0.01f);
 if (nk_widget_edit_finished(ctx)) add_undo_step();
+
+/* останній елемент, тут вид програми: він забирає мишу, поки тримають кнопку */
+nk_image(ctx, view);
+if (nk_item_is_hovered(ctx)) zoom(in->mouse.scroll_delta.y);
+if (nk_item_is_pressed(ctx, NK_BUTTON_RIGHT)) {
+    nk_hold_mouse(ctx);
+    turn_camera(in->mouse.delta);
+}
 
 /* однакові рядки: кожен має власні номери */
 nk_id_push_int(ctx, row);

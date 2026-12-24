@@ -34,6 +34,7 @@ nkp_d3d12_close(struct nkp_card *card)
     for (i = 0; i < NKP_D3D12_FRAMES; ++i) nkp_d3d12_remove_place(&d->frames[i]);
     nkp_d3d12_remove_place(&d->aside);
     nkp_d3d12_remove_buffer(&d->copy);
+    nkp_d3d12_remove_buffer(&d->upload);
     NKP_RELEASE(d->picture);
     nkp_d3d12_remove_targets(d);
     for (i = 0; i < 4; ++i) NKP_RELEASE(d->pipelines[i / 2][i % 2]);

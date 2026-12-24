@@ -13,6 +13,7 @@ nkp_d3d9_close(struct nkp_card *card)
     NKP_RELEASE(d->picture);
     NKP_RELEASE(d->copy);
     NKP_RELEASE(d->corners);
+    NKP_RELEASE(d->source);
     NKP_RELEASE(d->order);
     NKP_RELEASE(d->pixels[0]);
     NKP_RELEASE(d->pixels[1]);

@@ -227,7 +227,7 @@ nk_selectable_text(struct nk_context *ctx, const char *str, int len,
     in = (state == NK_WIDGET_ROM || state == NK_WIDGET_DISABLED || layout->flags & NK_WINDOW_ROM) ? 0 : &ctx->input;
     if (nk_do_selectable(&ctx->last_widget_state, &win->buffer, bounds,
                 str, len, align, value, &style->selectable, in, style->font)) pressed = nk_true;
-    ctx->edit_finished = *value != old;
+    nk_edit_watch(ctx, *value != old, nk_false);
     return pressed;
 }
 NK_API nk_bool
@@ -262,7 +262,7 @@ nk_selectable_image_text(struct nk_context *ctx, struct nk_image img,
     in = (state == NK_WIDGET_ROM || state == NK_WIDGET_DISABLED || layout->flags & NK_WINDOW_ROM) ? 0 : &ctx->input;
     if (nk_do_selectable_image(&ctx->last_widget_state, &win->buffer, bounds,
                 str, len, align, value, &img, &style->selectable, in, style->font)) pressed = nk_true;
-    ctx->edit_finished = *value != old;
+    nk_edit_watch(ctx, *value != old, nk_false);
     return pressed;
 }
 NK_API nk_bool
@@ -297,7 +297,7 @@ nk_selectable_symbol_text(struct nk_context *ctx, enum nk_symbol_type sym,
     in = (state == NK_WIDGET_ROM || state == NK_WIDGET_DISABLED || layout->flags & NK_WINDOW_ROM) ? 0 : &ctx->input;
     if (nk_do_selectable_symbol(&ctx->last_widget_state, &win->buffer, bounds,
                 str, len, align, value, sym, &style->selectable, in, style->font)) pressed = nk_true;
-    ctx->edit_finished = *value != old;
+    nk_edit_watch(ctx, *value != old, nk_false);
     return pressed;
 }
 NK_API nk_bool

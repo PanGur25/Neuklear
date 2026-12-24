@@ -469,7 +469,7 @@ test_ask(void)
     struct nk_system *p;
     int i, width, height, wide, high;
 
-    CHECK(nk_system_ask(0, "a", "b", answers, 3) == -1);
+    CHECK(nk_system_ask(0, "a", "b", answers, 0) == -1);
     CHECK(nk_system_ask(windows[0], "a", "b", answers, 0) == -1);
 
     /* the colours of a moment stay with the owner */
@@ -541,6 +541,34 @@ test_ask(void)
     frames(3);
 }
 
+/* The same without an owner. */
+static void
+test_ask_without_owner(void)
+{
+    struct nk_system *p;
+    const struct nk_user_font *f;
+    int width, height;
+    memset(&asked, 0, sizeof(asked));
+    asked.text = "\xD0\x9F\xD0\xBE\xD0\xBC\xD0\xB8\xD0\xBB\xD0\xBA\xD0\xB0";
+    asked.buttons = answers;
+    asked.count = 3;
+    p = nkp_ask_open_alone("alone", &asked);
+    CHECK(p != 0);
+    if (!p) return;
+    nkp_ask_set_look(&p->gui->ctx);
+    f = nk_system_get_font(p, 0);
+    /* a font of the system: its letters are not all as wide as "?" */
+    CHECK(f->width(f->userdata, f->height, asked.text, 4) !=
+        f->width(f->userdata, f->height, "??", 2));
+    CHECK(answer(p, 5) == -1);
+    check_inside(p);
+    nk_system_get_size(p, &width, &height);
+    CHECK(width >= 3 * (int)asked.button_width && height > (int)asked.button_height);
+    CHECK(answer_key(p, ESCAPE) == 2);
+    CHECK(answer_key(p, ENTER) == 0);
+    nk_system_close(p);
+}
+
 #ifdef _WIN32
 static DWORD WINAPI
 answer_later(LPVOID unused)
@@ -558,6 +586,17 @@ answer_later(LPVOID unused)
         Sleep(20);
     }
     return 0;
+}
+
+/* An error before there is a window, with letters that the built-in font has not. */
+static void
+test_ask_alone(void)
+{
+    HANDLE thread = CreateThread(0, 0, answer_later, 0, 0, 0);
+    CHECK(nk_system_ask(0, "whole question",
+        "\xD0\x9F\xD0\xBE\xD0\xBC\xD0\xB8\xD0\xBB\xD0\xBA\xD0\xB0", answers, 3) == 0);
+    WaitForSingleObject(thread, INFINITE);
+    CloseHandle(thread);
 }
 
 /* The function itself, in the middle of a frame of the owner. */
@@ -632,8 +671,9 @@ int main(void)
     printf("place\n"); test_place();
     printf("question\n"); test_question();
     printf("ask\n"); test_ask();
+    printf("ask without an owner\n"); test_ask_without_owner();
 #ifdef _WIN32
-    printf("the whole question\n"); test_whole_ask();
+    printf("the whole question\n"); test_whole_ask(); test_ask_alone();
 #endif
     printf("look\n"); test_look();
     printf("speed\n"); test_speed();

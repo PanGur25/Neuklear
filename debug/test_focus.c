@@ -121,6 +121,7 @@ click(struct nk_rect at)
 #include "focus/mouse.h"
 #include "focus/default.h"
 #include "focus/finished.h"
+#include "focus/last_item.h"
 
 int main(void)
 {
@@ -145,6 +146,10 @@ int main(void)
     test_hidden_default();
     test_finished_values();
     test_finished_drag();
+    test_slow_drag();
+    test_last_item();
+    test_hold_mouse();
+    test_changed();
     test_finished_text();
     test_finished_places();
     printf("%d checks, %d failed\n", checks, failures);

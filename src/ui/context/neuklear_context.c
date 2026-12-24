@@ -159,6 +159,7 @@ nk_clear(struct nk_context *ctx)
     ctx->scope_count = 0;
     nk_focus_forget(ctx);
     nk_hotkey_end(ctx);
+    nk_input_end_hold(ctx);
     if (!ctx->has_caret) ctx->composing_len = 0;
     ctx->memory.calls = 0;
     ctx->last_widget_state = 0;

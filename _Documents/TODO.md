@@ -39,7 +39,6 @@ Priority (`!`) is not decided yet. The numbers are permanent.
 | N-33 | | Check on a real program: a working window with a table, a tree and fields |
 | N-34 | | Check on a real game: menu and inventory |
 | N-42 | | Wayland in `src/system/linux`: the window and the program are now mixed in `example/platforms/software/wayland/main.c`, there is no separate header |
-| N-81 | | OpenGL tests: a real driver that refuses exactly the Core Profile, on Linux. The standard (`WGL_ARB_create_context`) demands Core from every driver with 3.2 or newer, so look for one that has less. Known: on Windows Mesa gives `ERROR_INVALID_PROFILE_ARB` only for a wrong mask; Mesa 20.1 with `MESA_EXTENSION_OVERRIDE=-GL_ARB_texture_buffer_object` has no Core at all and refuses without an error code; with `MESA_GL_VERSION_OVERRIDE=4.6COMPAT` it gives a context without Core and reports no error. On Linux check whether GLX answers `GLXBadProfileARB`. On the way: `test_real` in `debug/test_opengl_probe.c` prints the error code for version 9.9 but does not check it |
 
 ## Closing the gap with Dear ImGui and Qt
 Compared on 2026-12-23: Dear ImGui 1.93.2 WIP (docking branch) and the Qt 6 documentation against our code.
@@ -48,7 +47,6 @@ We take only ideas, the implementation is our own. What was already planned is r
 ### First: the rest stands on this
 | No. | ! | Task | From |
 |---|---|---|---|
-| N-51 | | Questions to the last element: hovered, pressed, just changed. Focused (`nk_widget_has_focus`) and editing finished (`nk_widget_edit_finished`) exist | ImGui |
 | N-52 | | Screen scale (DPI): get it from the system, rebuild the font and the sizes, react when the window moves to another monitor. `nk_style_scale` exists, the window layer does not ask for the scale | both |
 | N-53 | | Letters on demand: add them to the atlas when they first occur, and in any size. The set of letters is now given in advance | ImGui |
 | N-13 | | Text field: selection and undo exist. Still to do: line wrapping, a hint in an empty field, password, completion and history, search, script highlighting | own |

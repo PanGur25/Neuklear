@@ -292,6 +292,8 @@ nk_panel_alloc_space(struct nk_rect *bounds, const struct nk_context *ctx)
     /* calculate widget position and size */
     nk_layout_widget_space(bounds, ctx, win, nk_true);
     layout->row.index++;
+    layout->item = *bounds;
+    layout->item_disabled = win->widgets_disabled;
 }
 NK_LIB void
 nk_layout_peek(struct nk_rect *bounds, const struct nk_context *ctx)

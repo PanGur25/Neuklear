@@ -109,6 +109,8 @@ struct nk_panel {
     nk_hash scope; /**< goes into the numbers of the elements */
     struct nk_rect close_button, minimize_button; /**< in the header, without width: none */
     nk_hash own_scope; /**< the same without trees and nk_id_push */
+    struct nk_rect item; /**< the last element, see nk_item_is_hovered; without width: none */
+    nk_bool item_disabled;
 };
 
 /*==============================================================
@@ -145,6 +147,7 @@ struct nk_popup_state {
     float drawn_h; /**< height of what was drawn, a dynamic popup is smaller than its bounds */
     float last_h; /**< last frame's content height; used to flip without a gap */
     nk_bool pinned_up; /**< keep drop-up once chosen so expand/collapse does not jump */
+    nk_bool open; /**< a list, menu or popup is there; known at the same time as */
     nk_bool under_mouse; /**< at the start of the frame; while a button is held, when it went down */
 };
 
@@ -169,6 +172,7 @@ struct nk_property_state {
     int select_start;
     int select_end;
     int state;
+    float drag_rest; /**< moved, but not yet enough for the next whole number */
     int prev_state;
     struct nk_item prev_item;
     char prev_buffer[NK_MAX_NUMBER_BUFFER];
@@ -402,6 +406,7 @@ struct nk_context {
     nk_bool keeps_tab, keeps_tab_found; /**< the field takes Tab for itself */
     nk_bool keeps_enter, keeps_enter_found; /**< the same for Enter */
     nk_bool wants_mouse, mouse_held;
+    nk_bool holds_mouse, holds_mouse_found; /**< see nk_hold_mouse */
     nk_bool keep_text; /**< nobody could take it yet */
 
     /** the element built last, the name for the next one and the parts */
@@ -409,6 +414,7 @@ struct nk_context {
     nk_bool item_named;
     struct nk_item *item_edited; /**< its place in `edited` of the window, if it has one */
     nk_bool edit_finished;       /**< see nk_widget_edit_finished */
+    nk_bool item_changed;        /**< see nk_item_is_changed */
     const void *item_address; /**< of a value that is passed on as a copy */
     nk_hash scopes[NK_ID_STACK_SIZE];
     int scope_count;

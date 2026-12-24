@@ -60,6 +60,7 @@ struct nkp_vk {
     struct nkp_vk_place frames[NKP_VK_FRAMES];
     struct nkp_vk_place aside; /* for views that go into memory */
     struct nkp_vk_place upload; /* for textures */
+    struct nkp_vk_buffer upload_buffer; /* for pictures that change */
 
     VkSampler samplers[2]; /* the second for sharp pictures */
     VkDescriptorSetLayout set_layout;
@@ -110,6 +111,7 @@ static const struct nkp_card_calls nkp_vk_calls = {
     nkp_vk_begin,
     nkp_vk_show,
     nkp_vk_add_texture,
+    nkp_vk_update_texture,
     nkp_vk_remove_texture,
     nkp_vk_find_texture,
     nkp_vk_start_view,

@@ -133,6 +133,7 @@ static const struct nkp_card_calls nkp_d3d11_calls = {
     nkp_d3d11_begin,
     nkp_d3d11_show,
     nkp_d3d11_add_texture,
+    nkp_d3d11_update_texture,
     nkp_d3d11_remove_texture,
     nkp_d3d11_find_texture,
     nkp_d3d11_start_view,

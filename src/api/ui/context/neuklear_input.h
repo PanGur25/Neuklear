@@ -68,6 +68,7 @@
  * \ref nk_input_caret  | Tells where text is being typed
  * \ref nk_wants_text_input| Tells whether the keyboard belongs to a text field now
  * \ref nk_wants_mouse  | Tells whether the mouse belongs to the interface now
+ * \ref nk_hold_mouse   | Hides the mouse and keeps it in its place while a camera turns
  * \ref nk_input_compose| Shows text that an input method is still working on
  * \ref nk_input_end    | Ends the input mirroring process by calculating state changes. Don't call any `nk_input_xxx` function referenced above after this call
  */
@@ -297,6 +298,27 @@ NK_API nk_bool nk_wants_text_input(const struct nk_context*);
  * \param[in] ctx     | Must point to a previously initialized `nk_context` struct
  */
 NK_API nk_bool nk_wants_mouse(const struct nk_context*);
+
+/**
+ * \brief Hides the mouse and keeps it in its place, to turn a camera without an end
+ *
+ * \details
+ * Call it in every frame as long as it is wanted. In the first frame without the call
+ * the mouse is free again, at the place where it was. Meanwhile
+ * `ctx->input.mouse.delta` tells how far it was moved. The backend has to support
+ * `grab` and `ungrab`, as for dragging the number of `nk_property_int`.
+ *
+ * ```c
+ * nk_image(&ctx, view);
+ * if (nk_item_is_pressed(&ctx, NK_BUTTON_RIGHT)) {
+ *     nk_hold_mouse(&ctx);
+ *     turn_camera(ctx.input.mouse.delta);
+ * }
+ * ```
+ *
+ * \param[in] ctx     | Must point to a previously initialized `nk_context` struct
+ */
+NK_API void nk_hold_mouse(struct nk_context*);
 
 /**
  * \brief Shows text at the text cursor that is not part of the text yet

@@ -16,6 +16,13 @@ struct nkp_view {
     int left, top, width, height;
 };
 
+/* One corner of a triangle. */
+struct nkp_vertex {
+    float at[2];
+    float uv[2];
+    nk_byte color[4]; /* red, green, blue, opacity; not multiplied */
+};
+
 /* Triangles for the card: struct nkp_vertex and nk_draw_index. */
 struct nkp_mesh {
     const void *corners, *order;
@@ -39,6 +46,8 @@ struct nkp_card {
     nk_handle letters;
     unsigned letters_number; /* which font it is, see struct rfb_atlas */
     struct nkp_texture *textures;
+    nk_byte *pixels; /* a picture multiplied by its opacity, kept to use it again */
+    nk_size pixels_room;
     int has_memory; /* what nk_convert() makes, kept to use it again */
     struct nk_buffer commands, corners, order;
 #endif
@@ -56,6 +65,10 @@ struct nkp_card_calls {
      * for pictures that are shown smaller. The pointer is NULL on failure. */
     nk_handle (*add_texture)(struct nkp_card *card, const nk_byte *rgba,
         int width, int height, int has_smaller);
+    /* New pixels for a texture with smaller copies, of the same size; without them
+     * the copies are out of date. Returns 0 if they are not there. */
+    int (*update_texture)(struct nkp_card *card, nk_handle texture,
+        const nk_byte *rgba, int width, int height, int with_smaller);
     void (*remove_texture)(struct nkp_card *card, nk_handle texture);
     /* The texture of the program that an image means, NULL if there is none. */
     nk_handle (*find_texture)(struct nkp_card *card, nk_handle image);

@@ -63,6 +63,7 @@ static const struct nkp_card_calls nkp_gl_calls = {
 #ifdef NK_INCLUDE_VERTEX_BUFFER_OUTPUT
     ,
     nkp_gl_add_texture,
+    nkp_gl_update_texture,
     nkp_gl_remove_texture,
     nkp_gl_find_texture,
     nkp_gl_start_view,

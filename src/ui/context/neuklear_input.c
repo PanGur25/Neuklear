@@ -43,12 +43,35 @@ nk_input_find_mouse(struct nk_context *ctx)
         struct nk_window *win;
         ctx->wants_mouse = nk_false;
         for (win = ctx->begin; win; win = win->next) {
+            win->popup.open = nk_popup_is_open(ctx, win);
             win->popup.under_mouse = nk_popup_is_under_mouse(ctx, win);
             if (!(win->flags & NK_WINDOW_NO_INPUT) && nk_window_is_under_mouse(ctx, win))
                 ctx->wants_mouse = nk_true;
         }
     }
     ctx->mouse_held = held;
+}
+NK_API void
+nk_hold_mouse(struct nk_context *ctx)
+{
+    struct nk_mouse *mouse;
+    NK_ASSERT(ctx);
+    if (!ctx) return;
+    mouse = &ctx->input.mouse;
+    ctx->holds_mouse_found = nk_true;
+    if (!mouse->grabbed) mouse->grab = mouse->grabbed = nk_true;
+}
+/* At the end of a frame: nobody has asked for the mouse again. */
+NK_LIB void
+nk_input_end_hold(struct nk_context *ctx)
+{
+    struct nk_mouse *mouse = &ctx->input.mouse;
+    if (ctx->holds_mouse && !ctx->holds_mouse_found) {
+        mouse->grab = mouse->grabbed = nk_false;
+        mouse->ungrab = nk_true;
+    }
+    ctx->holds_mouse = ctx->holds_mouse_found;
+    ctx->holds_mouse_found = nk_false;
 }
 NK_API void
 nk_input_end(struct nk_context *ctx)

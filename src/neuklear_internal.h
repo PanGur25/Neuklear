@@ -255,7 +255,9 @@ enum nk_window_insert_location {
 };
 NK_LIB void *nk_create_window(struct nk_context *ctx);
 NK_LIB void nk_remove_window(struct nk_context*, struct nk_window*);
+NK_LIB void nk_input_end_hold(struct nk_context*);
 NK_LIB nk_bool nk_window_is_under_mouse(const struct nk_context *ctx, const struct nk_window *win);
+NK_LIB nk_bool nk_popup_is_open(const struct nk_context*, const struct nk_window*);
 NK_LIB nk_bool nk_popup_is_under_mouse(const struct nk_context*, const struct nk_window*);
 NK_LIB void nk_free_window(struct nk_context *ctx, struct nk_window *win);
 NK_LIB struct nk_window *nk_find_window(const struct nk_context *ctx, nk_hash hash, const char *name);
@@ -528,6 +530,7 @@ struct nk_property_variant {
     union nk_property min_value;
     union nk_property max_value;
     union nk_property step;
+    float rest; /* what a drag has moved, but is less than one of a whole number */
 };
 NK_LIB struct nk_property_variant nk_property_variant_int(int value, int min_value, int max_value, int step);
 NK_LIB struct nk_property_variant nk_property_variant_float(float value, float min_value, float max_value, float step);

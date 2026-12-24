@@ -34,7 +34,9 @@ nk_slider_behavior(nk_flags *state, struct nk_rect *logical_cursor,
             slider_value = NK_CLAMP(slider_min, slider_value, slider_max);
             ratio = (slider_value - slider_min)/slider_step;
             logical_cursor->x = bounds.x + (logical_cursor->w * ratio);
-            in->mouse.buttons[NK_BUTTON_LEFT].clicked_pos.x = logical_cursor->x;
+            /* the largest value lies at the edge, just beside the slider */
+            in->mouse.buttons[NK_BUTTON_LEFT].clicked_pos.x =
+                NK_MIN(logical_cursor->x, bounds.x + bounds.w - 1);
         }
     }
 

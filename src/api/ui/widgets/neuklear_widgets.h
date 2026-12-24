@@ -47,6 +47,39 @@ NK_API nk_bool nk_widget_has_mouse_click_down(const struct nk_context*, enum nk_
  * do not count. An element that is not built any more cannot tell that it was changed.
  */
 NK_API nk_bool nk_widget_edit_finished(const struct nk_context*);
+/**
+ * \brief Whether the mouse is over the last element and belongs to it
+ *
+ * \details
+ * The same for every element, also for an own one that has only called `nk_widget`; after
+ * `nk_group_end` it means the whole group. `nk_widget_is_hovered` asks about the next one.
+ *
+ * ```c
+ * nk_image(ctx, view);
+ * if (nk_item_is_hovered(ctx)) zoom(ctx->input.mouse.scroll_delta.y);
+ * ```
+ *
+ * False for a disabled element, under another window, and as long as a list, menu or
+ * popup of this window is open: also in the frame in which a click closes it, and until
+ * the button of that click is up again.
+ */
+NK_API nk_bool nk_item_is_hovered(const struct nk_context*);
+/**
+ * \brief Whether a mouse button is held down that was pressed on the last element
+ *
+ * \details
+ * It stays true wherever the mouse goes, until the button is up. The click itself is
+ * `nk_item_is_hovered(ctx) && nk_input_is_mouse_pressed(&ctx->input, button)`.
+ */
+NK_API nk_bool nk_item_is_pressed(const struct nk_context*, enum nk_buttons);
+/**
+ * \brief Whether the user has changed the last value in this frame
+ *
+ * \details
+ * During a drag or while typing in every frame with a new value, at the end of it ask
+ * `nk_widget_edit_finished`. Changes made by the program do not count.
+ */
+NK_API nk_bool nk_item_is_changed(const struct nk_context*);
 NK_API void nk_spacing(struct nk_context*, int cols);
 NK_API void nk_widget_disable_begin(struct nk_context* ctx);
 NK_API void nk_widget_disable_end(struct nk_context* ctx);
