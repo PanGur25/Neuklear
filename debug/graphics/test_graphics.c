@@ -247,6 +247,73 @@ test_shapes(void)
     end_frame();
 }
 
+static int
+count_textures(void)
+{
+    const struct nkp_texture *t = window_card()->textures;
+    int count = 0;
+    for (; t; t = t->next) ++count;
+    return count;
+}
+
+/* New pixels in every frame, as for the picture of a game. */
+static void
+test_changing_image(void)
+{
+    enum { W = 1280, H = 720, FRAMES = 30 };
+    static nk_byte rgba[W * H * 4], part[40 * 40 * 4];
+    struct nk_image image;
+    double time = 0;
+    int i;
+    memset(rgba, 255, sizeof(rgba));
+    image = nk_system_add_image(window, rgba, W, H);
+    for (i = 0; i < FRAMES; ++i) {
+        struct nk_command_buffer *b;
+        const unsigned want = i % 2 ? 0xFF0000 : 0x0000FF;
+        double start;
+        nk_size n;
+        for (n = 0; n < sizeof(rgba); n += 4) {
+            rgba[n] = (nk_byte)(i % 2 ? 255 : 0); rgba[n+1] = 0;
+            rgba[n+2] = (nk_byte)(i % 2 ? 0 : 255);
+        }
+        start = nk_system_time();
+        CHECK(nk_system_update_image(window, image, rgba, 0, 0, W, H));
+        time += nk_system_time() - start;
+        b = begin_canvas();
+        /* twice: it is copied to the card only once */
+        nk_draw_image(b, nk_rect(20, 20, 160, 90), &image, nk_white);
+        nk_draw_image(b, nk_rect(200, 20, 160, 90), &image, nk_white);
+        end_canvas();
+        start = nk_system_time();
+        nkp_card_draw_surface(window->renderer, window->gui, 0, by_card, WIDTH, HEIGHT,
+            WIDTH * 4, 0, 0, nk_rgb(BACK_R, BACK_G, BACK_B));
+        time += nk_system_time() - start;
+        CHECK((unsigned)at(by_card, 100, 60) == want && (unsigned)at(by_card, 300, 60) == want);
+        CHECK(count_textures() <= 2); /* the new one and the last one */
+        end_frame();
+    }
+    printf("  changing %d x %d: %.2f ms a frame\n", (int)W, (int)H, time * 1000 / FRAMES);
+
+    /* a part of it */
+    for (i = 0; i < (int)sizeof(part); i += 4) {
+        part[i] = 0; part[i+1] = part[i+3] = 255; part[i+2] = 0;
+    }
+    CHECK(nk_system_update_image(window, image, part, W - 40, H - 40, 40, 40));
+    CHECK(!nk_system_update_image(window, image, part, W - 39, H - 40, 40, 40));
+    {
+        struct nk_command_buffer *b = begin_canvas();
+        const struct nk_image corner = nk_subimage_ptr(image.handle.ptr, W, H,
+            nk_rect(W - 80, H - 80, 80, 80));
+        nk_draw_image(b, nk_rect(20, 20, 80, 80), &corner, nk_white);
+        end_canvas();
+        draw_both(0, 0);
+        CHECK(at(by_card, 80, 80) == 0x00FF00 && at(by_card, 40, 40) == 0xFF0000);
+        CHECK(at(by_card, 80, 40) == 0xFF0000);
+        end_frame();
+    }
+    nk_system_remove_image(window, image);
+}
+
 static void
 test_images(void)
 {
@@ -287,6 +354,8 @@ test_images(void)
     end_frame();
     nk_system_remove_image(window, second);
 
+    test_changing_image();
+
     /* a texture that belongs to the program */
     image = way->add_texture(rgba);
     b = begin_canvas();
@@ -314,6 +383,40 @@ test_font_change(void)
     compare("font");
     end_frame();
     CHECK(nk_system_set_font(window, 0, 13));
+}
+
+/* Three fonts in one window, symbols of another one inside of a text, and more
+ * letters than the first picture had. */
+static void
+test_fonts(void)
+{
+    static const nk_rune arrows[] = {0x2190, 0x2193, 0};
+    static const char mono[] = "resource/CC0_fonts/Found/bedstead.ttf";
+    struct nk_system_font list[4];
+    struct nk_command_buffer *b;
+    memset(list, 0, sizeof(list));
+    list[0].height = 16;
+    list[1].path = mono; list[1].height = 20;
+    list[1].range = arrows; list[1].joins = nk_true;
+    list[2].path = mono; list[2].height = 20;
+    list[3].height = 60;
+    CHECK(nk_system_set_fonts(window, list, 4));
+    b = begin_canvas();
+    nk_draw_text(b, nk_rect(20, 20, 400, 30), "Text \xE2\x86\x90 \xE2\x86\x92", 12,
+        nk_system_get_font(window, 0), nk_rgba(0, 0, 0, 0), nk_white);
+    nk_draw_text(b, nk_rect(20, 60, 400, 30), "int main(void)", 14,
+        nk_system_get_font(window, 2), nk_rgba(0, 0, 0, 0), nk_white);
+    nk_draw_text(b, nk_rect(20, 120, 400, 70), "Large", 5,
+        nk_system_get_font(window, 3), nk_rgba(0, 0, 0, 0), nk_white);
+    end_canvas();
+    draw_both(0, 0);
+    compare("fonts");
+    end_frame();
+    list[2].path = "no such file";
+    CHECK(!nk_system_set_fonts(window, list, 4));
+    CHECK(nk_system_get_font(window, 3)->height == 60);
+    CHECK(nk_system_set_font(window, 0, 13));
+    CHECK(!nk_system_get_font(window, 1));
 }
 
 /* More than 16 bits can count. */
@@ -436,6 +539,7 @@ test_way(void)
     test_shapes();
     test_images();
     test_font_change();
+    test_fonts();
     test_many();
     test_resize();
     test_drag();

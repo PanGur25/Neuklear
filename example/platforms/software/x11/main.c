@@ -77,7 +77,6 @@ struct app {
     Atom close_request;
     struct nk_software_x11 *screen;
     struct nk_software_context *gui;
-    unsigned char atlas[512 * 512];
 };
 
 static int
@@ -116,7 +115,7 @@ open_app(struct app *a)
         return 0;
     }
     frame = nk_software_x11_get_frame(a->screen);
-    a->gui = nk_software_init(frame.pixels, a->atlas, frame.width, frame.height,
+    a->gui = nk_software_init(frame.pixels, 0, frame.width, frame.height,
         frame.pitch, frame.format);
     if (!a->gui) {
         fprintf(stderr, "Cannot start the renderer.\n");

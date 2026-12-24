@@ -1,38 +1,88 @@
-/* Colors of the file browser and the small parts it is put together from. */
-static const struct nk_color
-    nkfb_look_window = {48,48,48,255}, nkfb_look_card = {61,61,61,255},
-    nkfb_look_inset = {35,35,35,255}, nkfb_look_row = {40,40,40,255},
-    nkfb_look_row_odd = {46,46,46,255}, nkfb_look_hover = {255,255,255,18},
-    nkfb_look_line = {30,30,30,255}, nkfb_look_field = {29,29,29,255},
-    nkfb_look_button = {84,84,84,255}, nkfb_look_button_hover = {101,101,101,255},
-    nkfb_look_accent = {71,114,179,255}, nkfb_look_accent_hover = {86,131,200,255},
-    nkfb_look_text = {230,230,230,255}, nkfb_look_dim = {160,160,160,255},
-    nkfb_look_off = {105,105,105,255}, nkfb_look_error = {240,130,110,255},
-    nkfb_look_folder = {204,170,96,255};
+/* The look of the file browser and the small parts it is put together from.
+ * A style changes it in a block "module file_browser"; what it leaves out follows
+ * the colors of the interface. */
+static struct nkfb_look {
+    struct nk_color window, card, inset, row, row_odd, hover, line, field, button,
+        button_hover, accent, accent_hover, text, dim, off, error, folder;
+    struct nk_color file, text_file, sound, picture, movie, font, archive, program;
+    float rounding, gap, bar_height, row_height;
+    struct nk_vec2 tile_size;
+} nkfb_look; /* filled in whenever a browser is shown */
 
-#define NKFB_LOOK_ROUND 4.0f
+#define NKFB_COLOR(name, standard) \
+    {#name, NK_STYLE_VALUE_COLOR, NK_OFFSETOF(struct nkfb_look, name), standard}
+#define NKFB_NUMBER(name, standard) \
+    {#name, NK_STYLE_VALUE_NUMBER, NK_OFFSETOF(struct nkfb_look, name), standard}
+static const struct nk_style_own_value nkfb_look_values[] = {
+    NKFB_COLOR(window, "window.background"),
+    NKFB_COLOR(card, "window.header.normal"),
+    NKFB_COLOR(inset, "scrollbars.normal"),
+    NKFB_COLOR(row, "edit.normal"),
+    NKFB_COLOR(row_odd, "alpha(text.color, 3%)"),
+    NKFB_COLOR(hover, "alpha(text.color, 7%)"),
+    NKFB_COLOR(line, "window.border"),
+    NKFB_COLOR(field, "edit.normal"),
+    NKFB_COLOR(button, "button.normal"),
+    NKFB_COLOR(button_hover, "button.hover"),
+    NKFB_COLOR(accent, "slider.handle.normal"),
+    NKFB_COLOR(accent_hover, "lighter(slider.handle.normal, 12%)"),
+    NKFB_COLOR(text, "text.color"),
+    NKFB_COLOR(dim, "alpha(text.color, 68%)"),
+    NKFB_COLOR(off, "alpha(text.color, 42%)"),
+    NKFB_COLOR(error, "#f0826e"),
+    NKFB_COLOR(folder, "#ccaa60"),
+    NKFB_COLOR(file, "alpha(text.color, 85%)"),
+    NKFB_COLOR(text_file, "text.color"),
+    NKFB_COLOR(sound, "#5cc4f4"),
+    NKFB_COLOR(picture, "#8ccd82"),
+    NKFB_COLOR(movie, "#c896e6"),
+    NKFB_COLOR(font, "#f0be78"),
+    NKFB_COLOR(archive, "#ecc860"),
+    NKFB_COLOR(program, "#96afd7"),
+    NKFB_NUMBER(rounding, "4"),
+    NKFB_NUMBER(gap, "8"),
+    NKFB_NUMBER(bar_height, "28"),
+    NKFB_NUMBER(row_height, "24"),
+    {"tile_size", NK_STYLE_VALUE_PAIR, NK_OFFSETOF(struct nkfb_look, tile_size), "116 104"},
+    {0, NK_STYLE_VALUE_NONE, 0, 0}
+};
+static const struct nk_style_own nkfb_look_own = {"file_browser", nk_true, nkfb_look_values};
+
+/* A style may say anything, but the parts have to stay usable. */
+static void
+nkfb_read_look(struct nk_context *ctx)
+{
+    struct nkfb_look *look = &nkfb_look;
+    nk_style_own(ctx, &nkfb_look_own, look);
+    look->rounding = NK_CLAMP(0, look->rounding, 14);
+    look->gap = NK_CLAMP(0, look->gap, 40);
+    look->bar_height = NK_CLAMP(20, look->bar_height, 80);
+    look->row_height = (float)(int)NK_CLAMP(20, look->row_height, 80);
+    look->tile_size.x = NK_CLAMP(60, look->tile_size.x, 400);
+    look->tile_size.y = (float)(int)NK_CLAMP(70, look->tile_size.y, 400);
+}
 
 /* Changes the style; nk_file_browser_show() puts the old one back. */
 static void
-nkfb_look_apply(struct nk_context *ctx)
+nkfb_apply_look(struct nk_context *ctx)
 {
     struct nk_style *s = &ctx->style;
     struct nk_color table[NK_COLOR_COUNT];
     int i;
-    for (i = 0; i < NK_COLOR_COUNT; ++i) table[i] = nkfb_look_window;
-    table[NK_COLOR_TEXT] = nkfb_look_text;
-    table[NK_COLOR_BORDER] = nkfb_look_line;
-    table[NK_COLOR_BUTTON] = nkfb_look_button;
-    table[NK_COLOR_BUTTON_HOVER] = nkfb_look_button_hover;
-    table[NK_COLOR_BUTTON_ACTIVE] = nkfb_look_accent;
-    table[NK_COLOR_EDIT] = nkfb_look_field;
-    table[NK_COLOR_EDIT_CURSOR] = nkfb_look_text;
-    table[NK_COLOR_COMBO] = nkfb_look_button;
-    table[NK_COLOR_HEADER] = nkfb_look_card;
-    table[NK_COLOR_SCROLLBAR] = nkfb_look_inset;
-    table[NK_COLOR_SCROLLBAR_CURSOR] = nkfb_look_button;
-    table[NK_COLOR_SCROLLBAR_CURSOR_HOVER] = nkfb_look_button_hover;
-    table[NK_COLOR_SCROLLBAR_CURSOR_ACTIVE] = nkfb_look_button_hover;
+    for (i = 0; i < NK_COLOR_COUNT; ++i) table[i] = nkfb_look.window;
+    table[NK_COLOR_TEXT] = nkfb_look.text;
+    table[NK_COLOR_BORDER] = nkfb_look.line;
+    table[NK_COLOR_BUTTON] = nkfb_look.button;
+    table[NK_COLOR_BUTTON_HOVER] = nkfb_look.button_hover;
+    table[NK_COLOR_BUTTON_ACTIVE] = nkfb_look.accent;
+    table[NK_COLOR_EDIT] = nkfb_look.field;
+    table[NK_COLOR_EDIT_CURSOR] = nkfb_look.text;
+    table[NK_COLOR_COMBO] = nkfb_look.button;
+    table[NK_COLOR_HEADER] = nkfb_look.card;
+    table[NK_COLOR_SCROLLBAR] = nkfb_look.inset;
+    table[NK_COLOR_SCROLLBAR_CURSOR] = nkfb_look.button;
+    table[NK_COLOR_SCROLLBAR_CURSOR_HOVER] = nkfb_look.button_hover;
+    table[NK_COLOR_SCROLLBAR_CURSOR_ACTIVE] = nkfb_look.button_hover;
     nk_style_from_table(ctx, table);
 
     /* everything is placed to the pixel, so nothing is added in between */
@@ -46,21 +96,41 @@ nkfb_look_apply(struct nk_context *ctx)
     s->scrollv.rounding = s->scrollv.rounding_cursor = 5;
     s->edit.border = 0;
     s->edit.normal = s->edit.hover = s->edit.active =
-        nk_style_item_color(nkfb_look_field);
-    s->edit.selected_normal = s->edit.selected_hover = nkfb_look_accent;
-    s->edit.selected_text_normal = s->edit.selected_text_hover = nkfb_look_text;
+        nk_style_item_color(nkfb_look.field);
+    s->edit.selected_normal = s->edit.selected_hover = nkfb_look.accent;
+    s->edit.selected_text_normal = s->edit.selected_text_hover = nkfb_look.text;
     s->button.border = s->combo.border = 0;
-    s->combo.rounding = NKFB_LOOK_ROUND;
+    s->combo.rounding = nkfb_look.rounding;
     s->combo.button.normal = s->combo.button.hover = s->combo.button.active =
-        nk_style_item_color(nkfb_look_button);
+        nk_style_item_color(nkfb_look.button);
     s->contextual_button.hover = s->contextual_button.active =
-        nk_style_item_color(nkfb_look_accent);
-    s->contextual_button.text_hover = nkfb_look_text;
-    s->contextual_button.rounding = NKFB_LOOK_ROUND;
+        nk_style_item_color(nkfb_look.accent);
+    s->contextual_button.text_hover = nkfb_look.text;
+    s->contextual_button.rounding = nkfb_look.rounding;
+}
+
+/* The style has a color for each standard kind, the program one for its own. */
+static void
+nkfb_draw_kind(struct nk_command_buffer *out, const struct nk_file_kind *kind,
+    struct nk_rect place)
+{
+    const struct nk_color *const colors[] = {&nkfb_look.file, &nkfb_look.text_file,
+        &nkfb_look.sound, &nkfb_look.picture, &nkfb_look.movie, &nkfb_look.font,
+        &nkfb_look.archive, &nkfb_look.program};
+    struct nk_file_kind shown;
+    int i;
+    if (!kind) {
+        nkfb_draw_icon(out, NKFB_ICON_FOLDER, place, nkfb_look.folder);
+        return;
+    }
+    shown = *kind;
+    for (i = 0; i < (int)NK_LEN(colors); ++i)
+        if (kind == nk_file_kind_standard(i)) shown.color = *colors[i];
+    nk_file_kind_draw(out, &shown, place, nkfb_look.text_file);
 }
 
 static float
-nkfb_look_text_width(const struct nk_user_font *font, const char *text, int len)
+nkfb_text_width(const struct nk_user_font *font, const char *text, int len)
 {
     return font->width(font->userdata, font->height, text, len);
 }
@@ -74,18 +144,18 @@ nkfb_draw_label(struct nk_context *ctx, struct nk_rect r, const char *text,
     const struct nk_user_font *font = ctx->style.font;
     char cut[512];
     int len = (int)strlen(text);
-    float width = nkfb_look_text_width(font, text, len);
+    float width = nkfb_text_width(font, text, len);
     if (r.w <= 0) return;
     if (width > r.w) {
-        const float room = r.w - nkfb_look_text_width(font, "...", 3);
+        const float room = r.w - nkfb_text_width(font, "...", 3);
         if (len > (int)sizeof(cut) - 4) len = (int)sizeof(cut) - 4;
         while (len > 0 && ((text[len] & 0xC0) == 0x80 ||
-            nkfb_look_text_width(font, text, len) > room)) --len;
+            nkfb_text_width(font, text, len) > room)) --len;
         memcpy(cut, text, (size_t)len);
         memcpy(cut + len, "...", 4);
         text = cut;
         len += 3;
-        width = nkfb_look_text_width(font, text, len);
+        width = nkfb_text_width(font, text, len);
     }
     if (align & NK_TEXT_ALIGN_RIGHT) r.x += r.w - width;
     else if (align & NK_TEXT_ALIGN_CENTERED) r.x += (r.w - width) / 2;
@@ -145,18 +215,18 @@ nkfb_draw_button(struct nk_context *ctx, struct nk_rect place, int icon,
     const char *text, enum nkfb_button_look look, const char *hint)
 {
     struct nk_command_buffer *out = nk_window_get_canvas(ctx);
-    struct nk_color back = look == NKFB_BUTTON_CHOSEN ? nkfb_look_accent : nkfb_look_button;
-    const struct nk_color front = look == NKFB_BUTTON_OFF ? nkfb_look_off : nkfb_look_text;
+    struct nk_color back = look == NKFB_BUTTON_CHOSEN ? nkfb_look.accent : nkfb_look.button;
+    const struct nk_color front = look == NKFB_BUTTON_OFF ? nkfb_look.off : nkfb_look.text;
     struct nk_rect r;
     struct nkfb_touch t;
     nk_layout_space_push(ctx, place);
     t = nkfb_touch_next(ctx, &r, look == NKFB_BUTTON_OFF ? 0 : text ? text : hint);
     if (!t.visible) return 0;
-    if (look == NKFB_BUTTON_OFF) back = nkfb_look_card;
-    else if (t.held) back = nkfb_look_accent;
+    if (look == NKFB_BUTTON_OFF) back = nkfb_look.card;
+    else if (t.held) back = nkfb_look.accent;
     else if (t.hover)
-        back = look == NKFB_BUTTON_CHOSEN ? nkfb_look_accent_hover : nkfb_look_button_hover;
-    nk_fill_rect(out, r, NKFB_LOOK_ROUND, back);
+        back = look == NKFB_BUTTON_CHOSEN ? nkfb_look.accent_hover : nkfb_look.button_hover;
+    nk_fill_rect(out, r, nkfb_look.rounding, back);
     if (icon >= 0) nkfb_draw_icon(out, (enum nkfb_icon)icon, nk_rect(
         text ? r.x + 8 : r.x + (r.w - 18) / 2, r.y + (r.h - 18) / 2, 18, 18),
         front);
@@ -175,18 +245,18 @@ nkfb_draw_field(struct nk_context *ctx, struct nk_rect place, char *text, int si
     const struct nk_rect r = nk_layout_space_rect_to_screen(ctx, place);
     const float side = icon >= 0 ? 30.0f : 6.0f;
     nk_flags state;
-    nk_fill_rect(out, r, NKFB_LOOK_ROUND, nkfb_look_field);
+    nk_fill_rect(out, r, nkfb_look.rounding, nkfb_look.field);
     nk_layout_space_push(ctx, nk_rect(place.x + 4, place.y + 2,
         place.w - side - 2, place.h - 4));
     state = nk_edit_string_zero_terminated(ctx,
         (nk_flags)NK_EDIT_FIELD | NK_EDIT_SIG_ENTER | NK_EDIT_GOTO_END_ON_ACTIVATE,
         text, size, nk_filter_default);
     if (icon >= 0) nkfb_draw_icon(out, (enum nkfb_icon)icon,
-        nk_rect(r.x + r.w - 26, r.y + (r.h - 18) / 2, 18, 18), nkfb_look_dim);
+        nk_rect(r.x + r.w - 26, r.y + (r.h - 18) / 2, 18, 18), nkfb_look.dim);
     if (!text[0] && !(state & NK_EDIT_ACTIVE)) nkfb_draw_label(ctx,
         nk_rect(r.x + 9, r.y, r.w - side - 9, r.h), empty, NK_TEXT_ALIGN_LEFT,
-        nkfb_look_off);
-    nk_stroke_rect(out, r, NKFB_LOOK_ROUND, 1,
-        state & NK_EDIT_ACTIVE ? nkfb_look_accent : nkfb_look_card);
+        nkfb_look.off);
+    nk_stroke_rect(out, r, nkfb_look.rounding, 1,
+        state & NK_EDIT_ACTIVE ? nkfb_look.accent : nkfb_look.card);
     return state;
 }

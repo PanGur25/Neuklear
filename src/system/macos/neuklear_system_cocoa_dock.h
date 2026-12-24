@@ -168,12 +168,12 @@ nk_system_use_dock(struct nk_system *p, struct nk_dock *dock)
 {
     void *pool;
     CGRect place;
+    int done;
     if (!p) return 0;
     pool = objc_autoreleasePoolPush();
     place = nkp_main_place(p);
-    nkp_use_dock(&p->children, dock);
-    p->children.x = (int)place.origin.x;
-    p->children.y = (int)place.origin.y;
+    done = nkp_use_dock(&p->children, dock, (int)place.origin.x,
+        (int)place.origin.y, nkp_whole_screen(), 0 /* they move along */);
     objc_autoreleasePoolPop(pool);
-    return 1;
+    return done;
 }

@@ -49,11 +49,11 @@ nkp_processor_draw_surface(struct nkp_renderer *r,
 /* Renderers with a graphics card take these two as well: they copy the letters and
  * pictures of gui to the card when they are drawn for the first time. */
 static int
-nkp_processor_set_font(struct nkp_renderer *r, struct nk_software_context *gui,
-    const void *ttf, nk_size size, float height)
+nkp_processor_set_fonts(struct nkp_renderer *r, struct nk_software_context *gui,
+    const struct nk_software_font *fonts, int count)
 {
     (void)r;
-    return nk_software_set_font(gui, ttf, size, height);
+    return nk_software_set_fonts(gui, fonts, count);
 }
 
 static struct nk_image
@@ -79,7 +79,7 @@ static const struct nkp_renderer_calls nkp_processor_calls = {
     nkp_processor_draw,
     nkp_processor_show,
     nkp_processor_draw_surface,
-    nkp_processor_set_font,
+    nkp_processor_set_fonts,
     nkp_processor_add_image,
     nkp_processor_remove_image
 };

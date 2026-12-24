@@ -82,23 +82,19 @@ nk_text_editor_show(struct nk_context *ctx, struct nk_text_editor *e)
 {
     const int font = e->wanted_font, height = e->wanted_height;
     const float row = ctx->style.font->height + 14;
-    const float gap = ctx->style.window.spacing.y;
-    float rest = nk_window_get_content_region(ctx).h - 2 * gap;
 
     if (e->font_count > 0) {
         nk_layout_row_dynamic(ctx, row, 2);
         e->wanted_font = nk_combo(ctx, e->fonts, e->font_count,
             e->wanted_font, (int)row, nk_vec2(nk_widget_width(ctx), 360));
         nk_property_int(ctx, "Height:", 8, &e->wanted_height, 32, 1, 0.2f);
-        rest -= row + 2 * gap;
     }
     if (e->font_failed) {
         nk_layout_row_dynamic(ctx, row, 1);
         nk_label(ctx, "This font cannot be loaded, the one before stays.",
             NK_TEXT_LEFT);
-        rest -= row + gap;
     }
-    nk_layout_row_dynamic(ctx, NK_MAX(rest, 2 * row), 1);
+    nk_layout_row_dynamic(ctx, NK_MAX(nk_layout_free_height(ctx, 0, 0), 2 * row), 1);
     nk_edit_string_zero_terminated(ctx, NK_EDIT_BOX, e->text, e->size,
         nk_filter_default);
     return e->wanted_font != font || e->wanted_height != height;

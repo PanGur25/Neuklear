@@ -49,6 +49,7 @@ extern "C" {
 #include "api/draw/neuklear_draw_list.h"
 #include "api/ui/style/neuklear_style_types.h"
 #include "api/ui/style/neuklear_style_text.h"
+#include "api/ui/style/neuklear_style_sheet.h"
 #include "api/ui/focus/neuklear_focus_state.h"
 #include "api/ui/context/neuklear_context_types.h"
 #include "api/ui/dock/neuklear_dock.h"

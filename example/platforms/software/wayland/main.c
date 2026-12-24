@@ -41,7 +41,6 @@ struct nk_wayland {
     int32_t *data;
     int mouse_pointer_x;
     int mouse_pointer_y;
-    uint8_t tex_scratch[512 * 512];
 
     struct nk_software_context *software;
 };
@@ -534,7 +533,7 @@ int main ()
     pl.gloss = 0;
     pl.bloss = 0;
 
-    nk_wayland_ctx.software = nk_software_init(nk_wayland_ctx.data, nk_wayland_ctx.tex_scratch, WIDTH, HEIGHT, WIDTH*4, pl);
+    nk_wayland_ctx.software = nk_software_init(nk_wayland_ctx.data, 0, WIDTH, HEIGHT, WIDTH*4, pl);
 
 
     //4. rendering UI

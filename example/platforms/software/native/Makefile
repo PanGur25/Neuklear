@@ -13,6 +13,6 @@ endif
 $(BIN): main.c
 	@mkdir -p bin/fonts bin/styles
 	cp ../../../../resource/CC0_fonts/*/*.ttf bin/fonts/
-	# the program writes classic.txt itself, a changed one must not get lost
-	cp ../../../../resource/styles/renaissance.txt bin/styles/
+	# the program writes classic.nks itself, a changed one must not get lost
+	cp ../../../../resource/styles/renaissance.nks bin/styles/
 	$(CC) main.c $(CFLAGS) -o bin/$(BIN) $(LIBS)

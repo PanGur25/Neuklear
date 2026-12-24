@@ -32,11 +32,10 @@ struct nk_software_pl {
 struct nk_software_context;
 
 /* fb:       frame memory, at least h * pitch bytes. Stays yours.
- * tex_mem:  memory for the font atlas, at least 512 * 512 bytes. Stays yours
- *           and has to live until nk_software_shutdown().
+ * tex_mem:  not used any more, may be NULL. The letters have memory of their
+ *           own, as much as they need.
  * pitch:    distance between two rows in bytes.
- * Returns NULL on bad arguments, when memory runs out, or when the baked
- * atlas would not fit into 512 * 512 bytes. */
+ * Returns NULL on bad arguments or when memory runs out. */
 NK_API struct nk_software_context *nk_software_init(void *fb, void *tex_mem,
     unsigned int w, unsigned int h, unsigned int pitch,
     struct nk_software_pl pl);
@@ -60,12 +59,43 @@ NK_API void nk_software_resize_fb(struct nk_software_context *software, void *fb
     unsigned int w, unsigned int h, unsigned int pitch,
     struct nk_software_pl pl);
 
-/* Changes the font of the interface: ttf is the content of a TTF or OTF file
- * (it is copied), NULL stands for the built-in font. The height is in pixels.
+/* One font, or a part that belongs to the one before it. Fill it with zeros
+ * first, only the height is always needed. */
+struct nk_software_font {
+    const void *ttf;      /* content of a TTF or OTF file, which may lie inside of
+                           * the program; NULL stands for the built-in font */
+    nk_size size;         /* of ttf in bytes */
+    float height;         /* in pixels */
+    const nk_rune *range; /* the letters: first and last of each group, 0 at the
+                           * end. NULL: nk_font_default_glyph_ranges() */
+    nk_bool joins;        /* the letters are added to the font before, so that
+                           * both can stand in one text: symbols, for example */
+    float down;           /* moves the letters down, up if it is less than 0 */
+};
+
+/* Changes the fonts of the interface. The first one is for everything, the
+ * others are for nk_style_push_font(), nk_draw_text() and the like. Nothing of
+ * the list has to live longer than the call. A letter that several joined
+ * parts have is taken from the first of them.
  * Call it between two frames, after nk_software_render() and before the first
- * window. Pointers to the font before become invalid. Returns 0 and keeps the
- * old font when the data is not a font, memory runs out, or the letters do
- * not fit into the 512 * 512 bytes of tex_mem. */
+ * window. Pointers to the fonts before become invalid. Returns 0 and keeps the
+ * old fonts when some data is not a font, memory runs out, or the letters need
+ * more than a picture of 1024 * 4096 pixels. */
+NK_API int nk_software_set_fonts(struct nk_software_context *software,
+    const struct nk_software_font *fonts, int count);
+
+/* A font by its place in that list. A joined part gives the font it belongs to.
+ * NULL if there is none. */
+NK_API const struct nk_user_font *nk_software_get_font(
+    const struct nk_software_context *software, int place);
+
+/* Gives the fonts of one interface to another one, for a second window. They are
+ * not made again: both use the same memory until the last of them is closed or
+ * gets other fonts. Between two frames of "to". Returns 0 on failure. */
+NK_API int nk_software_share_fonts(struct nk_software_context *to,
+    const struct nk_software_context *from);
+
+/* The same with one font only. */
 NK_API int nk_software_set_font(struct nk_software_context *software,
     const void *ttf, nk_size size, float height);
 
@@ -76,6 +106,21 @@ NK_API int nk_software_set_font(struct nk_software_context *software,
  * Pictures of other origin are not drawn. */
 NK_API struct nk_image nk_software_add_image(
     struct nk_software_context *software, const void *rgba, int width, int height);
+
+/* Puts other pixels into a part of a picture, or into all of it: "rgba" holds "width" x
+ * "height" of them in the order of nk_software_add_image(), "x" and "y" are where they
+ * go. They are copied, and every struct nk_image of the picture stays valid, so this is
+ * good for a map or a game that changes in every frame. The size of a picture never
+ * changes: for another one add a new picture and remove this one. Returns 0 and leaves
+ * everything as it was if the part does not lie inside of the picture. */
+NK_API int nk_software_update_image(struct nk_software_context *software,
+    struct nk_image image, const void *rgba, int x, int y, int width, int height);
+
+/* "to" can show the pictures of "from" too, for a second window. They still belong to
+ * "from" alone. Call it with NULL before "from" is closed. Returns 0 if "from" itself
+ * shows those of "to". */
+NK_API int nk_software_share_images(struct nk_software_context *to,
+    const struct nk_software_context *from);
 
 /* Releases a picture earlier than nk_software_shutdown() does. */
 NK_API void nk_software_remove_image(struct nk_software_context *software,
@@ -93,7 +138,10 @@ NK_API void nk_software_shutdown(struct nk_software_context *software);
 #include <stdlib.h>
 #include <string.h>
 
-#define RFB_ATLAS_LIMIT (512L * 512L)
+/* Limits for the letters: every graphics card holds a picture of this height,
+ * and a single letter has to fit into its width, which is 512 or 1024. */
+#define RFB_ATLAS_HEIGHT 4096
+#define RFB_LARGEST_FONT 256
 /* Shapes that may overlap themselves are collected in a row of flags. The
  * row lives on the stack, so wider shapes are drawn in vertical strips. */
 #define RFB_STRIP 1024
@@ -121,19 +169,32 @@ struct rfb_atlas {
     unsigned number; /* another one after each change of the font */
 };
 
+/* The fonts of an interface with everything they need. */
+struct rfb_fonts {
+    int users; /* interfaces that have them */
+    struct nk_font_atlas made;
+    struct rfb_atlas atlas;
+    int count; /* as many as there were in the list */
+    const struct nk_user_font **list;
+    nk_rune *ranges;
+    nk_byte *cover;
+};
+
 /* Its address is the handle of the image. */
 struct rfb_picture {
     struct rfb_picture *next;
     int width, height;
+    unsigned number; /* another one after each change */
     nk_byte *pixels; /* red, green, blue, opacity */
 };
 
 struct nk_software_context {
     struct nk_context ctx;
-    struct nk_font_atlas fonts;
+    struct rfb_fonts *fonts;
     struct rfb_target target;
-    struct rfb_atlas atlas;
+    struct rfb_atlas atlas; /* that of the fonts, with a number of its own */
     struct rfb_picture *pictures;
+    const struct nk_software_context *lender; /* its pictures are shown too, or NULL */
 };
 
 /* State of one frame. */
@@ -141,7 +202,7 @@ struct rfb_canvas {
     struct rfb_target to;
     int x, y; /* place of the first pixel in the interface */
     struct rfb_atlas atlas;
-    const struct rfb_picture *pictures;
+    const struct nk_software_context *software; /* has the pictures */
     struct rfb_box clip;
 };
 
@@ -1070,11 +1131,22 @@ rfb_draw_picture(const struct rfb_canvas *cv, const struct rfb_picture *p,
     }
 }
 
+static struct rfb_picture*
+rfb_find_picture(const struct nk_software_context *software, const void *handle)
+{
+    for (; software; software = software->lender) {
+        struct rfb_picture *p = software->pictures;
+        while (p && p != handle) p = p->next;
+        if (p) return p;
+    }
+    return 0;
+}
+
 static void
 rfb_image(const struct rfb_canvas *cv, const struct nk_command_image *i)
 {
     const nk_ushort *region = i->img.region;
-    const struct rfb_picture *p = cv->pictures;
+    const struct rfb_picture *p;
     if (!i->w || !i->h || !region[2] || !region[3] || !i->col.a) return;
     if (!i->img.handle.ptr) { /* from our own atlas, such as the mouse cursors */
         rfb_stamp(cv, i->x, i->y, i->w, i->h,
@@ -1082,7 +1154,7 @@ rfb_image(const struct rfb_canvas *cv, const struct nk_command_image *i)
             NK_TEXT_LEVEL);
         return;
     }
-    while (p && p != i->img.handle.ptr) p = p->next;
+    p = rfb_find_picture(cv->software, i->img.handle.ptr);
     if (p) rfb_draw_picture(cv, p, i);
 }
 
@@ -1228,41 +1300,150 @@ rfb_set_target(struct rfb_target *to, void *fb, unsigned int w,
     return 1;
 }
 
-/* Bakes one font into an atlas of its own and copies the picture to tex_mem.
- * On failure returns NULL, leaves tex_mem alone and releases everything. */
-static struct nk_font*
-rfb_bake(struct nk_font_atlas *fonts, struct rfb_atlas *atlas, void *tex_mem,
-    const void *ttf, nk_size size, float height)
-{
-    struct nk_font_config config = nk_font_config(height);
-    struct nk_font *font;
-    const void *image;
+/* ------------------------------------------------------------------ fonts */
 
-    nk_font_atlas_init_default(fonts);
-    nk_font_atlas_begin(fonts);
+/* How many numbers a range has, the 0 at the end included. Returns 0 if they
+ * are no pairs, stand in a wrong order or are no letters. */
+static int
+rfb_range_length(const nk_rune *range)
+{
+    int n = 0;
+    for (; range[n]; n += 2)
+        if (range[n+1] < range[n] || range[n+1] > 0x10FFFF) return 0;
+    return n ? n + 1 : 0;
+}
+
+/* Returns how many numbers all ranges have, -1 if the list is unusable. */
+static int
+rfb_check_fonts(const struct nk_software_font *fonts, int count)
+{
+    int total = 0, i;
+    if (!fonts || count < 1 || fonts[0].joins) return -1;
+    for (i = 0; i < count; ++i) {
+        const struct nk_software_font *f = &fonts[i];
+        if (!(f->height >= 1.0f && f->height <= RFB_LARGEST_FONT)) return -1;
+        if (f->ttf && f->size < 12) return -1;
+        if (f->range) {
+            const int length = rfb_range_length(f->range);
+            if (!length || length > 0x10000 || total > 0x100000) return -1;
+            total += length;
+        }
+    }
+    return total;
+}
+
+/* Gives them back; the last user releases them. */
+static void
+rfb_free_fonts(struct rfb_fonts *f)
+{
+    if (--f->users > 0) return;
+    if (f->made.permanent.free) nk_font_atlas_clear(&f->made);
+    free((void*)f->list);
+    free(f->ranges);
+    free(f->cover);
+    free(f);
+}
+
+/* Adds one entry of the list; range is a copy that stays. */
+static int
+rfb_add_font(struct rfb_fonts *f, const struct nk_software_font *from,
+    const nk_rune *range)
+{
+    struct nk_font_config config = nk_font_config(from->height);
+    const int before = f->made.font_num;
+    struct nk_font *font;
     /* One atlas pixel per screen pixel: glyphs can be copied unfiltered. */
     config.oversample_h = 1;
     config.oversample_v = 1;
     config.pixel_snap = 1;
+    config.merge_mode = from->joins ? 1 : 0;
+    if (range) config.range = range;
     /* the data is only copied, the function just does not say so */
-    font = ttf ?
-        nk_font_atlas_add_from_memory(fonts, (void*)ttf, size, height, &config) :
-        nk_font_atlas_add_default(fonts, height, &config);
-    if (!font) goto failed;
-    image = nk_font_atlas_bake(fonts, &atlas->width, &atlas->height,
+    font = from->ttf ?
+        nk_font_atlas_add_from_memory(&f->made, (void*)from->ttf, from->size,
+            from->height, &config) :
+        nk_font_atlas_add_default(&f->made, from->height, &config);
+    if (f->made.font_num == before) return 0;
+    /* a joined part has no font of its own */
+    f->list[f->count] = font ? &font->handle : f->list[f->count-1];
+    f->count++;
+    return 1;
+}
+
+/* Moves the letters of each part as its entry says. */
+static void
+rfb_move_letters(struct rfb_fonts *f, const struct nk_software_font *fonts)
+{
+    struct nk_font *font = 0;
+    nk_rune at = 0;
+    int i;
+    for (i = 0; i < f->count; ++i) {
+        const nk_rune *range = fonts[i].range ? fonts[i].range :
+            nk_font_default_glyph_ranges();
+        nk_rune end;
+        if (!fonts[i].joins) {
+            font = (struct nk_font*)f->list[i]->userdata.ptr;
+            at = 0;
+        }
+        for (end = at; range[0]; range += 2) end += range[1] - range[0] + 1;
+        for (; at < end; ++at) {
+            font->glyphs[at].y0 += fonts[i].down;
+            font->glyphs[at].y1 += fonts[i].down;
+        }
+    }
+}
+
+/* Bakes all fonts of the list into one atlas. Returns NULL on failure. */
+static struct rfb_fonts*
+rfb_bake(const struct nk_software_font *fonts, int count)
+{
+    const int numbers = rfb_check_fonts(fonts, count);
+    struct rfb_fonts *f;
+    struct rfb_atlas *atlas;
+    const void *image;
+    nk_rune *range;
+    nk_size size;
+    int i;
+
+    if (numbers < 0) return 0;
+    f = (struct rfb_fonts*)calloc(1, sizeof(*f));
+    if (!f) return 0;
+    f->users = 1;
+    atlas = &f->atlas;
+    f->list = (const struct nk_user_font**)calloc((size_t)count,
+        sizeof(*f->list));
+    f->ranges = (nk_rune*)malloc(((size_t)numbers + 1) * sizeof(nk_rune));
+    if (!f->list || !f->ranges) goto failed;
+
+    nk_font_atlas_init_default(&f->made);
+    nk_font_atlas_begin(&f->made);
+    range = f->ranges;
+    for (i = 0; i < count; ++i) {
+        const int length = fonts[i].range ? rfb_range_length(fonts[i].range) : 0;
+        if (length)
+            memcpy(range, fonts[i].range, (size_t)length * sizeof(nk_rune));
+        if (!rfb_add_font(f, &fonts[i], length ? range : 0)) goto failed;
+        range += length;
+    }
+    image = nk_font_atlas_bake(&f->made, &atlas->width, &atlas->height,
         NK_FONT_ATLAS_ALPHA8);
-    if (!image || atlas->width <= 0 || atlas->height <= 0) goto failed;
-    if (atlas->width > RFB_ATLAS_LIMIT / atlas->height) goto failed;
-    memcpy(tex_mem, image, (size_t)atlas->width * (size_t)atlas->height);
-    atlas->cover = (const nk_byte*)tex_mem;
-    atlas->white.x = ((float)fonts->custom.x + 0.5f) / (float)atlas->width;
-    atlas->white.y = ((float)fonts->custom.y + 0.5f) / (float)atlas->height;
+    if (!image || atlas->width <= 0 || atlas->height <= 0 ||
+        atlas->height > RFB_ATLAS_HEIGHT) goto failed;
+    size = (nk_size)atlas->width * (nk_size)atlas->height;
+    f->cover = (nk_byte*)malloc(size);
+    if (!f->cover) goto failed;
+    memcpy(f->cover, image, size);
+    atlas->cover = f->cover;
+    atlas->white.x = ((float)f->made.custom.x + 0.5f) / (float)atlas->width;
+    atlas->white.y = ((float)f->made.custom.y + 0.5f) / (float)atlas->height;
     /* a zero handle marks our own atlas in image commands */
-    nk_font_atlas_end(fonts, nk_handle_ptr(0), 0);
-    return font;
+    nk_font_atlas_end(&f->made, nk_handle_ptr(0), 0);
+    nk_font_atlas_cleanup(&f->made); /* the files are not needed any more */
+    rfb_move_letters(f, fonts);
+    return f;
 
 failed:
-    nk_font_atlas_clear(fonts);
+    rfb_free_fonts(f);
     return 0;
 }
 
@@ -1271,9 +1452,10 @@ nk_software_init(void *fb, void *tex_mem, unsigned int w, unsigned int h,
     unsigned int pitch, struct nk_software_pl pl)
 {
     struct nk_software_context *r;
-    struct nk_font *font;
+    struct nk_software_font font;
 
-    if (!fb || !tex_mem) return 0;
+    (void)tex_mem;
+    if (!fb) return 0;
     r = (struct nk_software_context*)calloc(1, sizeof(*r));
     if (!r) return 0;
     if (!rfb_set_target(&r->target, fb, w, h, pitch, pl)) {
@@ -1281,46 +1463,79 @@ nk_software_init(void *fb, void *tex_mem, unsigned int w, unsigned int h,
         return 0;
     }
 
-    font = rfb_bake(&r->fonts, &r->atlas, tex_mem, 0, 0, 13.0f);
-    if (!font) {
+    memset(&font, 0, sizeof(font));
+    font.height = 13;
+    r->fonts = rfb_bake(&font, 1);
+    if (!r->fonts) {
         free(r);
         return 0;
     }
-    if (!nk_init_default(&r->ctx, &font->handle)) {
-        nk_font_atlas_clear(&r->fonts);
+    r->atlas = r->fonts->atlas;
+    if (!nk_init_default(&r->ctx, r->fonts->list[0])) {
+        rfb_free_fonts(r->fonts);
         free(r);
         return 0;
     }
     r->atlas.number = 1;
     r->ctx.turns_text = nk_true;
-    nk_style_load_all_cursors(&r->ctx, r->fonts.cursors);
+    nk_style_load_all_cursors(&r->ctx, r->fonts->made.cursors);
     nk_set_display_size(&r->ctx, (float)w, (float)h);
     return r;
+}
+
+static void
+rfb_use_fonts(struct nk_software_context *software, struct rfb_fonts *fonts)
+{
+    const unsigned number = software->atlas.number + 1;
+    /* the new pointers must not show one that is hidden now */
+    const nk_bool is_visible = software->ctx.style.cursor_visible;
+    rfb_free_fonts(software->fonts);
+    software->fonts = fonts;
+    software->atlas = fonts->atlas;
+    software->atlas.number = number;
+    nk_style_load_all_cursors(&software->ctx, fonts->made.cursors);
+    software->ctx.style.cursor_visible = is_visible;
+    nk_style_set_font(&software->ctx, fonts->list[0]);
+}
+
+NK_API int
+nk_software_set_fonts(struct nk_software_context *software,
+    const struct nk_software_font *list, int count)
+{
+    struct rfb_fonts *fonts = software ? rfb_bake(list, count) : 0;
+    if (!fonts) return 0;
+    rfb_use_fonts(software, fonts);
+    return 1;
+}
+
+NK_API int
+nk_software_share_fonts(struct nk_software_context *to,
+    const struct nk_software_context *from)
+{
+    if (!to || !from) return 0;
+    if (to->fonts == from->fonts) return 1;
+    ++from->fonts->users;
+    rfb_use_fonts(to, from->fonts);
+    return 1;
 }
 
 NK_API int
 nk_software_set_font(struct nk_software_context *software, const void *ttf,
     nk_size size, float height)
 {
-    struct nk_font_atlas fonts;
-    struct rfb_atlas atlas;
-    struct nk_font *font;
-    nk_bool is_visible;
+    struct nk_software_font font;
+    memset(&font, 0, sizeof(font));
+    font.ttf = ttf;
+    font.size = size;
+    font.height = height;
+    return nk_software_set_fonts(software, &font, 1);
+}
 
-    if (!software || !(height >= 1.0f) || (ttf && size < 12)) return 0;
-    font = rfb_bake(&fonts, &atlas, (void*)software->atlas.cover, ttf, size,
-        height);
-    if (!font) return 0;
-    atlas.number = software->atlas.number + 1;
-    nk_font_atlas_clear(&software->fonts);
-    software->fonts = fonts;
-    software->atlas = atlas;
-    /* the new pointers must not show one that is hidden now */
-    is_visible = software->ctx.style.cursor_visible;
-    nk_style_load_all_cursors(&software->ctx, software->fonts.cursors);
-    software->ctx.style.cursor_visible = is_visible;
-    nk_style_set_font(&software->ctx, &font->handle);
-    return 1;
+NK_API const struct nk_user_font*
+nk_software_get_font(const struct nk_software_context *software, int place)
+{
+    if (!software || place < 0 || place >= software->fonts->count) return 0;
+    return software->fonts->list[place];
 }
 
 NK_API void
@@ -1343,7 +1558,7 @@ rfb_draw_commands(const struct nk_software_context *software,
     struct nk_context *ctx = (struct nk_context*)&software->ctx;
     const struct nk_command *cmd;
     cv->atlas = software->atlas;
-    cv->pictures = software->pictures;
+    cv->software = software;
     cv->clip = rfb_whole(cv);
     if (enable_clear)
         rfb_flood(cv, cv->clip, rfb_pack(&cv->to.pl, clear));
@@ -1406,6 +1621,33 @@ nk_software_add_image(struct nk_software_context *software, const void *rgba,
         nk_rect(0, 0, (float)width, (float)height));
 }
 
+NK_API int
+nk_software_update_image(struct nk_software_context *software, struct nk_image image,
+    const void *rgba, int x, int y, int width, int height)
+{
+    struct rfb_picture *p = software ? software->pictures : 0;
+    int row;
+    while (p && p != image.handle.ptr) p = p->next;
+    if (!p || !rgba || x < 0 || y < 0 || width < 1 || height < 1 ||
+        width > p->width - x || height > p->height - y) return 0;
+    for (row = 0; row < height; ++row)
+        memcpy(p->pixels + ((nk_size)(y + row) * (nk_size)p->width + (nk_size)x) * 4,
+            (const nk_byte*)rgba + (nk_size)row * (nk_size)width * 4, (nk_size)width * 4);
+    ++p->number;
+    return 1;
+}
+
+NK_API int
+nk_software_share_images(struct nk_software_context *to,
+    const struct nk_software_context *from)
+{
+    const struct nk_software_context *at;
+    if (!to) return 0;
+    for (at = from; at; at = at->lender) if (at == to) return 0;
+    to->lender = from;
+    return 1;
+}
+
 NK_API void
 nk_software_remove_image(struct nk_software_context *software,
     struct nk_image image)
@@ -1428,7 +1670,7 @@ nk_software_shutdown(struct nk_software_context *software)
     while (software->pictures)
         nk_software_remove_image(software, nk_image_ptr(software->pictures));
     nk_free(&software->ctx);
-    nk_font_atlas_clear(&software->fonts);
+    rfb_free_fonts(software->fonts);
     free(software);
 }
 

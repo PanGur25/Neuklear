@@ -27,7 +27,11 @@
  * popup, because it opens popups itself.
  *
  * Keys, when no field is in use: arrows choose, Enter opens, Backspace goes to the
- * folder around. Tab leads to everything else; on a bookmark Delete removes it.
+ * folder around, Escape is the same as Cancel (not in a window with the flag
+ * NK_WINDOW_NO_CANCEL). Tab leads to everything else; on a bookmark Delete removes it.
+ *
+ * Kinds of files that only your program knows get a name, a symbol and a place in the
+ * list with nk_file_browser_set_kinds(), see nk_file_kinds.h.
  *
  * Of neuklear_system.h only the functions for files are used. A program with a
  * window layer of its own can include that header without its implementation and
@@ -39,6 +43,8 @@
  */
 #ifndef NK_FILE_BROWSER_H_
 #define NK_FILE_BROWSER_H_
+
+#include "nk_file_kinds.h"
 
 #ifdef __cplusplus
 extern "C" {
@@ -71,6 +77,16 @@ NK_API void nk_file_browser_free(struct nk_file_browser*);
 NK_API enum nk_file_browser_answer nk_file_browser_show(struct nk_context*,
     struct nk_file_browser*);
 
+/* Adds kinds of the program in front of the standard ones: they give the files their
+ * name and symbol, and the list of kinds has them after "All files". They are not
+ * copied and have to stay as they are; 0 removes them. All files are shown again. */
+NK_API void nk_file_browser_set_kinds(struct nk_file_browser*,
+    const struct nk_file_kind *kinds, int count);
+
+/* Shows only files of one kind, by its "name": "map" or "picture". The user can choose
+ * another one. 0 shows all files. Returns 0 if there is no such kind. */
+NK_API nk_bool nk_file_browser_choose_kind(struct nk_file_browser*, const char *name);
+
 /* The file that was chosen, with its folder, "" before that. Valid until the next
  * call of another function for this browser. */
 NK_API const char *nk_file_browser_path(const struct nk_file_browser*);
@@ -90,7 +106,6 @@ NK_API void nk_file_browser_set_name(struct nk_file_browser*, const char *name);
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include "icons.c"
 #include "look.c"
 #include "folder.c"
 #include "places.c"

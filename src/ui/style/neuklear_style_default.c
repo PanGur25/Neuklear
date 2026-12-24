@@ -6,7 +6,12 @@
  *                              STYLE
  *
  * ===============================================================*/
-NK_API void nk_style_default(struct nk_context *ctx){nk_style_from_table(ctx, 0);}
+NK_API void
+nk_style_default(struct nk_context *ctx)
+{
+    nk_style_from_table(ctx, 0);
+    if (ctx) nk_style_forget_own(ctx);
+}
 #define NK_COLOR_MAP(NK_COLOR)\
     NK_COLOR(NK_COLOR_TEXT,                     175,175,175,255) \
     NK_COLOR(NK_COLOR_WINDOW,                   45, 45, 45, 255) \
@@ -58,6 +63,12 @@ nk_style_get_color_by_name(enum nk_style_colors c)
 {
     return nk_color_names[c];
 }
+NK_LIB struct nk_color
+nk_style_table_color(enum nk_style_colors color)
+{
+    return nk_default_color_style[color];
+}
+
 NK_API struct nk_style_item
 nk_style_item_color(struct nk_color col)
 {
@@ -93,7 +104,13 @@ nk_style_item_hide(void)
 NK_API void
 nk_style_from_table(struct nk_context *ctx, const struct nk_color *table)
 {
-    struct nk_style *style;
+    NK_ASSERT(ctx);
+    if (ctx) nk_style_fill(&ctx->style, table);
+}
+/* Font, cursors and nothing else stay as they are. */
+NK_LIB void
+nk_style_fill(struct nk_style *style, const struct nk_color *table)
+{
     struct nk_style_text *text;
     struct nk_style_link *link;
     struct nk_style_button *button;
@@ -111,9 +128,6 @@ nk_style_from_table(struct nk_context *ctx, const struct nk_color *table)
     struct nk_style_window *win;
     struct nk_style_dock *dock;
 
-    NK_ASSERT(ctx);
-    if (!ctx) return;
-    style = &ctx->style;
     table = (!table) ? nk_default_color_style: table;
 
     /* default text */

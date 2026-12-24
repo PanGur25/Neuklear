@@ -116,7 +116,7 @@ static const struct nkp_renderer_calls nkp_card_calls_of_window = {
     nkp_card_draw,
     nkp_card_show,
     nkp_card_draw_surface,
-    nkp_processor_set_font,
+    nkp_processor_set_fonts,
     nkp_processor_add_image,
     nkp_card_remove_image
 };

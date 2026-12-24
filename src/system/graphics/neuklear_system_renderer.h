@@ -42,9 +42,9 @@ struct nkp_renderer_calls {
         int height, unsigned pitch, int left, int top,
         struct nk_color background);
 
-    /* Letters and pictures, see nk_software_set_font() and its relatives. */
-    int (*set_font)(struct nkp_renderer *r, struct nk_software_context *gui,
-        const void *ttf, nk_size size, float height);
+    /* Letters and pictures, see nk_software_set_fonts() and its relatives. */
+    int (*set_fonts)(struct nkp_renderer *r, struct nk_software_context *gui,
+        const struct nk_software_font *fonts, int count);
     struct nk_image (*add_image)(struct nkp_renderer *r,
         struct nk_software_context *gui, const void *rgba, int width,
         int height);
@@ -65,6 +65,8 @@ struct nkp_wish {
         const struct nkp_native *native);
     int major, minor; /* the version, if the renderer has several */
     void *prepared; /* what prepare() keeps for open() */
+    struct nk_system *owner; /* the new window belongs to it, or NULL */
+    int blocks; /* and the owner takes no input meanwhile */
 };
 
 /* Each system has these two. */

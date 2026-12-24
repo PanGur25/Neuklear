@@ -1,5 +1,23 @@
 /* What the buttons do. */
 
+#define NKVE_VALUE(type, name, standard) \
+    {#name, type, NK_OFFSETOF(struct nk_vector_style, name), standard}
+static const struct nk_style_own_value nkve_style_values[] = {
+    NKVE_VALUE(NK_STYLE_VALUE_COLOR, background, "darker(window.background, 25%)"),
+    NKVE_VALUE(NK_STYLE_VALUE_COLOR, grid, "alpha(text.color, 12%)"),
+    NKVE_VALUE(NK_STYLE_VALUE_COLOR, border, "alpha(text.color, 50%)"),
+    NKVE_VALUE(NK_STYLE_VALUE_COLOR, line, "text.color"),
+    NKVE_VALUE(NK_STYLE_VALUE_COLOR, anchor, "#ffffff"),
+    NKVE_VALUE(NK_STYLE_VALUE_COLOR, anchor_border, "#141414"),
+    NKVE_VALUE(NK_STYLE_VALUE_COLOR, selected, "#ffa528"),
+    NKVE_VALUE(NK_STYLE_VALUE_COLOR, handle, "#64a0ff"),
+    NKVE_VALUE(NK_STYLE_VALUE_NUMBER, line_thickness, "2"),
+    NKVE_VALUE(NK_STYLE_VALUE_NUMBER, anchor_size, "11"),
+    NKVE_VALUE(NK_STYLE_VALUE_NUMBER, handle_size, "8"),
+    {0, NK_STYLE_VALUE_NONE, 0, 0}
+};
+static const struct nk_style_own nkve_style_own = {"vector_editor", nk_true, nkve_style_values};
+
 NK_API void
 nk_vector_editor_init(struct nk_vector_editor *e)
 {
@@ -22,13 +40,15 @@ nk_vector_editor_init(struct nk_vector_editor *e)
     style->line_thickness = 2;
     style->anchor_size = 11;
     style->handle_size = 8;
+    e->last_style = *style;
     nkve_forget_steps(e);
 }
 
 /* The first part that is shown in a frame forgets what happened in the last one. */
 static void
-nkve_new_frame(const struct nk_context *ctx, struct nk_vector_editor *e)
+nkve_new_frame(struct nk_context *ctx, struct nk_vector_editor *e)
 {
+    nk_style_own_follow(ctx, &nkve_style_own, &e->style, &e->last_style);
     if (e->frame == ctx->seq) return;
     e->frame = ctx->seq;
     e->changed = e->committed = nk_false;

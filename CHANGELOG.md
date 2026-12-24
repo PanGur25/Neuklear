@@ -6,6 +6,87 @@ All notable changes of Neuklear. The form follows
 
 ## [Unreleased]
 
+## [5.4.0] - 2026-12-24
+
+The parts for macOS of the window layer are written, but not yet checked on a real Mac.
+
+### Added
+
+- **Style sheets:** a style is a short file `name.nks` now, with only what differs from its
+  base. It has named colors, blocks instead of long names, `like` for an element that is
+  almost the same as another one, `lighter`, `darker` and `alpha` for shades, and comments.
+  `renaissance` has 334 lines instead of 820 and looks the same. The language is described
+  in `resource/styles/README.md`:
+  - `nk_style_load_sheet()` reads a sheet and tells the line of a mistake; the old style
+    stays then. `nk_style_load()` reads sheets as well as the texts it knew before;
+  - `nk_style_save_sheet()` writes the present style, `nk_style_convert()` makes a sheet of
+    an old text and keeps the lines of the program with their comments;
+  - `nk_style_sheet_get()`, `nk_style_sheet_set()`, `nk_style_sheet_name()` and
+    `nk_style_sheet_colors()` read and change single lines of a sheet, all others stay as
+    they were written; `nk_style_get_entry()` lists all names of the language.
+- **Values of programs and modules in the style:** `nk_style_own()` gives a program its own
+  colors and sizes from the block `program NAME` or `module NAME` of a sheet, with standard
+  values that can follow the colors of the interface. `nk_style_own_follow()` leaves alone
+  what the program has set itself.
+- `nk_style_copy()` gives the look of one context to another one.
+- `style_editor` shows and changes all that can stand in a sheet: named colors, shades,
+  `like`, the base, groups such as all scrollbars, and the values of programs and modules.
+  A change touches one line, comments and the order stay. A button beside a value gives it
+  back to the base. New: `nk_style_editor_load()`, `nk_style_editor_text()`,
+  `nk_style_editor_rename()`, `nk_style_editor_free()`, `nk_style_files_end()`.
+- **Several fonts in a window:** `nk_system_set_fonts()` takes a list of fonts and sizes,
+  from files or from memory; `nk_system_get_font()` gives one of them for
+  `nk_style_push_font()`. A font can join the one before it, so that symbols stand in the
+  same text as letters. `nk_software_set_fonts()` and `nk_software_get_font()` do it without
+  the window layer. The letters may need more than 512 x 512 pixels now, up to
+  1024 x 4096; `tex_mem` of `nk_software_init()` is not used any more and may be `NULL`.
+  `example/features/several_fonts.c` shows it.
+- **Windows that belong to another one:** `nk_system_open_owned()` opens a window that stays
+  above its owner, is minimised with it and, if wanted, keeps the mouse and the keys from it
+  until it is closed. It starts with the look of its owner; `nk_system_copy_look()` and
+  `nk_software_share_fonts()` give it to a window again. `example/features/several_windows.c`
+  shows it.
+- **One rule for Escape:** a press does one thing and ends only what is on top: typing, then
+  a list or a popup, then the window. `nk_cancel()` tells a program or module that it is its
+  turn; the right button of a gamepad does the same. `file_browser` takes it as Cancel.
+  A window with the new flag `NK_WINDOW_NO_CANCEL` never gets it.
+- **Own kinds of files:** `modules/file_browser/nk_file_kinds.h` describes a kind by its name,
+  endings, symbol or picture and color, for the file browser and any other module or program.
+  `nk_file_browser_set_kinds()` adds those of the program to the standard ones,
+  `nk_file_browser_choose_kind()` chooses the one shown at first.
+- `nk_system_update_image()` and `nk_software_update_image()` put new pixels into a picture
+  or a part of it, also in every frame; its `struct nk_image` stays valid.
+  `nk_software_share_images()` shows the pictures of one interface in another one.
+- `nk_layout_free_height()` tells the height of a row that fills a window, group, popup or
+  docked panel down to its edge without a scrollbar, with room for rows below it.
+- `nk_system_use_dock()` can be called in every frame, and with another dock for each
+  workspace: the windows of the dock before are hidden and come back where they were.
+
+### Changed
+
+- Escape also ends typing in a field that was chosen with the mouse, and closes a popup with
+  `NK_WINDOW_CLOSABLE` like the button in its title.
+- Several windows in one loop do not slow down each other any more: only the first one waits
+  for the next frame.
+- `resource/styles/classic.txt` and `renaissance.txt` are `classic.nks` and
+  `renaissance.nks` now. `nk_style_files.h` saves sheets; it still reads files `.txt`,
+  and a sheet of the same name comes first.
+- `file_browser` had fixed colors. It follows the style of the interface now, as do
+  `node_editor`, `vector_editor`, `curve_editor` and `sequencer`; a sheet can change each of
+  them in a block of its own. Colors that a program sets in `style` of `node_editor` or
+  `vector_editor` stay.
+
+### Fixed
+
+- `merge_mode` of `struct nk_font_config` added the letters to the first font of an atlas,
+  not to the last one as described.
+- `nk_style_load_all_cursors()` left the pointer shown at the moment in the old set, which
+  may be gone by then.
+- A gamepad controlled all windows of a program at once on Windows, not only the one with
+  the keyboard.
+- Without memory for the letters of a font of the kind OpenType CFF the program crashed.
+  The reader of fonts also uses `NK_ASSERT` now instead of `assert`.
+
 ## [5.3.1] - 2026-12-24
 
 ### Changed
@@ -256,7 +337,8 @@ The first number goes up because a program written for Nuklear needs changes, se
 
 See the [releases of Nuklear](https://github.com/Immediate-Mode-UI/Nuklear/releases).
 
-[Unreleased]: https://github.com/PanGur25/Neuklear/compare/v5.3.1...main
+[Unreleased]: https://github.com/PanGur25/Neuklear/compare/v5.4.0...main
+[5.4.0]: https://github.com/PanGur25/Neuklear/compare/v5.3.1...v5.4.0
 [5.3.1]: https://github.com/PanGur25/Neuklear/compare/v5.3.0...v5.3.1
 [5.3.0]: https://github.com/PanGur25/Neuklear/compare/v5.2.0...v5.3.0
 [5.2.0]: https://github.com/PanGur25/Neuklear/compare/95ed7a9...v5.2.0

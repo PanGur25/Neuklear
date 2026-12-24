@@ -39,7 +39,7 @@ docking_scene(struct nk_context *ctx)
     struct nk_rect all;
     float unit;
     int i;
-    nk_layout_row_dynamic(ctx, nk_window_get_content_region(ctx).h - 8, 1);
+    nk_layout_row_dynamic(ctx, nk_layout_free_height(ctx, 0, 0), 1);
     if (!nk_widget(&all, ctx)) return;
     unit = NK_MIN(all.w, all.h);
     nk_fill_rect(out, all, 0, nk_rgb(32, 34, 38));

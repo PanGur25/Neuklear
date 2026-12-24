@@ -54,6 +54,12 @@ ui/style/neuklear_style_default.c
 ui/style/neuklear_style_theme.c
 ui/style/neuklear_style_fields.c
 ui/style/neuklear_style_text.c
+ui/style/sheet/neuklear_sheet_names.c
+ui/style/sheet/neuklear_sheet_lines.c
+ui/style/sheet/neuklear_sheet_load.c
+ui/style/sheet/neuklear_sheet_edit.c
+ui/style/sheet/neuklear_sheet_write.c
+ui/style/sheet/neuklear_style_own.c
 ui/style/neuklear_style.c
 ui/context/neuklear_context.c
 ui/context/neuklear_pool.c
@@ -65,6 +71,7 @@ ui/focus/neuklear_focus_input.c
 ui/focus/neuklear_focus_move.c
 ui/focus/neuklear_focus.c
 ui/focus/neuklear_hotkey.c
+ui/focus/neuklear_cancel.c
 
 ui/window/neuklear_panel.c
 ui/window/neuklear_window.c

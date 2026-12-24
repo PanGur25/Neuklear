@@ -93,7 +93,6 @@ struct frame {
     int w, h, bpp, pitch;
     struct nk_software_pl pl;
 };
-static nk_byte atlas_memory[512 * 512];
 static const struct nk_color black = {0, 0, 0, 255};
 static const struct nk_color white = {255, 255, 255, 255};
 
@@ -161,7 +160,7 @@ static double ink(const struct frame *f)
 }
 static struct nk_software_context *open_frame(const struct frame *f)
 {
-    struct nk_software_context *r = nk_software_init(f->pixels, atlas_memory,
+    struct nk_software_context *r = nk_software_init(f->pixels, 0,
         (unsigned)f->w, (unsigned)f->h, (unsigned)f->pitch, f->pl);
     CHECK(r != 0);
     if (!r) exit(1);
@@ -818,11 +817,80 @@ static void test_pictures(void)
     close_frame(r, &f); /* releases "other" */
 }
 
+/* New pixels in an old picture, and pictures of another interface. */
+static void test_changed_pictures(void)
+{
+    static const nk_byte red[4 * 4 * 4] = {0}, *none = 0;
+    nk_byte rgba[8 * 8 * 4], part[3 * 2 * 4];
+    struct frame f = frame_new(64, 64, 0, argb()), g = frame_new(64, 64, 0, argb());
+    struct nk_software_context *r = open_frame(&f), *second = open_frame(&g);
+    struct nk_image img, foreign;
+    struct nk_command_buffer *b;
+    const void *pixels;
+    int i, x, y, bad = 0;
+    memset(rgba, 255, sizeof(rgba));
+    for (i = 0; i < 6; ++i) {
+        part[i * 4] = (nk_byte)(i * 40); part[i * 4 + 1] = 0;
+        part[i * 4 + 2] = 7; part[i * 4 + 3] = 255;
+    }
+    img = nk_software_add_image(r, rgba, 8, 8);
+    foreign = nk_software_add_image(second, rgba, 8, 8);
+    pixels = r->pictures->pixels;
+    CHECK(nk_software_update_image(r, img, part, 5, 6, 3, 2)); /* up to the corner */
+    nk_draw_image(paper(r), nk_rect(0, 0, 8, 8), &img, white);
+    show(r, black);
+    for (y = 0; y < 8; ++y) for (x = 0; x < 8; ++x) {
+        const nk_uint want = x < 5 || y < 6 ? 0xFFFFFFu :
+            (nk_uint)(((y - 6) * 3 + x - 5) * 40) << 16 | 7;
+        bad += (at(&f, x, y) & 0xFFFFFFu) != want;
+    }
+    CHECK(!bad);
+
+    /* refused, and nothing has changed */
+    CHECK(!nk_software_update_image(r, img, part, 6, 6, 3, 2));
+    CHECK(!nk_software_update_image(r, img, part, 5, 7, 3, 2));
+    CHECK(!nk_software_update_image(r, img, part, -1, 0, 3, 2));
+    CHECK(!nk_software_update_image(r, img, part, 0, 0, 0, 2));
+    CHECK(!nk_software_update_image(r, img, part, 0, 0, 0x7FFFFFFF, 2));
+    CHECK(!nk_software_update_image(r, img, none, 0, 0, 3, 2));
+    CHECK(!nk_software_update_image(r, foreign, red, 0, 0, 4, 4));
+    CHECK(!nk_software_update_image(0, img, red, 0, 0, 4, 4));
+    nk_draw_image(paper(r), nk_rect(0, 0, 8, 8), &img, white);
+    show(r, black);
+    CHECK((at(&f, 0, 0) & 0xFFFFFFu) == 0xFFFFFFu && (at(&f, 7, 7) & 0xFFFFFFu) == 0xC80007u);
+
+    for (i = 0; i < 100; ++i) { /* always the same memory */
+        memset(rgba, i, sizeof(rgba));
+        CHECK(nk_software_update_image(r, img, rgba, 0, 0, 8, 8));
+    }
+    CHECK(r->pictures->pixels == pixels && !r->pictures->next);
+
+    /* shown by another interface, as long as that is wanted */
+    memset(rgba, 255, sizeof(rgba));
+    nk_software_update_image(r, img, rgba, 0, 0, 8, 8);
+    nk_draw_image(paper(second), nk_rect(0, 0, 8, 8), &img, white);
+    show(second, black);
+    CHECK(count_lit(&g) == 0);
+    CHECK(nk_software_share_images(second, r) && !nk_software_share_images(r, second));
+    CHECK(!nk_software_share_images(r, r));
+    b = paper(second);
+    nk_draw_image(b, nk_rect(0, 0, 8, 8), &img, white);
+    nk_draw_image(b, nk_rect(20, 0, 8, 8), &foreign, white);
+    show(second, black);
+    CHECK(count_lit(&g) == 128);
+    CHECK(nk_software_share_images(second, 0));
+    close_frame(r, &f);
+    nk_draw_image(paper(second), nk_rect(0, 0, 8, 8), &img, white);
+    show(second, black);
+    CHECK(count_lit(&g) == 0);
+    close_frame(second, &g);
+}
+
 static void test_images(void)
 {
     struct frame f = frame_new(64, 64, 0, argb());
     struct nk_software_context *r = open_frame(&f);
-    struct nk_image img = r->fonts.cursors[NK_CURSOR_ARROW].img;
+    struct nk_image img = r->fonts->made.cursors[NK_CURSOR_ARROW].img;
     struct nk_image none = img, foreign = img;
     struct nk_command_buffer *b;
     int called = 0, n, x, y, bad = 0;
@@ -908,10 +976,10 @@ static void test_set_font(void)
     CHECK(!nk_software_set_font(r, not_a_font, sizeof(not_a_font), 13));
     CHECK(!nk_software_set_font(r, not_a_font, 3, 13));
     CHECK(!nk_software_set_font(r, 0, 0, 0));
-    CHECK(!nk_software_set_font(r, 0, 0, 200)); /* too large for the atlas */
+    CHECK(!nk_software_set_font(r, 0, 0, 1000)); /* too large a picture */
     CHECK(!nk_software_set_font(0, 0, 0, 13));
     quiet_asserts = 1;
-    for (i = 0; i < 100; ++i) { /* every allocation fails once */
+    for (i = 0; i < 5000; ++i) { /* memory runs out a little later each time */
         int ok;
         fail_after = i;
         ok = nk_software_set_font(r, 0, 0, 13);
@@ -920,7 +988,7 @@ static void test_set_font(void)
         CHECK(r->ctx.style.font == before);
     }
     quiet_asserts = 0;
-    CHECK(i > 0 && i < 100);
+    CHECK(i > 0 && i < 5000);
     CHECK(r->ctx.style.font->height == 13);
     close_frame(r, &f);
 }
@@ -973,27 +1041,26 @@ static void test_lifetime(void)
     long n;
     int i;
     for (i = 0; i < 1000; ++i) {
-        r = nk_software_init(f.pixels, atlas_memory, 32, 32, 128, f.pl);
+        r = nk_software_init(f.pixels, 0, 32, 32, 128, f.pl);
         if (!r) break;
         nk_software_shutdown(r);
     }
     CHECK(i == 1000);
     CHECK(live_blocks == before);
     nk_software_shutdown(0);
-    CHECK(!nk_software_init(0, atlas_memory, 32, 32, 128, f.pl));
-    CHECK(!nk_software_init(f.pixels, 0, 32, 32, 128, f.pl));
+    CHECK(!nk_software_init(0, 0, 32, 32, 128, f.pl));
     f.pl.bytesPerPixel = 3;
-    CHECK(!nk_software_init(f.pixels, atlas_memory, 32, 32, 128, f.pl));
+    CHECK(!nk_software_init(f.pixels, 0, 32, 32, 128, f.pl));
     f.pl.bytesPerPixel = 0;
-    CHECK(!nk_software_init(f.pixels, atlas_memory, 32, 32, 128, f.pl));
+    CHECK(!nk_software_init(f.pixels, 0, 32, 32, 128, f.pl));
     CHECK(live_blocks == before);
 
     /* let each allocation of init fail in turn */
     f.pl.bytesPerPixel = 4;
     quiet_asserts = 1;
-    for (n = 0; n < 200; ++n) {
+    for (n = 0; n < 5000; ++n) {
         fail_after = n;
-        r = nk_software_init(f.pixels, atlas_memory, 32, 32, 128, f.pl);
+        r = nk_software_init(f.pixels, 0, 32, 32, 128, f.pl);
         fail_after = -1;
         if (r) break;
         if (live_blocks != before) {
@@ -1116,7 +1183,7 @@ static void test_random(unsigned long seed, long count)
         struct frame f = frame_new((int)(dice() % 90) + 1,
             (int)(dice() % 90) + 1, (int)(dice() % 9), pl);
         struct nk_software_context *r = open_frame(&f);
-        const struct nk_image img = r->fonts.cursors[0].img;
+        const struct nk_image img = r->fonts->made.cursors[0].img;
         int i, k;
         for (k = 0; k < 10 && done < count; ++k) {
             struct nk_command_buffer *b = paper(r);
@@ -1175,7 +1242,7 @@ static void test_demos(const char *dir)
     for (which = 0; which < 5; ++which)
     for (format_no = 0; format_no < 2; ++format_no) {
         struct frame f = frame_new(900, 700, 16, format_no ? rgb565() : argb());
-        struct nk_software_context *r = nk_software_init(f.pixels, atlas_memory,
+        struct nk_software_context *r = nk_software_init(f.pixels, 0,
             (unsigned)f.w, (unsigned)f.h, (unsigned)f.pitch, f.pl);
         int first;
         CHECK(r != 0);
@@ -1242,6 +1309,7 @@ int main(int argc, char **argv)
         run("turned text", test_turned_text);
         run("images", test_images);
         run("pictures", test_pictures);
+        run("changed pictures", test_changed_pictures);
         run("resize", test_resize);
         run("set font", test_set_font);
         run("node editor", test_node_editor);

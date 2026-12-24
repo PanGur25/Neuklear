@@ -247,6 +247,7 @@
  * \ref nk_layout_reset_min_row_height          | Resets the currently used minimum row height to font height
  * \ref nk_layout_widget_bounds                 | Calculates current width a static layout row can fit inside a window
  * \ref nk_layout_ratio_from_pixel              | Utility functions to calculate window ratio from pixel size
+ * \ref nk_layout_free_height                   | How much room is left down to the edge of the window, group, popup or docked panel
  * \ref nk_layout_row_dynamic                   | Current layout is divided into n same sized growing columns
  * \ref nk_layout_row_static                    | Current layout is divided into n same fixed sized columns
  * \ref nk_layout_row_begin                     | Starts a new row with given height and number of columns
@@ -307,6 +308,30 @@ NK_API void nk_layout_set_min_row_height(struct nk_context*, float height);
  * \param[in] ctx     | Must point to an previously initialized `nk_context` struct after call `nk_begin_xxx`
  */
 NK_API void nk_layout_reset_min_row_height(struct nk_context*);
+
+/**
+ * \brief The height of a row that fills everything down to the edge
+ *
+ * \details
+ * For the current window, group, popup or docked panel. A list that takes all the room
+ * above one row of buttons:
+ *
+ * ```c
+ * nk_layout_row_dynamic(ctx, nk_layout_free_height(ctx, 1, 30), 1);
+ * if (nk_group_begin(ctx, "List", 0)) { ... nk_group_end(ctx); }
+ * nk_layout_row_dynamic(ctx, 30, 2);
+ * ```
+ *
+ * The spaces between the rows are counted, so there is no scrollbar. In a panel that
+ * grows with its content it is the room up to the largest height.
+ *
+ * \param[in] rows    So many rows come under it, 0 if it is the last one
+ * \param[in] height  The height of each of them; 0 is the standard height
+ *
+ * \returns 0 if there is no room. A row of that height has the standard height, then
+ *          the panel can be scrolled.
+ */
+NK_API float nk_layout_free_height(const struct nk_context*, int rows, float height);
 
 /**
  * \brief Returns the width of the next row allocate by one of the layouting functions

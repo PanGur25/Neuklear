@@ -138,11 +138,16 @@ NK_API void
 nk_style_load_all_cursors(struct nk_context *ctx, const struct nk_cursor *cursors)
 {
     int i = 0;
+    const struct nk_cursor *active;
     struct nk_style *style;
     NK_ASSERT(ctx);
     if (!ctx) return;
     style = &ctx->style;
-    for (i = 0; i < NK_CURSOR_COUNT; ++i)
+    active = style->cursor_active;
+    for (i = 0; i < NK_CURSOR_COUNT; ++i) {
+        /* the old ones may be gone after this: keep the shape, not the pointer */
+        if (active && active == style->cursors[i]) style->cursor_active = &cursors[i];
         style->cursors[i] = &cursors[i];
+    }
     style->cursor_visible = nk_true;
 }

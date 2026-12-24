@@ -1,6 +1,7 @@
 /*
- * The files of the style editor: a text file for each style in a folder, and the
- * name of the one in use in a file of its own. Needs neuklear_system.h; how to use
+ * The files of the style editor: a sheet "name.nks" for each style in a folder, and
+ * the name of the one in use in a file of its own. Files "name.txt" of
+ * nk_style_save() are read as well; saving writes a sheet and leaves them alone. Needs neuklear_system.h; how to use
  * it stands in nk_style_editor.h.
  */
 #ifndef NK_STYLE_FILES_H_
@@ -31,6 +32,9 @@ NK_API void nk_style_files_start(struct nk_context*, struct nk_style_editor*,
  * between two frames. */
 NK_API void nk_style_files_update(struct nk_context*, struct nk_style_editor*,
     const struct nk_style_files*, enum nk_style_editor_request);
+
+/* Gives the memory of the editor and the files back. The editor can start again. */
+NK_API void nk_style_files_end(struct nk_style_editor*);
 
 #ifdef __cplusplus
 }

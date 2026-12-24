@@ -162,6 +162,7 @@ int main(void)
     save_layout(&dock);
     nk_system_use_dock(p, 0);
     nk_dock_free(&dock);
+    nk_style_files_end(&styles);
     nk_system_close(p);
     return EXIT_SUCCESS;
 }

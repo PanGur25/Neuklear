@@ -344,6 +344,14 @@ struct nk_pool {
     nk_size cap;
 };
 
+/* what a style sheet says about the program, see nk_style_own() */
+struct nk_style_own_store {
+    const struct nk_style_own *known[NK_STYLE_OWN_MAX];
+    int count;
+    nk_bool has_memory;
+    struct nk_str text;     /* space.axis_x #ff7a73 */
+};
+
 struct nk_context {
 /* public: can be accessed freely */
     struct nk_input input;
@@ -401,6 +409,7 @@ struct nk_context {
     nk_hash scopes[NK_ID_STACK_SIZE];
     int scope_count;
     struct nk_focus focus;
+    struct nk_style_own_store own;
 
     /** windows */
     int build;

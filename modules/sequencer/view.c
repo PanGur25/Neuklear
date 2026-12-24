@@ -146,10 +146,12 @@ nk_sequencer_show(struct nk_context *ctx, const char *id, struct nk_sequencer *s
     struct nksq_wish wish;
     struct nk_rect area;
     struct nksq_time time;
+    struct nksq_look look;
     float left, rows;
     int i;
     wish.copy_of = wish.remove = -1;
     wish.changes = 0;
+    nk_style_own(ctx, &nksq_look_own, &look);
     nksq_check(s);
     nk_style_push_vec2(ctx, &style->group_padding, nk_vec2(0, 0));
     nk_style_push_vec2(ctx, &style->spacing, nk_vec2(0, 0));
@@ -173,7 +175,7 @@ nk_sequencer_show(struct nk_context *ctx, const char *id, struct nk_sequencer *s
                     nk_rect(time.x, area.y, time.w, head + rows));
                 const float x = nksq_x(&time, (float)s->frame);
                 nk_stroke_line(canvas, x, area.y, x, area.y + head + rows, 2,
-                    nk_rgb(220, 60, 50));
+                    look.frame);
                 nk_push_scissor(canvas, clip);
             }
             nk_layout_space_begin(ctx, NK_STATIC, bar + 4, 1);

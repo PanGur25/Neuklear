@@ -1,0 +1,334 @@
+// Dark, calm and round, after the editor Space and Blender.
+//
+// A style has only what differs from its base; all of it is explained in
+// resource/styles/README.md.
+//
+// background, text and selected are for all states at once. A single one is
+// changed by normal, hover, active or text_normal, text_hover, text_active.
+// Groups set several parts at once: scrollbars (both of them), buttons (all of
+// a part), panels (popup, combo, contextual, menu, group and tooltip).
+style "Renaissance"
+base  classic
+
+colors {
+    text          #dddddd
+    text_bright   #ffffff
+    text_dim      #aaaaaa
+
+    panel         #282828    // windows
+    raised        #303030    // buttons, everything that stands out
+    raised_hover  #3e3e3e
+    field         #1f1f1f    // where one types or chooses
+    field_hover   #383838
+    bar           #1d1d1d    // headers and tabs
+    track         #242424    // under the handle of a scrollbar
+    line          #3d3d3d
+    line_strong   #4a4a4a
+
+    accent        #3f6fb5
+    accent_light  #5285d0
+    link          #71a2e8
+    link_hover    #a9c7f0
+}
+
+text {
+    color  text
+}
+
+link {
+    text         link_hover
+    text_normal  link
+    underline    hover
+}
+
+button {
+    background   raised
+    hover        raised_hover
+    active       accent
+    text         text
+    text_active  text_bright
+    border       line
+    rounding     4
+    padding      6 3
+}
+
+contextual_button like button {
+    background   panel
+    hover        accent
+    active       accent
+    text_hover   text_bright
+    border       0 panel
+}
+
+menu_button like button {
+    background   panel
+    hover        raised_hover
+    active       accent
+    text_active  text
+    border       0 panel
+    padding      2 3
+}
+
+checkbox {
+    background       field_hover
+    normal           field
+    mark             accent
+    mark_hover       accent_light
+    symbol           check
+    symbol_color     text_bright
+    text             text
+    text_background  panel
+    border           1 line_strong
+    rounding         3
+    padding          -1
+    spacing          6
+}
+
+option like checkbox {
+    symbol    none
+    rounding  0
+    padding   2
+}
+
+selectable {
+    background       field_hover
+    normal           panel
+    selected         accent
+    text             text
+    text_selected    text_bright
+    text_background  panel
+    rounding         4
+    padding          6 2
+}
+
+slider {
+    filled    accent
+    rounding  3
+    bar {
+        background  field
+        height      6
+    }
+    handle {
+        background  text_bright
+        normal      #c8c8c8
+        size        14
+    }
+    buttons like button {
+        text_active  text
+        padding      8
+    }
+    symbol_less  chevron-left
+    symbol_more  chevron-right
+}
+
+knob {
+    dial {
+        background  field
+        border      line
+    }
+    mark {
+        background  accent_light
+        normal      accent
+        width       3
+    }
+}
+
+progress {
+    background  field
+    border      1 line
+    rounding    4
+    padding     3
+    filled {
+        background  accent_light
+        normal      accent
+        rounding    3
+    }
+}
+
+edit {
+    background     field
+    hover          panel
+    text           text
+    text_selected  text_bright
+    text_caret     field
+    selected       accent
+    caret          text
+    caret_width    2
+    border         line
+    rounding       4
+    padding        6 4
+    row_padding    3
+    scrollbar like scrollbar_vertical
+}
+
+property {
+    background    field
+    hover         panel
+    text          text
+    border        line
+    rounding      4
+    symbol_less   chevron-left
+    symbol_more   chevron-right
+    buttons {
+        background       transparent
+        text             text_bright
+        text_normal      #8c8c8c
+        text_background  field
+    }
+    edit {
+        background     field
+        text           text
+        text_selected  text_bright
+        text_caret     field
+        selected       accent
+        caret          text
+        caret_width    2
+        scrollbar {
+            background  track
+            border      track
+            rounding    4
+            padding     2
+            handle {
+                background  #696969
+                normal      #505050
+                border      track
+                rounding    4
+            }
+            buttons {
+                background  raised
+                hover       raised_hover
+                active      accent
+                text        text
+                border      line
+                rounding    4
+            }
+        }
+    }
+}
+
+chart {
+    background  field
+    color       accent
+    selected    #e8a33d
+    border      1 line
+    rounding    4
+}
+
+scrollbars {
+    background  track
+    border      track
+    rounding    4
+    padding     2
+    handle {
+        background  #696969
+        normal      #505050
+        border      track
+        rounding    4
+    }
+    buttons like button {
+        text_active  text
+        padding      4
+    }
+}
+
+tree {
+    background     #333333
+    text           text
+    border         line
+    rounding       4
+    indent         14
+    symbol_open    chevron-down
+    symbol_closed  chevron-right
+    buttons {
+        background       transparent
+        text             text_bright
+        text_normal      text_dim
+        text_background  panel
+    }
+}
+
+combo {
+    background    field
+    hover         panel
+    text          text
+    symbol        chevron-down
+    symbol_color  text_dim
+    border        line
+    rounding      4
+    padding       6 4
+    button {
+        background       transparent
+        text             text_bright
+        text_normal      text_dim
+        text_background  field
+    }
+}
+
+window {
+    background  panel
+    scaler      #696969
+    border      1 line
+    padding     8 6
+    spacing     5
+    header {
+        background     bar
+        text           text_dim
+        text_active    text
+        symbol_open    chevron-down
+        symbol_closed  chevron-right
+        buttons {
+            background   bar
+            active       accent
+            text         text_bright
+            text_normal  text_dim
+            rounding     4
+        }
+    }
+    panels {              // popup, combo, contextual, menu, group, tooltip
+        border   line
+        padding  6
+    }
+}
+
+dock {
+    background      #181818
+    bar             bar
+    border          0 line
+    pin             text_bright
+    pin_normal      #828282
+    float {
+        border  line_strong
+    }
+    preview {
+        background  alpha(accent, 35.3%)
+        border      accent_light
+    }
+    tab {
+        background   bar
+        hover        #2e2e2e
+        active       panel
+        accent       accent
+        accent_size  0
+        text         text
+        text_normal  #969696
+        text_active  text_bright
+        padding      12 6
+        rounding     5
+    }
+    splitter {
+        hover   #547099
+        active  accent
+        size    4
+    }
+    guide {
+        background    raised
+        hover         accent
+        border        #5a5a5a
+        symbol_color  text
+        rounding      5
+    }
+}
+
+focus {
+    border  text
+}

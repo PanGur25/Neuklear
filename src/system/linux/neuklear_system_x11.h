@@ -38,6 +38,7 @@ struct nkp_pane {
     int visible;
 };
 #include "../portable/neuklear_system_dock.h"
+#include "../portable/neuklear_system_owned.h"
 #include "neuklear_system_linux_pad.h"
 
 struct nk_system {
@@ -49,10 +50,12 @@ struct nk_system {
     struct nk_software_context *gui;
     struct nkp_renderer *renderer;
     int closing;
-    double frame_start;
+    double frame_start, next_frame;
     Time last_press;
 
     struct nkp_children children;
+    struct nkp_family family;
+    int returned;   /* it takes input again, the mouse may be inside already */
     int hidden;     /* minimised */
     int focus_lost; /* none of our windows has the keyboard */
     int has_focus;
@@ -62,7 +65,6 @@ struct nk_system {
     char *copied; /* what other programs get from us */
     int copied_len;
 
-    unsigned char atlas[512 * 512];
 };
 
 /* ----------------------------------------------------------------- files */
@@ -185,6 +187,7 @@ nkp_name_window(struct nk_system *p, Window window, const char *title)
 }
 
 #include "neuklear_system_x11_dock.h"
+#include "neuklear_system_x11_owned.h"
 #include "neuklear_system_x11_key_name.h"
 
 static void
@@ -264,14 +267,19 @@ nkp_open(const char *title, int width, int height, struct nkp_wish *wish)
     if (!p->renderer->call->uses_frame && !nkp_use_opacity(p->screen))
         goto failed;
     frame = nk_software_x11_get_frame(p->screen);
-    p->gui = nk_software_init(frame.pixels, p->atlas, frame.width, frame.height,
+    p->gui = nk_software_init(frame.pixels, 0, frame.width, frame.height,
         frame.pitch, frame.format);
     if (!p->gui) goto failed;
     p->gui->ctx.clip.copy = nkp_copy;
     p->gui->ctx.clip.paste = nkp_paste;
     p->gui->ctx.clip.userdata = nk_handle_ptr(p);
     nk_style_hide_cursor(&p->gui->ctx);
-    p->frame_start = nk_system_time();
+    p->frame_start = p->next_frame = nk_system_time();
+    if (wish->owner) {
+        p->family.blocks = wish->blocks;
+        nkp_tie(p, wish->owner);
+        nkp_join_family(p, wish->owner, wish->blocks);
+    }
     XMapWindow(p->display, p->window);
     return p;
 
@@ -284,6 +292,8 @@ NK_API void
 nk_system_close(struct nk_system *p)
 {
     if (!p) return;
+    if (p->window) nkp_return_focus(p);
+    nkp_leave_family(p);
     while (p->children.first) nkp_close_child(p, &p->children.first);
     if (p->renderer) p->renderer->call->close(p->renderer);
     nk_software_shutdown(p->gui);
@@ -358,6 +368,7 @@ nkp_handle_event(struct nk_system *p, XEvent *event)
      * layout belongs to no window */
     if (!is_child && window != p->window && event->type != MappingNotify)
         return;
+    if (p->family.blocked && nkp_keep_from_owner(p, event)) return;
     if (event->type == FocusIn) {
         p->focus_lost = 0;
         p->has_focus = 1;
@@ -384,6 +395,10 @@ nkp_handle_event(struct nk_system *p, XEvent *event)
         p->copied = 0;
         p->copied_len = 0;
         return;
+    case MotionNotify:
+        if (p->returned) nk_style_show_cursor(&p->gui->ctx);
+        p->returned = 0;
+        break;
     /* Neuklear draws its own pointer, but only while the mouse is over us. */
     case EnterNotify:
         nk_style_show_cursor(&p->gui->ctx);
@@ -419,6 +434,7 @@ nk_system_begin_frame(struct nk_system *p)
     nkp_start_frame(&p->gui->ctx, &p->frame_start);
     nk_input_begin(&p->gui->ctx);
     nk_software_x11_begin_input(p->screen, p->gui);
+    nkp_check_interruption(p, &p->gui->ctx);
     while (XPending(p->display)) {
         XEvent event;
         XNextEvent(p->display, &event);
@@ -426,7 +442,7 @@ nk_system_begin_frame(struct nk_system *p)
         nkp_handle_event(p, &event);
     }
     nkp_check_focus(p);
-    nkp_pad_read(&p->pad, &p->gui->ctx, p->has_focus);
+    nkp_pad_read(&p->pad, &p->gui->ctx, p->has_focus && !p->family.blocked);
     nk_input_end(&p->gui->ctx);
     nkp_follow_main(p);
     nk_system_get_size(p, &width, &height);
@@ -443,12 +459,12 @@ nk_system_end_frame(struct nk_system *p, struct nk_color background)
     if ((p->children.dock || p->children.first) && !p->hidden) {
         /* without windows of their own the panels go back into the main one */
         if (!nkp_update_children(p, &p->children, &p->gui->ctx, background))
-            nk_system_use_dock(p, 0);
+            nkp_give_up_dock(p, &p->children);
         nk_select_surface(&p->gui->ctx, 0);
         if (!p->renderer->call->uses_frame)
             XSync(p->display, False); /* see xl_put_image() */
     }
     p->renderer->call->draw(p->renderer, p->gui, background);
     p->renderer->call->show(p->renderer);
-    nkp_wait_for_next_frame(p->frame_start);
+    nkp_wait_for_next_frame(&p->next_frame);
 }

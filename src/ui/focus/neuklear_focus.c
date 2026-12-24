@@ -212,11 +212,11 @@ NK_LIB nk_bool
 nk_focus_leaves(struct nk_context *ctx)
 {
     struct nk_focus *f = &ctx->focus;
-    if (!f->here) return nk_false;
-    if (f->cancel && f->shown) {
-        f->cancel = nk_false;
+    if (f->cancel && nk_focus_root(ctx->current) == ctx->active) {
+        f->cancel = nk_false; /* also if the mouse or the program has chosen it */
         return nk_true;
     }
+    if (!f->here) return nk_false;
     return f->move != NK_FOCUS_STAY;
 }
 /* Whether the menu of the right mouse button was asked for in this area. */

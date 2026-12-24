@@ -210,6 +210,7 @@ nk_node_editor_show(struct nk_context *ctx, struct nk_node_editor *editor,
 {
     struct nk_input *in = &ctx->input;
     const struct nk_rect total_space = nk_window_get_content_region(ctx);
+    nk_style_own_follow(ctx, &nkne_style_own, &editor->style, &editor->last_style);
     nk_layout_space_begin(ctx, NK_STATIC, total_space.h,
         NK_MAX(editor->node_count, 1));
     {

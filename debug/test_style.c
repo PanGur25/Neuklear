@@ -1,11 +1,11 @@
 /*
  * Tests of the style as text: nothing is lost on the way, damaged texts are
- * refused, and the files in resource/styles are complete.
+ * refused, and the files in debug/data have every value.
  *
  *     cl debug\test_style.c
  *     cc debug/test_style.c -lm
  *
- * Run it from the root of the project or give the folder with the styles.
+ * Run it from the root of the project or give the folder with the files.
  */
 #ifdef _MSC_VER
   #define _CRT_SECURE_NO_WARNINGS
@@ -240,7 +240,7 @@ static void test_file(const char *folder, const char *name, nk_bool is_default)
 
 int main(int argc, char **argv)
 {
-    const char *folder = argc > 1 ? argv[1] : "resource/styles";
+    const char *folder = argc > 1 ? argv[1] : "debug/data";
     font.height = 13;
     font.width = width;
     nk_init_default(&ctx, &font);

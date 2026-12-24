@@ -437,6 +437,7 @@ nk_dock_begin(struct nk_context *ctx, struct nk_dock *dock, const char *name,
     dock->area.h = NK_MAX(area.h, 0);
     dock->current = NK_DOCK_NONE;
     dock->turns_text = ctx->turns_text;
+    if (!dock->windows) dock->put_aside = nk_false; /* it is shown inside of the area */
 #ifdef NK_INCLUDE_VERTEX_BUFFER_OUTPUT
     if (ctx->style.font && ctx->style.font->query) dock->turns_text = nk_true;
 #endif

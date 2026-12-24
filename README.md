@@ -120,14 +120,14 @@ With `--platform NAME` the script writes
 | `src/ui/window` | windows, panels, layout, popups, menus, trees |
 | `src/ui/dock` | docking of panels: split tree, tabs, dragging, floating windows, auto-hide, saved layout |
 | `src/ui/widgets` | buttons, text fields and all other widgets |
-| `src/ui/style` | default theme, ready-made themes, style stacks, the style as text |
+| `src/ui/style` | default theme, ready-made themes, style stacks, the style as text; `sheet` reads, changes and writes style sheets |
 | `src/system` | window, input, drawing on Windows, Linux and macOS, drawing with OpenGL, Direct3D and Vulkan; not part of `neuklear.h`, see [src/system/README.md](src/system/README.md) |
 | `modules` | finished parts for your own program: file browser, node editor, sequencer, curves, vector editor, text editor, style editor and others; not part of `neuklear.h`, see [modules/README.md](modules/README.md) |
 | `debug` | tests of `neuklear.h`, its input, text fields, focus, docking, styles and default font, of `neuklear_software.h` and of the modules; `graphics` compares the graphics card with the processor; `live.py` clicks through a program on a hidden Windows desktop |
 | `example` | example programs, see [example/README.md](example/README.md) |
 | `resource` | fonts and styles for the programs; a build takes only the files its program reads |
 | `resource/CC0_fonts`, `resource/extra_font` | fonts; Dzvin Sans is the default one, `src/font/embed_font.py` puts it into the code |
-| `resource/styles` | styles as text: `classic.txt`, `renaissance.txt` |
+| `resource/styles` | ready-made styles `classic.nks` and `renaissance.nks`, and the description of their language |
 | `_Documents` | task list, the pictures of this page |
 
 The default font shows Latin letters. For Ukrainian and other Cyrillic text define
@@ -162,7 +162,7 @@ if (nk_dock_has_changed(&dock)) {
 A floating window can hold several panels, docked to each other like in the main
 one. With `nk_dock_use_windows()` it can be a window of the system;
 `nk_system_use_dock()` of `src/system` does all of that on Windows, Linux and
-macOS.
+macOS, also for a program with a dock for each workspace.
 
 Colors and sizes are in `ctx->style.dock`. The whole description is in
 `src/api/ui/dock/neuklear_dock.h`, a program with it is
@@ -170,24 +170,43 @@ Colors and sizes are in `ctx->style.dock`. The whole description is in
 
 ## Styles
 
-Everything in `struct nk_style` except font, cursors, callbacks and images can
-be kept in a text file, one line for every value:
+Everything in `struct nk_style` except font, cursors, callbacks and images can be kept in
+a file with the ending `.nks`. It is short, because it has only what differs from its base:
 
 ```
-neuklear-style 1
-button.normal #303030
-button.rounding 4
-combo.sym_normal chevron-down
+style "Space dark"
+base  renaissance
+
+colors {
+    accent  #3f6fb5
+}
+
+button {
+    background  #303030     // for all states
+    hover       accent      // and for one of them
+    border      1 lighter(accent, 20%)
+}
+
+menu_button like button {
+    border  0
+}
+
+program space {             // values of your program, see nk_style_own()
+    axis_x  #e05050
+}
 ```
 
-`nk_style_load()` reads such a text, `nk_style_save()` writes it. Lines that are
-left out get the default value; a damaged text changes nothing. The classic look
-is built into the code (`nk_style_default()`), `renaissance.txt` is a dark one
-with round corners. The panel
+`nk_style_load_sheet()` reads such a text and tells the line of a mistake; the look stays
+as it was then. `nk_style_save_sheet()` writes one. Files of the older form, which begin
+with `neuklear-style 1`, are read as before, and `nk_style_convert()` makes sheets of
+them. The language is described in [resource/styles](resource/styles/README.md).
+
+The classic look is built into the code (`nk_style_default()`), `renaissance.nks` is a
+dark one with round corners. The panel
 "Style" of `example/platforms/software/native` (`modules/style_editor`)
 changes all values while the program runs and saves them, also as a style of your own.
-If `classic.txt` is missing, the program writes it anew from the look in the code.
-The description is in `src/api/ui/style/neuklear_style_text.h`.
+If `classic.nks` is missing, the program writes it anew from the look in the code.
+The functions are described in `src/api/ui/style/neuklear_style_sheet.h`.
 
 ## Modules
 
@@ -200,7 +219,7 @@ ordinary program:
 | `file_browser` | choose a file to open or to save: places, disks, bookmarks, search, table or big symbols |
 | `node_editor` | boxes with your widgets, connected by links; zoom, scrolling, menu, map, colors to choose |
 | `text_editor` | a field for a long text with a choice of font and height |
-| `style_editor` | shows and changes the whole style while the program runs, keeps styles in files |
+| `style_editor` | shows and changes a whole style sheet while the program runs, keeps styles in files |
 | `color_row` | a color as four numbers with a sample, in one row |
 | `curve_editor` | values that change along an axis: points on curves in steps, straight or smooth |
 | `sequencer` | a timeline: rows with bars, a ruler, copying, curves inside of a row |
@@ -457,6 +476,9 @@ if (!nk_wants_mouse(ctx)) turn_camera(in->mouse.delta);
 /* between nk_begin() and nk_end() only for this window, outside for all of them */
 if (nk_hotkey(ctx, NK_MOD_CTRL, NK_SCAN_S)) save();
 
+/* Escape: typing, a list or a question ends first, then it comes here */
+if (nk_button_label(ctx, "Cancel") || nk_cancel(ctx)) close_it();
+
 /* equal rows: each has numbers of its own */
 nk_id_push_int(ctx, row);
 if (nk_button_label(ctx, "Delete")) remove_row(row);
@@ -466,7 +488,8 @@ nk_id_pop(ctx);
 Tab, arrows, Enter and Escape, or the cross and the buttons of a gamepad, control the
 interface without a mouse; Ctrl+Tab or the shoulder buttons go to the next window, also
 to the tabs of a dock. `nk_focus_widget()` includes a widget of your own,
-`nk_focus_enable(ctx, nk_false)` turns all of it off.
+`nk_focus_enable(ctx, nk_false)` turns all of it off. A window with the flag
+`NK_WINDOW_NO_CANCEL` does not react to Escape, nor does a module inside of it.
 
 More programs, among them a file browser, are in
 [example/features](example/features/).

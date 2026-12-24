@@ -26,6 +26,7 @@ struct nkp_pane {
     void *pixels;
 };
 #include "../portable/neuklear_system_dock.h"
+#include "../portable/neuklear_system_owned.h"
 #include "../portable/neuklear_scan_codes.h"
 #include "neuklear_system_win32_pad.h"
 
@@ -37,7 +38,7 @@ struct nk_system {
     int wanted_width, wanted_height; /* of the window */
     int closing;
     int uses_pump; /* see neuklear_system_win32_pump.h */
-    double frame_start;
+    double frame_start, next_frame;
 
     /* What each virtual key did when it went down. */
     unsigned char held[256][2];
@@ -49,8 +50,8 @@ struct nk_system {
     struct nkp_renderer *renderer;
 
     struct nkp_children children;
+    struct nkp_family family;
 
-    unsigned char atlas[512 * 512];
     int input_open; /* between nk_input_begin() and nk_input_end() */
     struct nkp_pad pad;
     char key_name[NK_UTF_SIZE + 1];
@@ -592,16 +593,29 @@ nkp_paint(struct nk_system *p, HWND window)
 
 #include "neuklear_system_win32_pump.h"
 
+/* What a window with a question in front of it does not get. Windows itself keeps
+ * it from the main one, but not from the floating windows of its dock. */
+static int
+nkp_is_input(UINT message)
+{
+    return (message >= WM_MOUSEFIRST && message <= WM_MOUSEHWHEEL) ||
+        (message >= WM_KEYFIRST && message <= WM_KEYLAST) ||
+        message == WM_MOUSEACTIVATE || message == WM_SETCURSOR;
+}
+
 static LRESULT CALLBACK
 nkp_window_proc(HWND window, UINT message, WPARAM w, LPARAM l)
 {
     struct nk_system *p =
         (struct nk_system*)GetWindowLongPtrW(window, GWLP_USERDATA);
     if (!p || !p->gui) return DefWindowProcW(window, message, w, l);
+    if (p->family.blocked && nkp_is_input(message))
+        return message == WM_MOUSEACTIVATE ? MA_NOACTIVATEANDEAT :
+            DefWindowProcW(window, message, w, l);
 
     switch (message) {
     case WM_CLOSE:
-        p->closing = 1;
+        if (!p->family.blocked) p->closing = 1;
         return 0;
     case WM_SIZE:
         if (window == p->window && w != SIZE_MINIMIZED) {
@@ -717,6 +731,8 @@ nkp_window_proc(HWND window, UINT message, WPARAM w, LPARAM l)
     return DefWindowProcW(window, message, w, l);
 }
 
+#include "neuklear_system_win32_owned.h"
+
 /* -------------------------------------------------------------- children */
 
 static int
@@ -796,22 +812,35 @@ nkp_sort_children(const struct nk_system *p)
     }
 }
 
+static struct nk_rect
+nkp_whole_screen(void)
+{
+    return nk_rect((float)GetSystemMetrics(SM_XVIRTUALSCREEN),
+        (float)GetSystemMetrics(SM_YVIRTUALSCREEN),
+        (float)GetSystemMetrics(SM_CXVIRTUALSCREEN),
+        (float)GetSystemMetrics(SM_CYVIRTUALSCREEN));
+}
+
 NK_API int
 nk_system_use_dock(struct nk_system *p, struct nk_dock *dock)
 {
     POINT corner = {0, 0};
     if (!p) return 0;
-    ClientToScreen(p->window, &corner);
-    nkp_use_dock(&p->children, dock);
-    p->children.x = corner.x;
-    p->children.y = corner.y;
-    return 1;
+    /* a minimised window is nowhere: the place before is taken */
+    if (IsIconic(p->window) || !ClientToScreen(p->window, &corner)) {
+        corner.x = p->children.x;
+        corner.y = p->children.y;
+    }
+    return nkp_use_dock(&p->children, dock, corner.x, corner.y,
+        nkp_whole_screen(), 1);
 }
 
 static struct nk_system*
 nkp_open(const char *title, int width, int height, struct nkp_wish *wish)
 {
-    const DWORD style = WS_OVERLAPPEDWINDOW;
+    /* one that is owned is minimised with its owner */
+    const DWORD style = wish->owner ?
+        WS_POPUP | WS_CAPTION | WS_SYSMENU | WS_THICKFRAME : WS_OVERLAPPEDWINDOW;
     HINSTANCE self = GetModuleHandleW(0);
     WNDCLASSW look;
     RECT outer, inner;
@@ -844,7 +873,7 @@ nkp_open(const char *title, int width, int height, struct nkp_wish *wish)
     if (!wide) goto failed;
     p->window = CreateWindowW(nkp_class_name, wide, style, CW_USEDEFAULT,
         CW_USEDEFAULT, outer.right - outer.left, outer.bottom - outer.top,
-        0, 0, self, 0);
+        wish->owner ? wish->owner->window : 0, 0, self, 0);
     free(wide);
     if (!p->window) goto failed;
 
@@ -858,18 +887,22 @@ nkp_open(const char *title, int width, int height, struct nkp_wish *wish)
     p->height = p->wanted_height = inner.bottom > 0 ? inner.bottom : 1;
     p->pixels = calloc((size_t)p->width * (size_t)p->height, 4);
     if (!p->pixels) goto failed;
-    p->gui = nk_software_init(p->pixels, p->atlas, (unsigned)p->width,
+    p->gui = nk_software_init(p->pixels, 0, (unsigned)p->width,
         (unsigned)p->height, (unsigned)p->width * 4u, nkp_pixel_format(p));
     if (!p->gui) goto failed;
     p->gui->ctx.clip.copy = nkp_copy;
     p->gui->ctx.clip.paste = nkp_paste;
     p->gui->ctx.clip.userdata = nk_handle_ptr(p);
     nk_style_hide_cursor(&p->gui->ctx);
-    p->frame_start = nk_system_time();
+    p->frame_start = p->next_frame = nk_system_time();
     nk_input_begin(&p->gui->ctx);
     p->input_open = 1;
 
     SetWindowLongPtrW(p->window, GWLP_USERDATA, (LONG_PTR)p);
+    if (wish->owner) {
+        nkp_tie(p, wish->owner);
+        nkp_join_family(p, wish->owner, wish->blocks);
+    }
     ShowWindow(p->window, SW_SHOWNORMAL);
     return p;
 
@@ -883,11 +916,12 @@ nk_system_close(struct nk_system *p)
 {
     if (!p) return;
     nkp_pump_close(p);
+    nkp_leave_family(p);
     while (p->children.first) nkp_close_child(p, &p->children.first);
     if (p->renderer) p->renderer->call->close(p->renderer);
     if (p->window) {
         SetWindowLongPtrW(p->window, GWLP_USERDATA, 0);
-        DestroyWindow(p->window);
+        DestroyWindow(p->window); /* an owner gets the keyboard back */
     }
     nk_software_shutdown(p->gui);
     nkp_pad_close(&p->pad);
@@ -927,19 +961,16 @@ nk_system_begin_frame(struct nk_system *p)
      * loop below also delivers messages of the others, at any time. */
     nkp_start_frame(ctx, &p->frame_start);
     if (!p->input_open) nk_input_begin(ctx); /* the last frame was not ended */
+    nkp_check_interruption(p, ctx);
     nkp_pump_messages(p);
     nkp_grabbed_motion(p);
-    nkp_pad_read(&p->pad, ctx, GetFocus() != 0);
+    nkp_pad_read(&p->pad, ctx, nkp_has_focus(p));
     nk_input_end(ctx);
     p->input_open = 0;
     nkp_resize(p);
     if (p->children.dock && !IsIconic(p->window) &&
         ClientToScreen(p->window, &corner))
-        nkp_locate_dock(&p->children, corner.x, corner.y, nk_rect(
-            (float)GetSystemMetrics(SM_XVIRTUALSCREEN),
-            (float)GetSystemMetrics(SM_YVIRTUALSCREEN),
-            (float)GetSystemMetrics(SM_CXVIRTUALSCREEN),
-            (float)GetSystemMetrics(SM_CYVIRTUALSCREEN)));
+        nkp_locate_dock(&p->children, corner.x, corner.y, nkp_whole_screen());
     p->renderer->call->begin(p->renderer, p->width, p->height);
     go_on = !p->closing;
     p->closing = 0;
@@ -953,7 +984,7 @@ nk_system_end_frame(struct nk_system *p, struct nk_color background)
     if ((p->children.dock || p->children.first) && !IsIconic(p->window)) {
         /* without windows of their own the panels go back into the main one */
         if (!nkp_update_children(p, &p->children, &p->gui->ctx, background))
-            nk_system_use_dock(p, 0);
+            nkp_give_up_dock(p, &p->children);
         nkp_sort_children(p);
         nk_select_surface(&p->gui->ctx, 0);
     }
@@ -961,5 +992,5 @@ nk_system_end_frame(struct nk_system *p, struct nk_color background)
     p->renderer->call->show(p->renderer);
     nk_input_begin(&p->gui->ctx);
     p->input_open = 1;
-    nkp_wait_for_next_frame(p->frame_start);
+    nkp_wait_for_next_frame(&p->next_frame);
 }

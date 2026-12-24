@@ -164,31 +164,38 @@ nkp_from_child(const struct nk_system *p, XEvent *event)
     return 1;
 }
 
+/* Where the main window and the screen are. */
+static int
+nkp_measure_place(struct nk_system *p, int *x, int *y, struct nk_rect *screen)
+{
+    const Window root = DefaultRootWindow(p->display);
+    Window other;
+    int unused;
+    unsigned int width, height, border, depth;
+    if (!XTranslateCoordinates(p->display, p->window, root, 0, 0, x, y,
+            &other) ||
+        !XGetGeometry(p->display, root, &other, &unused, &unused, &width,
+            &height, &border, &depth)) return 0;
+    *screen = nk_rect(0, 0, (float)width, (float)height);
+    return 1;
+}
+
 /* The main window may have been moved, the screen may have another size. */
 static void
 nkp_follow_main(struct nk_system *p)
 {
-    const Window root = DefaultRootWindow(p->display);
-    Window other;
-    int x, y, unused;
-    unsigned int width, height, border, depth;
-    if (!p->children.dock || p->hidden ||
-        !XTranslateCoordinates(p->display, p->window, root, 0, 0, &x, &y,
-            &other) ||
-        !XGetGeometry(p->display, root, &other, &unused, &unused, &width,
-            &height, &border, &depth)) return;
-    nkp_locate_dock(&p->children, x, y,
-        nk_rect(0, 0, (float)width, (float)height));
+    struct nk_rect screen;
+    int x, y;
+    if (p->children.dock && !p->hidden &&
+        nkp_measure_place(p, &x, &y, &screen))
+        nkp_locate_dock(&p->children, x, y, screen);
 }
 
 NK_API int
 nk_system_use_dock(struct nk_system *p, struct nk_dock *dock)
 {
-    Window other;
-    if (!p) return 0;
-    nkp_use_dock(&p->children, dock);
-    XTranslateCoordinates(p->display, p->window,
-        DefaultRootWindow(p->display), 0, 0, &p->children.x, &p->children.y,
-        &other);
-    return 1;
+    struct nk_rect screen = {0, 0, 0, 0};
+    int x = 0, y = 0;
+    if (!p || (!nkp_measure_place(p, &x, &y, &screen) && dock)) return 0;
+    return nkp_use_dock(&p->children, dock, x, y, screen, 1);
 }

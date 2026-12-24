@@ -620,36 +620,45 @@ nk_style_get_value(struct nk_style *style, int index, struct nk_style_value *val
     }
     return nk_false;
 }
-NK_API nk_bool
-nk_style_find_value(struct nk_style *style, const char *name, int len,
+/* The number of a member for nk_style_get_value(), -1 if there is none. The type
+ * can be asked for without a style. */
+NK_LIB int
+nk_style_find_member(struct nk_style *style, const char *name, int len,
     struct nk_style_value *value)
 {
     const struct nk_style_field *field = nk_style_fields;
     nk_byte *at = (nk_byte*)style;
-    int full = 0;
-    NK_ASSERT(style);
-    NK_ASSERT(value);
-    if (!style || !name || !value) return nk_false;
+    int full = 0, index = 0;
     while (field->name) {
         int i = 0;
         while (i < len && field->name[i] && field->name[i] == name[i]) ++i;
         if (field->name[i] || (i < len && name[i] != '.')) {
+            index += field->parts ? nk_style_count_fields(field->parts) : 1;
             ++field;
             continue;
         }
         nk_style_add_name(value, &full, field->name);
-        at += field->offset;
+        if (style) at += field->offset;
         if (!field->parts) {
             value->type = field->type;
             value->data = at;
-            return i == len;
+            return i == len ? index : -1;
         }
-        if (i == len) return nk_false; /* the name of a whole part */
+        if (i == len) return -1; /* the name of a whole part */
         field = field->parts;
         name += i + 1;
         len -= i + 1;
     }
-    return nk_false;
+    return -1;
+}
+NK_API nk_bool
+nk_style_find_value(struct nk_style *style, const char *name, int len,
+    struct nk_style_value *value)
+{
+    NK_ASSERT(style);
+    NK_ASSERT(value);
+    if (!style || !name || !value) return nk_false;
+    return nk_style_find_member(style, name, len, value) >= 0;
 }
 
 /* ---------------------------------------------------------------- scaling */

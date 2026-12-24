@@ -19,11 +19,9 @@ Priority (`!`) is not decided yet. The numbers are permanent.
 ## For programs (like Qt)
 | No. | ! | Task |
 |---|---|---|
-| N-10 | | Menu, context menu, toolbar, status bar. Menus exist, but without nested submenus, check marks and hotkey labels |
 | N-11 | | Table: columns, sorting, selecting several rows, renaming in the row, thousands of rows without slowdown. Also: changing column width and order with the mouse, hidden columns, frozen header and first columns, saving all this to a file. There is no table now, only `nk_list_view` with rows of equal height |
 | N-12 | | Tree, tabs, list with icons |
-| N-13 | | Text field: selection and undo exist. Still to do: line wrapping, a hint in an empty field, password, completion and history, search, script highlighting |
-| N-14 | | Several windows, dialogs, clipboard, dragging files. "Open" and "Save" exist as `modules/file_browser`, still to do: several files at once, own file kinds in the filter, the question dialog |
+| N-14 | | Dialogs, clipboard, dragging files. Windows that belong to another one are ready (`nk_system_open_owned()`), not yet checked on a real Mac. "Open" and "Save" exist as `modules/file_browser`, still to do: several files at once, the question dialog |
 
 ## For games
 | No. | ! | Task |
@@ -36,8 +34,8 @@ Priority (`!`) is not decided yet. The numbers are permanent.
 ## Common
 | No. | ! | Task |
 |---|---|---|
-| N-30 | | The common layer `src/system/neuklear_system.h` is ready and checked on Windows and Linux, also with OpenGL, Direct3D and Vulkan. Still to do: build and check the macOS part on a real Mac: the window, separate panel windows, dragging the border of a window, accents and input methods (so far checked only against a stand-in for Cocoa) |
-| N-31 | | Themes: 10 ready colour sets exist (`nk_style_set_theme`). Still to do: "like Windows" and a game one. Screen scale is N-52 |
+| N-30 | | The common layer `src/system/neuklear_system.h` is ready and checked on Windows and Linux, also with OpenGL, Direct3D and Vulkan. Still to do: build and check the macOS part on a real Mac: the window, separate panel windows and changing between docks, windows that belong to another one, several fonts, new pixels in a picture, dragging the border of a window, accents and input methods (so far checked only against a stand-in for Cocoa) |
+| N-31 | | Themes: 10 ready colour sets exist (`nk_style_set_theme`), and styles have a language of their own (`resource/styles/README.md`), which programs and modules use too. Still to do: "like Windows" and a game one. Screen scale is N-52 |
 | N-33 | | Check on a real program: a working window with a table, a tree and fields |
 | N-34 | | Check on a real game: menu and inventory |
 | N-42 | | Wayland in `src/system/linux`: the window and the program are now mixed in `example/platforms/software/wayland/main.c`, there is no separate header |
@@ -51,14 +49,16 @@ We take only ideas, the implementation is our own. What was already planned is r
 |---|---|---|---|
 | N-51 | | Questions to the last element: hovered, pressed, focused, just changed, editing finished. The last one is needed for undo: one step for the whole drag of a slider | ImGui |
 | N-52 | | Screen scale (DPI): get it from the system, rebuild the font and the sizes, react when the window moves to another monitor. `nk_style_scale` exists, the window layer does not ask for the scale | both |
-| N-53 | | Letters on demand: add them to the atlas when they first occur, and in any size. The set of letters is now given in advance, and in `neuklear_software.h` everything must fit into 512x512 | ImGui |
+| N-53 | | Letters on demand: add them to the atlas when they first occur, and in any size. The set of letters is now given in advance | ImGui |
+| N-13 | | Text field: selection and undo exist. Still to do: line wrapping, a hint in an empty field, password, completion and history, search, script highlighting | own |
+| N-56 | | Tabs as an ordinary element, not only in dock panels: order with the mouse, closing, a "not saved" mark | both |
+| N-10 | | Menu, context menu, toolbar, status bar. Menus exist, but without nested submenus, check marks and hotkey labels | own |
 
 ### Elements
 | No. | ! | Task | From |
 |---|---|---|---|
 | N-54 | | Selecting several: Ctrl, Shift, a frame with the mouse, "select all". The program keeps the selection itself. Shared by the table, the tree and tiles | ImGui |
 | N-55 | | Dragging between elements: from where, to where, what exactly, a picture under the mouse. Separately, files from the system into our window | both |
-| N-56 | | Tabs as an ordinary element, not only in dock panels: order with the mouse, closing, a "not saved" mark | both |
 | N-57 | | Numbers: several in a row (X Y Z), a range, logarithmic and vertical sliders, typing straight into a slider | ImGui |
 | N-58 | | Scroll to an element; long lists with rows of different height | ImGui |
 | N-59 | | A checkbox with a third state, "partly" | ImGui |

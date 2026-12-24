@@ -249,6 +249,107 @@ NK_LIB nk_bool nk_focus_menu(struct nk_context *ctx, struct nk_rect area);
 NK_LIB void nk_focus_end(struct nk_context *ctx, struct nk_window *win);
 NK_LIB void nk_hotkey_end(struct nk_context *ctx);
 
+/* style */
+struct nk_style_word {const char *text; int len;};
+NK_LIB struct nk_color nk_style_table_color(enum nk_style_colors color);
+NK_LIB void nk_style_take_look(struct nk_style *style, const struct nk_style *look);
+NK_LIB void nk_style_fill(struct nk_style *style, const struct nk_color *table);
+NK_LIB int nk_style_find_member(struct nk_style *style, const char *name, int len, struct nk_style_value *value);
+NK_LIB void nk_style_write_number(struct nk_text_writer *out, float value);
+NK_LIB void nk_style_write_color(struct nk_text_writer *out, struct nk_color color);
+NK_LIB struct nk_style_word nk_style_next_word(const char **at, const char *end);
+NK_LIB nk_bool nk_style_word_is(struct nk_style_word word, const char *text);
+NK_LIB nk_bool nk_style_read_number(struct nk_style_word word, float *value);
+NK_LIB nk_bool nk_style_read_color(struct nk_style_word word, struct nk_color *color);
+NK_LIB nk_bool nk_style_read_value(const struct nk_style_value *value, const char **at, const char *end);
+NK_LIB nk_bool nk_style_is_old(const char **at, const char *end, int *line);
+NK_LIB nk_bool nk_style_read_old(struct nk_style *style, const char *at, const char *end, struct nk_style_report *report);
+
+/* style sheet: the names */
+#define NK_SHEET_GROUP 8    /* parts behind one name, such as "panels" */
+#define NK_SHEET_DEPTH 8    /* blocks inside of each other */
+struct nk_style_name {
+    const char *name;
+    const char *members;    /* of a part: how the members in it begin */
+    const struct nk_style_name *part;
+};
+struct nk_sheet_block {
+    const struct nk_style_name *names;
+    char at[NK_SHEET_GROUP][NK_STYLE_NAME_SIZE]; /* "slider.inc_button." */
+    int count;
+    int tops;   /* parts of the whole style in it: 2 in "scrollbars.handle" */
+};
+NK_LIB void nk_sheet_top(struct nk_sheet_block *block);
+NK_LIB const struct nk_style_name *nk_sheet_find(const struct nk_sheet_block *block, struct nk_style_word word);
+NK_LIB void nk_sheet_enter(const struct nk_sheet_block *owner, const struct nk_style_name *part, struct nk_sheet_block *block);
+NK_LIB int nk_sheet_count_members(const struct nk_sheet_block *block, const struct nk_style_name *name);
+NK_LIB int nk_sheet_member(const struct nk_sheet_block *block, const struct nk_style_name *name, int index, struct nk_style *style, struct nk_style_value *value);
+NK_LIB nk_bool nk_sheet_find_path(struct nk_style_word path, struct nk_sheet_block *block, const struct nk_style_name **name);
+
+/* its lines */
+enum nk_sheet_line_type {
+    NK_SHEET_EMPTY,     /* also a comment */
+    NK_SHEET_VALUE,     /* name value */
+    NK_SHEET_LIKE,      /* name like other */
+    NK_SHEET_OPEN,      /* name { or: name like other { */
+    NK_SHEET_CLOSE
+};
+struct nk_sheet_line {
+    enum nk_sheet_line_type type;
+    const char *begin, *end;    /* with the line end */
+    int number;
+    struct nk_style_word name;
+    struct nk_style_word value; /* of "program space {": space */
+    struct nk_style_word like;  /* empty: none */
+    nk_bool has_comment;
+    const char *wrong;          /* 0: nothing */
+};
+struct nk_sheet_reader {const char *at, *end; int number;};
+NK_LIB struct nk_style_word nk_sheet_text_word(const char *text);
+NK_LIB nk_bool nk_sheet_same_word(struct nk_style_word a, struct nk_style_word b);
+NK_LIB void nk_sheet_read(struct nk_sheet_reader *reader, const char *text, nk_size len);
+NK_LIB nk_bool nk_sheet_next_line(struct nk_sheet_reader *reader, struct nk_sheet_line *line);
+NK_LIB struct nk_style_word nk_sheet_next_value(const char **at, const char *end);
+NK_LIB void nk_sheet_write_word(struct nk_text_writer *out, struct nk_style_word word);
+NK_LIB nk_bool nk_sheet_is_own(struct nk_style_word word);
+NK_LIB void nk_sheet_say(struct nk_style_report *report, int line, const char *message, const char *word, int len);
+
+/* what they mean: from the text itself down to its last base */
+#define NK_SHEET_LAYERS 8
+#define NK_SHEET_COLORS 256
+#define NK_SHEET_MEMBERS 1024
+struct nk_sheet_layer {const char *text; nk_size len; char name[NK_STYLE_NAME_SIZE];};
+struct nk_sheet_color {struct nk_style_word name, value; int line, layer;};
+struct nk_sheet_choice {    /* what a member gets */
+    struct nk_style_word value;
+    int like;               /* or the member it takes it from, -1: none */
+    int rank;               /* the smallest wins; 0: nothing found */
+    int line, layer;
+};
+struct nk_sheet {
+    struct nk_sheet_layer layers[NK_SHEET_LAYERS];
+    int layer_count;
+    struct nk_sheet_color colors[NK_SHEET_COLORS];
+    int color_count;
+    struct nk_sheet_choice members[NK_SHEET_MEMBERS];
+    struct nk_color table[NK_COLOR_COUNT];
+    nk_bool has_start;
+    struct nk_style start;  /* below all the layers */
+    struct nk_style_report *report;
+};
+NK_LIB nk_bool nk_sheet_load_all(struct nk_sheet *sheet, struct nk_context *ctx, struct nk_style *style, const char *text, nk_size len, const struct nk_style_bases *bases, struct nk_style_report *report);
+NK_LIB nk_bool nk_sheet_load(struct nk_sheet *sheet, struct nk_style *style, const char *text, nk_size len, const struct nk_style_bases *bases, struct nk_style_report *report);
+NK_LIB nk_bool nk_sheet_find_base(const char *text, nk_size len, struct nk_sheet_line *line);
+NK_LIB nk_bool nk_sheet_find_color(struct nk_sheet *sheet, struct nk_style *style, struct nk_style_word word, int depth, struct nk_color *color);
+
+/* values of programs */
+#define NK_STYLE_OWN_MEMORY 256 /* grows when a sheet has more to say */
+NK_LIB void nk_style_forget_own(struct nk_context *ctx);
+NK_LIB void nk_style_free_own(struct nk_context *ctx);
+NK_LIB void nk_style_add_own(struct nk_context *ctx, struct nk_style_word owner, struct nk_style_word name, struct nk_style_word value);
+NK_LIB const struct nk_style_own_value *nk_style_find_own(const struct nk_context *ctx, struct nk_style_word owner, struct nk_style_word name);
+NK_LIB nk_bool nk_style_read_own(struct nk_sheet *sheet, struct nk_style *style, enum nk_style_value_type type, struct nk_style_word text, void *data);
+
 /* dock */
 NK_LIB nk_bool nk_dock_is_split(const struct nk_dock *dock, int index);
 NK_LIB nk_bool nk_dock_float_is_visible(const struct nk_dock *dock, int index);
@@ -504,6 +605,11 @@ NK_LIB void nk_decode_85(unsigned char* dst, const unsigned char* src);
 #ifndef NK_NO_STB_TRUETYPE_IMPLEMENTATION
 #define STB_TRUETYPE_IMPLEMENTATION
 #endif /* NK_NO_STB_TRUETYPE_IMPLEMENTATION */
+
+/* NK_ASSERT is the only one that a program has to know */
+#ifndef STBTT_assert
+#define STBTT_assert(x) NK_ASSERT(x)
+#endif
 
 /* Allow consumer to define own STBTT_malloc/STBTT_free, and use the font atlas' allocator otherwise */
 #ifndef STBTT_malloc

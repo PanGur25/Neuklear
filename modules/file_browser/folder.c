@@ -1,43 +1,10 @@
 /* The content of one folder: reading, sorting, searching and filtering. */
 #define NKFB_PATH_SIZE 1024
 
-enum nkfb_file_kind {
-    NKFB_KIND_FOLDER, NKFB_KIND_FILE, NKFB_KIND_TEXT, NKFB_KIND_SOUND,
-    NKFB_KIND_PICTURE, NKFB_KIND_MOVIE, NKFB_KIND_FONT, NKFB_KIND_ARCHIVE, NKFB_KIND_PROGRAM, NKFB_KIND_MAX
-};
-
-struct nkfb_file_kind_look {
-    const char *name; /* follows the ending: "WAV sound" */
-    const char *filter;
-    const char *endings;
-    enum nkfb_icon icon;
-    struct nk_color color;
-};
-
-static const struct nkfb_file_kind_look nkfb_file_kinds[NKFB_KIND_MAX] = {
-    {"Folder", "All files", "", NKFB_ICON_FOLDER, {204,170,96,255}},
-    {"file", 0, "", NKFB_ICON_FILE, {190,190,190,255}},
-    {"text", "Texts",
-        " txt md c h cpp hpp cc cs py js json xml html css ini cfg log csv d src ",
-        NKFB_ICON_TEXT, {225,225,225,255}},
-    {"sound", "Sounds", " wav voc mp3 ogg flac mid midi m4a ",
-        NKFB_ICON_SOUND, {92,196,244,255}},
-    {"picture", "Pictures",
-        " png jpg jpeg bmp tga pcx gif tif tiff ico psd dds webp svg ",
-        NKFB_ICON_PICTURE, {140,205,130,255}},
-    {"movie", "Movies", " mp4 avi mkv mov webm bik wmv ",
-        NKFB_ICON_MOVIE, {200,150,230,255}},
-    {"font", "Fonts", " ttf otf ttc fon woff ",
-        NKFB_ICON_FONT, {240,190,120,255}},
-    {"archive", "Archives", " zip rar 7z gz tar xz vdf jau pak iso ",
-        NKFB_ICON_ARCHIVE, {236,200,96,255}},
-    {"program", "Programs", " exe dll bat cmd sh msi so ",
-        NKFB_ICON_PROGRAM, {150,175,215,255}}
-};
-
 struct nkfb_entry {
     const char *name; /* lies in the list of the system */
-    enum nkfb_file_kind kind;
+    const struct nk_file_kind *kind; /* 0 for a folder */
+    int kind_place; /* for sorting: the place among all kinds */
     struct nk_system_file info;
 };
 
@@ -54,7 +21,9 @@ struct nkfb_folder {
     int shown_count;
 
     char search[64];
-    enum nkfb_file_kind filter; /* NKFB_KIND_FOLDER lets everything through */
+    const struct nk_file_kind *own_kinds; /* of the program, before the standard ones */
+    int own_kind_count;
+    const struct nk_file_kind *filter; /* 0 lets everything through */
     enum nkfb_folder_order order;
     int backwards;
 };
@@ -106,26 +75,6 @@ nkfb_path_name(char *to, size_t size, const char *path)
     to[end - start] = 0;
 }
 
-/* Small and capital letters of Latin and Cyrillic count as the same. */
-static nk_rune
-nkfb_letter_small(nk_rune c)
-{
-    if ((c >= 'A' && c <= 'Z') || (c >= 0x410 && c <= 0x42F)) return c + 32;
-    if (c >= 0x400 && c <= 0x40F) return c + 80;
-    if (c == 0x490) return 0x491;
-    return c;
-}
-
-static int
-nkfb_letter_next(const char **text, nk_rune *c)
-{
-    const int length = nk_utf_decode(*text, c, (int)strlen(*text));
-    if (!**text || length <= 0) { *c = 0; return 0; }
-    *text += length;
-    *c = nkfb_letter_small(*c);
-    return 1;
-}
-
 /* Digits of a number, without the zeros it begins with. */
 static size_t
 nkfb_number_length(const char **text)
@@ -168,49 +117,6 @@ nkfb_name_contains(const char *name, const char *part)
     }
 }
 
-static const char*
-nkfb_name_ending(const char *name)
-{
-    const char *dot = strrchr(name, '.');
-    return dot && dot != name ? dot + 1 : "";
-}
-
-static enum nkfb_file_kind
-nkfb_kind_of(const char *name)
-{
-    char wanted[12];
-    const char *ending = nkfb_name_ending(name);
-    const size_t length = strlen(ending);
-    size_t i;
-    int kind;
-    if (!length || length > sizeof(wanted) - 3) return NKFB_KIND_FILE;
-    wanted[0] = ' ';
-    for (i = 0; i < length; ++i)
-        wanted[i + 1] = (char)(ending[i] >= 'A' && ending[i] <= 'Z' ?
-            ending[i] + 32 : ending[i]);
-    wanted[length + 1] = ' ';
-    wanted[length + 2] = 0;
-    for (kind = NKFB_KIND_TEXT; kind < NKFB_KIND_MAX; ++kind)
-        if (strstr(nkfb_file_kinds[kind].endings, wanted)) return (enum nkfb_file_kind)kind;
-    return NKFB_KIND_FILE;
-}
-
-/* "WAV sound" */
-static void
-nkfb_entry_kind_text(char *to, size_t size, const struct nkfb_entry *e)
-{
-    const char *ending = nkfb_name_ending(e->name);
-    size_t i = 0;
-    if (e->kind != NKFB_KIND_FOLDER && strlen(ending) <= 8) {
-        for (; ending[i] && i + 2 < size; ++i)
-            to[i] = (char)(ending[i] >= 'a' && ending[i] <= 'z' ?
-                ending[i] - 32 : ending[i]);
-        if (i) to[i++] = ' ';
-    }
-    to[i] = 0;
-    strncat(to, nkfb_file_kinds[e->kind].name, size - i - 1);
-}
-
 static void
 nkfb_entry_date_text(char *to, const struct nkfb_entry *e)
 {
@@ -229,7 +135,7 @@ nkfb_entry_size_text(char *to, const struct nkfb_entry *e)
     static const char *const units[] = {"KB", "MB", "GB", "TB"};
     double size = e->info.size / 1024;
     int unit = 0;
-    if (e->kind == NKFB_KIND_FOLDER) { to[0] = 0; return; }
+    if (!e->kind) { to[0] = 0; return; }
     if (e->info.size < 1024) { sprintf(to, "%d B", (int)e->info.size); return; }
     while (size >= 1024 && unit < 3) { size /= 1024; ++unit; }
     sprintf(to, size < 100 ? "%.1f %s" : "%.0f %s", size, units[unit]);
@@ -255,7 +161,7 @@ nkfb_entries_compare(const void *left, const void *right)
             x->minute - y->minute;
         break;
     case NKFB_ORDER_KIND:
-        way = (int)a->kind - (int)b->kind;
+        way = a->kind_place - b->kind_place;
         if (way == 0)
             way = nkfb_names_compare(nkfb_name_ending(a->name), nkfb_name_ending(b->name));
         break;
@@ -277,8 +183,7 @@ nkfb_folder_arrange(struct nkfb_folder *f)
     f->shown_count = 0;
     for (i = 0; i < f->count; ++i) {
         const struct nkfb_entry *e = &f->all[i];
-        if (f->filter != NKFB_KIND_FOLDER && e->kind != NKFB_KIND_FOLDER &&
-            e->kind != f->filter) continue;
+        if (f->filter && e->kind && !nk_file_kind_fits(f->filter, e->name)) continue;
         if (f->search[0] && !nkfb_name_contains(e->name, f->search)) continue;
         f->shown[f->shown_count++] = e;
     }
@@ -286,6 +191,26 @@ nkfb_folder_arrange(struct nkfb_folder *f)
     if (f->shown_count)
         qsort((void*)f->shown, (size_t)f->shown_count, sizeof(*f->shown),
             nkfb_entries_compare);
+}
+
+/* All kinds in the order of the list: those of the program, then the standard ones that
+ * have endings. 0 behind the last. */
+static const struct nk_file_kind*
+nkfb_folder_kind(const struct nkfb_folder *f, int index)
+{
+    return index < f->own_kind_count ? &f->own_kinds[index] :
+        nk_file_kind_standard(index - f->own_kind_count + 1);
+}
+
+static void
+nkfb_entry_find_kind(const struct nkfb_folder *f, struct nkfb_entry *e)
+{
+    const struct nk_file_kind *kind;
+    e->kind = nk_file_kind_find(e->name, f->own_kinds, f->own_kind_count);
+    /* folders come first, then files without a kind */
+    for (e->kind_place = 0; (kind = nkfb_folder_kind(f, e->kind_place)) != 0;
+        ++e->kind_place) if (kind == e->kind) return;
+    e->kind_place = -1;
 }
 
 static int
@@ -309,7 +234,7 @@ nkfb_folder_add(struct nkfb_folder *f, const char *names, int is_folder)
         if (e->info.is_hidden) continue;
         e->info.is_folder = is_folder;
         e->name = names;
-        e->kind = is_folder ? NKFB_KIND_FOLDER : nkfb_kind_of(names);
+        if (!is_folder) nkfb_entry_find_kind(f, e);
         ++f->count;
     }
 }

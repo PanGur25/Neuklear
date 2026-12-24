@@ -79,6 +79,8 @@ enum nk_vector_action {
     NK_VECTOR_ACTIONS
 };
 
+/* It follows the style of the interface, which changes it in a block
+ * "module vector_editor", until the program sets something else here. */
 struct nk_vector_style {
     struct nk_color background, grid, border;
     struct nk_color line, anchor, anchor_border, selected, handle;
@@ -104,6 +106,7 @@ struct nk_vector_editor {
     int active_anchor;  /* -1: none */
 
     /* private */
+    struct nk_vector_style last_style;
     struct nk_vector_path history[NK_VECTOR_UNDO + 1]; /* a ring */
     int history_begin, history_count, history_now;
     int held; /* see enum nkve_hold */

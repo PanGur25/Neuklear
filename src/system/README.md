@@ -50,6 +50,12 @@ Ukrainian and other Cyrillic letters: define `NK_INCLUDE_CYRILLIC` next to
 `NK_IMPLEMENTATION`. Another font: `nk_system_set_font(p, "file.ttf", 16)`,
 at any time between two frames.
 
+Several fonts and sizes at once, for example one for labels and one for code:
+`nk_system_set_fonts()`. Each comes from a file or from memory, when the program has it
+inside. Symbols can join the font of the text, so that both stand in one line. A part of
+the interface gets its font with `nk_style_push_font(ctx, nk_system_get_font(p, 1))`. The
+program `example/features/several_fonts.c` shows all of it.
+
 ### Graphics card
 
 The same window with OpenGL, Direct3D or Vulkan. The functions are different only
@@ -110,11 +116,33 @@ A new renderer needs a folder of its own and its lines in
 Direct3D and Vulkan lie in the folders `shaders`, `python src/build_shaders.py`
 makes the headers out of them.
 
+### Windows that belong to another one
+
+`nk_system_open_owned(p, "Settings", 400, 300, nk_false)` opens a second window: a choice
+of files, a question, settings. It stays above its owner, is minimised together with it and
+starts with the same style and fonts. With `nk_true` at the end the owner takes neither the
+mouse nor the keys until it is closed, then the owner gets the keyboard back.
+`nk_system_copy_look()` gives it the look once more when that of the owner has changed.
+
+Each window has a context of its own, and all of them go on in one loop. Only one waits for
+the next frame, so five windows are as fast as one. The program
+`example/features/several_windows.c` shows a window of each kind.
+
+On Linux the window manager keeps the order of the windows; one that ignores the usual hints
+may do it differently, but the owner does not take the input there either. On macOS the
+window also moves along with its owner, as is usual there.
+
 ### Pictures
 
 `nk_system_add_image()` makes a picture for `nk_image()` or a style out of red,
 green, blue and opacity. Reading a file is up to the program, see
 `example/features/setup.h`.
+
+`nk_system_update_image()` puts new pixels into a picture or a part of it, for a map, small
+views of files or the frame of a game. The `struct nk_image` stays valid, no new memory is
+needed, and it can be done in every frame: 1280 x 720 pixels take 4 to 8 ms with a
+graphics card. The size of a picture never changes; for another one add a new picture and
+remove the old one. If the call fails, the old picture stays.
 
 ### Files
 
@@ -128,6 +156,19 @@ are UTF-8 everywhere. `modules/file_browser` uses all of it.
 `nk_system_use_dock()` shows the floating windows of a dock as windows of the
 system. On Linux this needs X11 or XWayland; a window manager that places all
 windows by itself may put them elsewhere.
+
+It can be called in every frame, the same dock again changes nothing. A program with
+several workspaces has a dock for each one:
+
+```c
+struct nk_dock *dock = &docks[workspace];
+nk_system_use_dock(p, dock);
+nk_dock_begin(ctx, dock, "Main", area);
+```
+
+The windows of the dock before are hidden. When it is used again, they are back where they
+were. `NULL` puts the windows back into the main one. On macOS all of this is not yet
+checked on a real Mac.
 
 ### Keys and gamepad
 

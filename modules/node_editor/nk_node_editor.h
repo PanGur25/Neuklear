@@ -72,7 +72,9 @@ struct nk_node_link {
     int to_id, to_slot;
 };
 
-/* How it looks and feels. Lengths are pixels at a zoom of 1. */
+/* How it looks and feels. Lengths are pixels at a zoom of 1. The colors, thicknesses
+ * and radii follow the style of the interface, which changes them in a block
+ * "module node_editor", until the program sets others here. */
 struct nk_node_editor_style {
     struct nk_color background, grid;
     struct nk_color selected_node_border, node_border;
@@ -107,6 +109,7 @@ struct nk_node_editor {
     struct nk_node_editor_style style;
 
     /* only for the editor */
+    struct nk_node_editor_style last_style;
     struct nk_node nodes[NK_NODE_EDITOR_NODES]; /* id 0: a free place */
     int last_id;
     nk_bool linking; /* a link hangs on the mouse, it starts here: */

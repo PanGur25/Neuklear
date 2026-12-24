@@ -58,6 +58,8 @@ nk_init_custom(struct nk_context *ctx, struct nk_buffer *cmds,
         /* create dynamic pool from buffer allocator */
         struct nk_allocator *alloc = &pool->pool;
         nk_pool_init(&ctx->pool, alloc, NK_POOL_DEFAULT_CAPACITY);
+        nk_str_init(&ctx->own.text, alloc, NK_STYLE_OWN_MEMORY);
+        ctx->own.has_memory = nk_true;
     }
     ctx->use_pool = nk_true;
     return 1;
@@ -71,6 +73,8 @@ nk_init(struct nk_context *ctx, const struct nk_allocator *alloc,
     nk_setup(ctx, font);
     nk_buffer_init(&ctx->memory, alloc, NK_DEFAULT_COMMAND_BUFFER_SIZE);
     nk_pool_init(&ctx->pool, alloc, NK_POOL_DEFAULT_CAPACITY);
+    nk_str_init(&ctx->own.text, alloc, NK_STYLE_OWN_MEMORY);
+    ctx->own.has_memory = nk_true;
     ctx->use_pool = nk_true;
     return 1;
 }
@@ -113,6 +117,7 @@ nk_free(struct nk_context *ctx)
     nk_buffer_free(&ctx->memory);
     if (ctx->use_pool)
         nk_pool_free(&ctx->pool);
+    nk_style_free_own(ctx);
 
     nk_zero(&ctx->input, sizeof(ctx->input));
     nk_zero(&ctx->style, sizeof(ctx->style));

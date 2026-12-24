@@ -25,6 +25,7 @@ struct nkp_pane {
     void *pixels;
 };
 #include "../portable/neuklear_system_dock.h"
+#include "../portable/neuklear_system_owned.h"
 #include "neuklear_system_cocoa_pad.h"
 #include "neuklear_system_cocoa_border.h"
 
@@ -34,7 +35,7 @@ struct nk_system {
     void *pixels; /* 32 bits per pixel, first row on top */
     int width, height;
     int closing;
-    double frame_start;
+    double frame_start, next_frame;
 
     /* What each key did when it went down. */
     unsigned char held[256][2];
@@ -50,10 +51,10 @@ struct nk_system {
     int key_is_ours; /* the input method has no use for it */
 
     struct nkp_children children;
+    struct nkp_family family;
 
     struct nkp_renderer *renderer;
 
-    unsigned char atlas[512 * 512];
     int input_open; /* between nk_input_begin() and nk_input_end() */
     struct nkp_pad pad;
 };
@@ -67,9 +68,21 @@ nkp_of(id object)
     return (struct nk_system*)p;
 }
 
+/* The one of our windows that an event is for, NULL if it is another one. */
+static struct nk_system*
+nkp_receiver(id event)
+{
+    id window = nkp_send(event, "window");
+    id view = window ? nkp_send(window, "contentView") : 0;
+    if (!view || object_getClass(view) != objc_getClass("NeuklearSystemView"))
+        return 0;
+    return nkp_of(view);
+}
+
 static id nkp_new_view(struct nk_system *p, CGRect inside);
 
 #include "neuklear_system_cocoa_dock.h"
+#include "neuklear_system_cocoa_owned.h"
 #include "neuklear_system_cocoa_text.h"
 
 /* ----------------------------------------------------------------- files */
@@ -293,7 +306,7 @@ nkp_mouse_event(id view, SEL method, id event)
     CGPoint at;
     int x, y, down, inside;
     (void)method;
-    if (!p || !p->gui) return;
+    if (!p || !p->gui || p->family.blocked) return;
     ctx = &p->gui->ctx;
     type = nkp_get_long(event, "type");
     if (type == 9) { /* NSEventTypeMouseExited */
@@ -454,7 +467,7 @@ nkp_should_close(id delegate, SEL method, id window)
 {
     struct nk_system *p = nkp_of(delegate);
     (void)method; (void)window;
-    if (p) p->closing = 1;
+    if (p && !p->family.blocked) p->closing = 1;
     return NO;
 }
 
@@ -644,7 +657,8 @@ nkp_open(const char *title, int width, int height, struct nkp_wish *wish)
     if (wish->prepare && !wish->prepare(wish, &native)) goto failed;
     if (!nkp_open_window(p, width, height)) goto failed;
     nk_system_set_title(p, title ? title : "");
-    nkp_send(p->window, "center");
+    if (wish->owner) nkp_tie(p, wish->owner);
+    else nkp_send(p->window, "center");
     nkp_send_id(p->window, "makeKeyAndOrderFront:", 0);
     nkp_send_bool(app, "activateIgnoringOtherApps:", YES);
     native.view = p->view;
@@ -652,16 +666,17 @@ nkp_open(const char *title, int width, int height, struct nkp_wish *wish)
     if (!p->renderer) goto failed;
 
     if (!nkp_resize(p)) goto failed;
-    p->gui = nk_software_init(p->pixels, p->atlas, (unsigned)p->width,
+    p->gui = nk_software_init(p->pixels, 0, (unsigned)p->width,
         (unsigned)p->height, (unsigned)p->width * 4u, nkp_pixel_format(p));
     if (!p->gui) goto failed;
     p->gui->ctx.clip.copy = nkp_copy;
     p->gui->ctx.clip.paste = nkp_paste;
     p->gui->ctx.clip.userdata = nk_handle_ptr(p);
     nk_style_hide_cursor(&p->gui->ctx);
-    p->frame_start = nk_system_time();
+    p->frame_start = p->next_frame = nk_system_time();
     nk_input_begin(&p->gui->ctx);
     p->input_open = 1;
+    if (wish->owner) nkp_join_family(p, wish->owner, wish->blocks);
     objc_autoreleasePoolPop(pool);
     return p;
 
@@ -674,10 +689,16 @@ failed:
 NK_API void
 nk_system_close(struct nk_system *p)
 {
+    struct nk_system *owner;
     void *pool;
+    int had_keys;
     if (!p) return;
     pool = objc_autoreleasePoolPush();
     if (p->gui) nkp_show_pointer(p, 0);
+    owner = p->family.owner;
+    had_keys = p->window && nkp_get_bool(p->window, "isKeyWindow");
+    nkp_leave_family(p);
+    if (owner && p->window) nkp_untie(p, owner);
     while (p->children.first) nkp_close_child(p, &p->children.first);
     if (p->pointer_fixed) CGAssociateMouseAndMouseCursorPosition(1);
     if (p->renderer) p->renderer->call->close(p->renderer);
@@ -689,6 +710,8 @@ nk_system_close(struct nk_system *p)
         nkp_send(p->window, "close");
         nkp_send(p->window, "release");
     }
+    if (owner && had_keys)
+        nkp_send_id(owner->window, "makeKeyAndOrderFront:", 0);
     if (p->view) nkp_send(p->view, "release");
     if (p->delegate) nkp_send(p->delegate, "release");
     nk_software_shutdown(p->gui);
@@ -721,17 +744,6 @@ nk_system_get_size(const struct nk_system *p, int *width, int *height)
 }
 
 /* ----------------------------------------------------------------- frame */
-
-/* The one of our windows that an event is for, NULL if it is another one. */
-static struct nk_system*
-nkp_receiver(id event)
-{
-    id window = nkp_send(event, "window");
-    id view = window ? nkp_send(window, "contentView") : 0;
-    if (!view || object_getClass(view) != objc_getClass("NeuklearSystemView"))
-        return 0;
-    return nkp_of(view);
-}
 
 static struct nk_vec2
 nkp_mouse_on_screen(void)
@@ -786,6 +798,7 @@ static void
 nkp_handle_event(id app, id event)
 {
     const long type = nkp_get_long(event, "type");
+    if (nkp_keep_from_owner(event, type)) return;
     if (type >= 10 && type <= 12) { /* key down, key up, modifiers */
         struct nk_system *p = nkp_receiver(event);
         const unsigned long modifiers =
@@ -823,6 +836,7 @@ nk_system_begin_frame(struct nk_system *p)
      * loop below also delivers events of the others, at any time. */
     nkp_start_frame(ctx, &p->frame_start);
     if (!p->input_open) nk_input_begin(ctx); /* the last frame was not ended */
+    nkp_check_interruption(p, ctx);
     nkp_check_text(p);
     /* Neuklear accepts only NK_INPUT_MAX bytes of text per frame. The rest
      * stays in the queue for the next one. */
@@ -834,7 +848,8 @@ nk_system_begin_frame(struct nk_system *p)
         nkp_handle_event(app, event);
     }
     nkp_fix_pointer(p);
-    nkp_pad_read(&p->pad, ctx, nkp_get_bool(app, "isActive"));
+    nkp_pad_read(&p->pad, ctx, !p->family.blocked &&
+        nkp_get_bool(p->window, "isKeyWindow"));
     nk_input_end(ctx);
     p->input_open = 0;
     nkp_follow_border(p);
@@ -857,7 +872,7 @@ nk_system_end_frame(struct nk_system *p, struct nk_color background)
         !nkp_get_bool(p->window, "isMiniaturized")) {
         /* without windows of their own the panels go back into the main one */
         if (!nkp_update_children(p, &p->children, &p->gui->ctx, background))
-            nk_system_use_dock(p, 0);
+            nkp_give_up_dock(p, &p->children);
         nk_select_surface(&p->gui->ctx, 0);
     }
     p->renderer->call->draw(p->renderer, p->gui, background);
@@ -865,5 +880,5 @@ nk_system_end_frame(struct nk_system *p, struct nk_color background)
     objc_autoreleasePoolPop(pool);
     nk_input_begin(&p->gui->ctx);
     p->input_open = 1;
-    nkp_wait_for_next_frame(p->frame_start);
+    nkp_wait_for_next_frame(&p->next_frame);
 }

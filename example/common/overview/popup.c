@@ -76,7 +76,7 @@ overview_popup(struct nk_context *ctx, nk_bool *show_menu, nk_bool *show_app_abo
                     popup_active = 0;
                     nk_popup_close(ctx);
                 }
-                if (nk_button_label(ctx, "Cancel")) {
+                if (nk_button_label(ctx, "Cancel") || nk_cancel(ctx)) {
                     popup_active = 0;
                     nk_popup_close(ctx);
                 }

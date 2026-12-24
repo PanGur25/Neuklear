@@ -14,11 +14,11 @@ nkfb_side_heading(struct nk_context *ctx, struct nkfb_place_list *list, const ch
     nk_layout_row_dynamic(ctx, 30, 1);
     t = nkfb_touch_next(ctx, &r, title);
     if (t.visible) {
-        nk_fill_rect(out, nk_rect(r.x, r.y, r.w, height), NKFB_LOOK_ROUND, nkfb_look_card);
+        nk_fill_rect(out, nk_rect(r.x, r.y, r.w, height), nkfb_look.rounding, nkfb_look.card);
         nkfb_draw_icon(out, list->closed ? NKFB_ICON_CLOSED : NKFB_ICON_OPENED,
-            nk_rect(r.x + 8, r.y + 9, 12, 12), nkfb_look_dim);
+            nk_rect(r.x + 8, r.y + 9, 12, 12), nkfb_look.dim);
         nkfb_draw_label(ctx, nk_rect(r.x + 28, r.y, r.w - 34, r.h), title,
-            NK_TEXT_ALIGN_LEFT, nkfb_look_text);
+            NK_TEXT_ALIGN_LEFT, nkfb_look.text);
         if (t.clicked) list->closed = !list->closed;
     }
     return !list->closed;
@@ -38,18 +38,18 @@ nkfb_side_row(struct nk_context *ctx, const struct nkfb_place *place, int chosen
     if (removable && t.focused && nk_input_is_key_pressed(&ctx->input, NK_KEY_DEL))
         return 2;
     r.x += 6; r.w -= 12;
-    if (chosen) nk_fill_rect(out, r, NKFB_LOOK_ROUND, nkfb_look_accent);
-    else if (t.hover) nk_fill_rect(out, r, NKFB_LOOK_ROUND, nkfb_look_hover);
+    if (chosen) nk_fill_rect(out, r, nkfb_look.rounding, nkfb_look.accent);
+    else if (t.hover) nk_fill_rect(out, r, nkfb_look.rounding, nkfb_look.hover);
     nkfb_draw_icon(out, place->icon, nk_rect(r.x + 8, r.y + 3, 18, 18),
-        place->icon == NKFB_ICON_FOLDER && !chosen ? nkfb_look_folder : nkfb_look_text);
+        place->icon == NKFB_ICON_FOLDER && !chosen ? nkfb_look.folder : nkfb_look.text);
     removable = removable && t.hover;
     nkfb_draw_label(ctx, nk_rect(r.x + 34, r.y, r.w - (removable ? 60 : 38), r.h),
-        place->name, NK_TEXT_ALIGN_LEFT, nkfb_look_text);
+        place->name, NK_TEXT_ALIGN_LEFT, nkfb_look.text);
     if (removable) {
         cross = nk_rect(r.x + r.w - 21, r.y + 4, 16, 16);
         t.clicked = t.clicked && !nkfb_touch_rect(ctx, cross).clicked;
         nkfb_draw_icon(out, NKFB_ICON_REMOVE, cross,
-            nkfb_touch_rect(ctx, cross).hover ? nkfb_look_text : nkfb_look_dim);
+            nkfb_touch_rect(ctx, cross).hover ? nkfb_look.text : nkfb_look.dim);
         if (nkfb_touch_rect(ctx, cross).clicked) return 2;
     }
     return t.clicked;

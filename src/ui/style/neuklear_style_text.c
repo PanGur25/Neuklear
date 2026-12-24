@@ -13,7 +13,7 @@
 
 /* ----------------------------------------------------------------- writing */
 
-NK_INTERN void
+NK_LIB void
 nk_style_write_number(struct nk_text_writer *out, float value)
 {
     char digits[NK_MAX_NUMBER_BUFFER];
@@ -40,7 +40,7 @@ nk_style_write_number(struct nk_text_writer *out, float value)
         part %= step;
     }
 }
-NK_INTERN void
+NK_LIB void
 nk_style_write_color(struct nk_text_writer *out, struct nk_color color)
 {
     NK_STORAGE const char digits[] = "0123456789abcdef";
@@ -113,10 +113,8 @@ nk_style_save(const struct nk_style *style, char *text, nk_size size)
 
 /* ----------------------------------------------------------------- reading */
 
-struct nk_style_word {const char *text; int len;};
-
 /* Takes the next word out of a line, an empty one at its end. */
-NK_INTERN struct nk_style_word
+NK_LIB struct nk_style_word
 nk_style_next_word(const char **at, const char *end)
 {
     struct nk_style_word word;
@@ -126,14 +124,14 @@ nk_style_next_word(const char **at, const char *end)
     word.len = (int)(*at - word.text);
     return word;
 }
-NK_INTERN nk_bool
+NK_LIB nk_bool
 nk_style_word_is(struct nk_style_word word, const char *text)
 {
     int i;
     for (i = 0; i < word.len; ++i) if (!text[i] || text[i] != word.text[i]) return nk_false;
     return !text[i];
 }
-NK_INTERN nk_bool
+NK_LIB nk_bool
 nk_style_read_number(struct nk_style_word word, float *value)
 {
     double number = 0, unit = 1;
@@ -157,7 +155,7 @@ nk_style_read_number(struct nk_style_word word, float *value)
     *value = (float)(minus ? -number : number);
     return digits > 0;
 }
-NK_INTERN nk_bool
+NK_LIB nk_bool
 nk_style_read_color(struct nk_style_word word, struct nk_color *color)
 {
     nk_byte parts[4];
@@ -177,7 +175,7 @@ nk_style_read_color(struct nk_style_word word, struct nk_color *color)
     *color = nk_rgba(parts[0], parts[1], parts[2], parts[3]);
     return nk_true;
 }
-NK_INTERN nk_bool
+NK_LIB nk_bool
 nk_style_read_value(const struct nk_style_value *value, const char **at, const char *end)
 {
     const struct nk_style_word word = nk_style_next_word(at, end);
@@ -216,37 +214,55 @@ nk_style_read_value(const struct nk_style_value *value, const char **at, const c
     }
     return nk_false;
 }
-/* Everything but the first line. */
-NK_INTERN nk_bool
+/* Every line behind the first one. Returns the number of the damaged one, 0 if
+ * there is none. */
+NK_INTERN int
 nk_style_read_members(struct nk_style *style, const char *at, const char *end)
 {
+    int line = 0;
     while (at < end) {
         const char *line_end = at;
         struct nk_style_word word;
         struct nk_style_value value;
+        ++line;
         while (line_end < end && *line_end != '\n') ++line_end;
         word = nk_style_next_word(&at, line_end);
         if (word.len && word.text[0] != '#' &&
             nk_style_find_value(style, word.text, word.len, &value) &&
             (!nk_style_read_value(&value, &at, line_end) ||
-            nk_style_next_word(&at, line_end).len)) return nk_false;
+            nk_style_next_word(&at, line_end).len)) return line;
         at = line_end < end ? line_end + 1 : end;
     }
+    return 0;
+}
+/* Moves behind the first line of a text of nk_style_save(). */
+NK_LIB nk_bool
+nk_style_is_old(const char **at, const char *end, int *line)
+{
+    const char *start = *at;
+    *line = 0;
+    if (!nk_style_word_is(nk_style_next_word(at, end), "neuklear-style") ||
+        !nk_style_word_is(nk_style_next_word(at, end), "1")) {
+        *at = start;
+        return nk_false;
+    }
+    for (; start < *at; ++start) *line += *start == '\n';
     return nk_true;
+}
+/* Fills the style, which should have the default look before. */
+NK_LIB nk_bool
+nk_style_read_old(struct nk_style *style, const char *at, const char *end,
+    struct nk_style_report *report)
+{
+    int skipped, damaged;
+    if (!nk_style_is_old(&at, end, &skipped)) return nk_false;
+    damaged = nk_style_read_members(style, at, end);
+    if (!damaged) return nk_true;
+    nk_sheet_say(report, damaged + skipped, "the value does not fit", 0, 0);
+    return nk_false;
 }
 NK_API nk_bool
 nk_style_load(struct nk_context *ctx, const char *text, nk_size len)
 {
-    const char *at = text, *end;
-    struct nk_style before;
-    NK_ASSERT(ctx);
-    if (!ctx || !text) return nk_false;
-    end = text + len;
-    if (!nk_style_word_is(nk_style_next_word(&at, end), "neuklear-style") ||
-        !nk_style_word_is(nk_style_next_word(&at, end), "1")) return nk_false;
-    before = ctx->style;
-    nk_style_default(ctx);
-    if (nk_style_read_members(&ctx->style, at, end)) return nk_true;
-    ctx->style = before;
-    return nk_false;
+    return nk_style_load_sheet(ctx, text, len, 0, 0);
 }

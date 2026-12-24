@@ -130,7 +130,6 @@ int main(void)
 #else
 int main(void)
 {
-    static unsigned char atlas[512 * 512];
     Display *display = XOpenDisplay(0);
     Window window;
     Atom close_request;
@@ -163,7 +162,7 @@ int main(void)
         x->image.segment ? "shared" : "plain", x->context ? "yes" : "no",
         f.format.bytesPerPixel * 8, f.format.rloss, f.format.gloss,
         f.format.bloss, f.format.aloss);
-    r = nk_software_init(f.pixels, atlas, f.width, f.height, f.pitch, f.format);
+    r = nk_software_init(f.pixels, 0, f.width, f.height, f.pitch, f.format);
     if (!r) return 1;
     XMapWindow(display, window);
     while (go_on) {

@@ -42,7 +42,7 @@ struct thing {
     char *text; /* 0 for a folder */
     nk_size size;
 };
-static struct thing things[64];
+static struct thing things[128];
 static int thing_count;
 
 static struct thing *thing_find(const char *path)
@@ -198,6 +198,16 @@ static void test_open(void)
     CHECK(!strcmp(nk_file_browser_path(b), "/work/a.txt"));
     CHECK(browse_key(b, NK_KEY_NONE) == NK_FILE_BROWSER_BUSY); /* given once */
     CHECK(browse_click(b, CANCEL_X, BOTTOM_Y) == NK_FILE_BROWSER_CANCELLED);
+    /* Escape does the same, but ends typing first */
+    CHECK(browse_key(b, NK_KEY_TEXT_RESET_MODE) == NK_FILE_BROWSER_CANCELLED);
+    browse_click(b, 400, BOTTOM_Y);
+    CHECK(nk_wants_text_input(&ctx));
+    CHECK(browse_key(b, NK_KEY_TEXT_RESET_MODE) == NK_FILE_BROWSER_BUSY);
+    CHECK(!nk_wants_text_input(&ctx));
+    b->naming = 1;
+    browse_key(b, NK_KEY_NONE);
+    CHECK(browse_key(b, NK_KEY_TEXT_RESET_MODE) == NK_FILE_BROWSER_BUSY && !b->naming);
+    CHECK(browse_key(b, NK_KEY_TEXT_RESET_MODE) == NK_FILE_BROWSER_CANCELLED);
     nk_file_browser_set_name(b, "missing.txt");
     CHECK(browse_click(b, SAVE_X, BOTTOM_Y) == NK_FILE_BROWSER_BUSY);
     CHECK(b->message[0]);
@@ -269,6 +279,92 @@ static void test_browser_focus(void)
     nk_file_browser_free(b);
 }
 
+static int shows(const struct nk_file_browser *b, const char *name)
+{
+    int i;
+    for (i = 0; i < b->folder.shown_count; ++i)
+        if (!strcmp(b->folder.shown[i]->name, name)) return 1;
+    return 0;
+}
+
+/* Kinds of the program beside the standard ones. */
+static void test_kinds(void)
+{
+    static const struct nk_file_kind kinds[] = {
+        {"map", "Maps", "map  BSP", NK_FILE_SYMBOL_PICTURE, {1, 2, 3, 255}, 0},
+        {"bundle", 0, "tar.gz", NK_FILE_SYMBOL_FILE, {0, 0, 0, 0}, 0},
+        {"note", "Notes", "txt", NK_FILE_SYMBOL_TEXT, {0, 0, 0, 0}, 0}
+    };
+    static const char *const files[] = {"/kinds/E1L1.MAP", "/kinds/base.bsp",
+        "/kinds/a.TAR.GZ", "/kinds/b.gz", "/kinds/read.txt", "/kinds/map", "/kinds/.map",
+        "/kinds/x.maps", "/kinds/pic.png"};
+    struct nk_file_browser *b;
+    char text[64];
+    int i;
+    CHECK(nk_file_kind_find("x.MAP", kinds, 3) == &kinds[0]);
+    CHECK(nk_file_kind_find("x.Bsp", kinds, 3) == &kinds[0]);
+    CHECK(nk_file_kind_find("x.tar.gz", kinds, 3) == &kinds[1]);
+    CHECK(!strcmp(nk_file_kind_find("x.gz", kinds, 3)->name, "archive"));
+    CHECK(!strcmp(nk_file_kind_find("x.MAP", 0, 0)->name, "file"));
+    CHECK(nk_file_kind_find("x.", kinds, 3) == nk_file_kind_standard(0));
+    CHECK(nk_file_kind_find("", kinds, 3) == nk_file_kind_standard(0));
+    CHECK(!nk_file_kind_standard(-1) && !nk_file_kind_standard(100));
+    CHECK(!nk_file_kind_fits(&kinds[0], ".map") && !nk_file_kind_fits(&kinds[0], "map"));
+    nk_file_kind_text(text, sizeof(text), &kinds[0], "x.map");
+    CHECK(!strcmp(text, "MAP"));
+    nk_file_kind_text(text, sizeof(text), &kinds[0], "x.bsp");
+    CHECK(!strcmp(text, "BSP map"));
+    nk_file_kind_text(text, sizeof(text), nk_file_kind_find("a.wav", 0, 0), "a.wav");
+    CHECK(!strcmp(text, "WAV sound"));
+    nk_file_kind_text(text, sizeof(text), nk_file_kind_standard(0), "Makefile");
+    CHECK(!strcmp(text, "file"));
+    for (i = 1; i < 12; ++i) { /* never more than there is room for */
+        memset(text, 'x', sizeof(text));
+        nk_file_kind_text(text, i, &kinds[0], "x.bsp");
+        CHECK((int)strlen(text) < i && text[i] == 'x');
+    }
+
+    nk_system_make_folder("/kinds");
+    nk_system_make_folder("/kinds/inner.map");
+    for (i = 0; i < (int)NK_LEN(files); ++i) nk_system_write_file(files[i], "x", 1);
+    b = nk_file_browser_create(NK_FILE_BROWSER_OPEN, "/kinds", 0);
+    CHECK(b != 0);
+    if (!b) return;
+    CHECK(b->folder.shown_count == 10);
+    CHECK(!nk_file_browser_choose_kind(b, "map"));
+    nk_file_browser_set_kinds(b, kinds, 3);
+    CHECK(b->folder.shown_count == 10);
+    CHECK(nk_file_browser_choose_kind(b, "MAP"));
+    CHECK(b->folder.shown_count == 3); /* folders are always there */
+    CHECK(shows(b, "E1L1.MAP") && shows(b, "base.bsp") && shows(b, "inner.map"));
+    browse_key(b, NK_KEY_NONE);
+    CHECK(nk_file_browser_choose_kind(b, "note") && shows(b, "read.txt"));
+    /* a standard kind keeps the ending that the program names in another way */
+    CHECK(nk_file_browser_choose_kind(b, "text") && shows(b, "read.txt"));
+    CHECK(nk_file_browser_choose_kind(b, "picture") && shows(b, "pic.png"));
+    CHECK(!nk_file_browser_choose_kind(b, "nothing") && shows(b, "pic.png"));
+    CHECK(nk_file_browser_choose_kind(b, 0) && b->folder.shown_count == 10);
+
+    /* the list: "All files", then the kinds of the program */
+    browse_click(b, 830, 20);
+    browse_click(b, 830, 20 + 14 + 4 + 26 + 13);
+    CHECK(b->folder.filter == &kinds[0]);
+    browse_click(b, 830, 20);
+    browse_click(b, 830, 20 + 14 + 4 + 13);
+    CHECK(!b->folder.filter);
+
+    b->folder.order = NKFB_ORDER_KIND;
+    nkfb_browser_arrange(b);
+    CHECK(b->folder.shown[0]->info.is_folder);
+    CHECK(b->folder.shown[1]->kind == nk_file_kind_standard(0));
+    b->tiles = 1;
+    browse_key(b, NK_KEY_NONE);
+    nk_file_browser_set_kinds(b, 0, 0); /* as before */
+    browse_key(b, NK_KEY_NONE);
+    CHECK(!nk_file_browser_choose_kind(b, "map"));
+    nk_file_browser_free(b);
+}
+
 static void test_save(void)
 {
     struct nk_file_browser *b = nk_file_browser_create(NK_FILE_BROWSER_SAVE, "/work", 0);
@@ -295,6 +391,9 @@ static void test_save(void)
     nk_file_browser_set_name(b, "/work/a.txt");
     CHECK(browse_click(b, SAVE_X, BOTTOM_Y) == NK_FILE_BROWSER_BUSY && b->replacing);
     CHECK(browse_click(b, 280 + 12 + 262, 120 + 10 + 82) == NK_FILE_BROWSER_BUSY);
+    CHECK(!b->replacing && !nk_file_browser_path(b)[0]);
+    CHECK(browse_click(b, SAVE_X, BOTTOM_Y) == NK_FILE_BROWSER_BUSY && b->replacing);
+    CHECK(browse_key(b, NK_KEY_TEXT_RESET_MODE) == NK_FILE_BROWSER_BUSY);
     CHECK(!b->replacing && !nk_file_browser_path(b)[0]);
     CHECK(browse_click(b, SAVE_X, BOTTOM_Y) == NK_FILE_BROWSER_BUSY && b->replacing);
     CHECK(browse_click(b, 280 + 12 + 150, 120 + 10 + 82) == NK_FILE_BROWSER_CHOSEN);
@@ -471,6 +570,39 @@ static void test_text(void)
 
 /* ---------------------------------------------------------------- style editor */
 
+static void show_styles(struct nk_style_editor *e)
+{
+    int i;
+    ctx.style.window.scrollbar_size = nk_vec2(0, 0);
+    for (i = 0; i < 3; ++i) { /* everything is opened, row by row */
+        input(0, 0, 0, NK_KEY_NONE);
+        if (nk_begin(&ctx, "Style", nk_rect(0, 0, 400, 60000), 0)) {
+            struct nk_table *table;
+            CHECK(nk_style_editor_show(&ctx, e) == NK_STYLE_EDITOR_NOTHING);
+            for (table = ctx.current->tables; table; table = table->next) {
+                unsigned int k;
+                for (k = 0; k < table->size; ++k) table->values[k] = NK_MAXIMIZED;
+            }
+        }
+        nk_end(&ctx);
+        nk_clear(&ctx);
+    }
+}
+static nk_bool text_has(struct nk_style_editor *e, const char *part)
+{
+    nk_size len, i;
+    const char *text = nk_style_editor_text(e, &len);
+    for (i = 0; i + strlen(part) <= len; ++i) if (!memcmp(text + i, part, strlen(part))) return nk_true;
+    return nk_false;
+}
+static nk_bool text_is(struct nk_style_editor *e, const char *wanted)
+{
+    nk_size len;
+    const char *text = nk_style_editor_text(e, &len);
+    const nk_bool same = len == strlen(wanted) && !memcmp(text, wanted, len);
+    if (!same) printf("--- is\n%.*s--- not\n%s---\n", (int)len, text, wanted);
+    return same;
+}
 static void test_styles(void)
 {
     static const struct nk_style_files files = {"styles", "style.txt", "fixed"};
@@ -478,12 +610,9 @@ static void test_styles(void)
     const struct thing *t;
     nk_style_files_start(&ctx, &e, &files);
     CHECK(!strcmp(e.current, "classic") && !e.fixed && e.name_count == 1);
-    CHECK(thing_find("/app/styles/classic.txt") != 0);
-    input(0, 0, 0, NK_KEY_NONE);
-    if (nk_begin(&ctx, "Style", nk_rect(0, 0, 400, 600), 0))
-        CHECK(nk_style_editor_show(&ctx, &e) == NK_STYLE_EDITOR_NOTHING);
-    nk_end(&ctx);
-    nk_clear(&ctx);
+    CHECK(thing_find("/app/styles/classic.nks") != 0);
+    show_styles(&e);
+    CHECK(!e.changed && !e.apply && !e.message[0]);
 
     e.style.button.rounding = 9;
     e.changed = e.apply = nk_true;
@@ -495,11 +624,125 @@ static void test_styles(void)
     CHECK(!e.changed && e.name_count == 2 && !strcmp(e.current, "fixed"));
     t = thing_find("/app/style.txt");
     CHECK(t && !strcmp(t->text, "fixed"));
+    t = thing_find("/app/styles/fixed.nks");
+    CHECK(t && strstr(t->text, "style \"fixed\"\n") && strstr(t->text, "button {\n    rounding  9\n}\n"));
+    CHECK(t && strstr(t->text, "// background, text and selected are for all states"));
 
     nk_style_default(&ctx);
     nk_style_files_start(&ctx, &next, &files); /* the program starts again */
     CHECK(!strcmp(next.current, "fixed") && next.fixed);
     CHECK(ctx.style.button.rounding == 9);
+    nk_style_files_end(&next);
+    nk_style_files_end(&e);
+}
+
+/* A sheet as somebody has written it stays that way, but for the changed lines. */
+struct program_look {struct nk_color axis, frame; float line;};
+static const struct nk_style_own_value program_values[] = {
+    {"axis", NK_STYLE_VALUE_COLOR, NK_OFFSETOF(struct program_look, axis), "#ff0000"},
+    {"frame", NK_STYLE_VALUE_COLOR, NK_OFFSETOF(struct program_look, frame), "button.active"},
+    {"line", NK_STYLE_VALUE_NUMBER, NK_OFFSETOF(struct program_look, line), "2"},
+    {0, NK_STYLE_VALUE_NONE, 0, 0}
+};
+static const struct nk_style_own program_own = {"tool", nk_false, program_values};
+
+static void test_style_sheet(void)
+{
+    static const struct nk_style_files files = {"styles", 0, 0};
+    static const char sheet[] =
+        "// mine\nstyle \"Mine\"\nbase  below\n\ncolors {\n  accent  #102030 // loved\n}\n"
+        "button {\n  hover accent\n  shine 5\n  rounding 3\n}\nmenu_button like button\n"
+        "program tool {\n  axis lighter(accent, 10%)\n}\nprogram other {\n  what ever\n}\n";
+    static const char old[] = "neuklear-style 1\nbutton.rounding 5\ntool.line 7\n";
+    static const char below[] = "style \"Below\"\nbutton {\n  padding 7\n  rounding 4\n}\n";
+    static struct nk_style_editor e;
+    struct program_look look;
+    struct nk_style before;
+    nk_system_write_file("/app/styles/mine.nks", sheet, sizeof(sheet) - 1);
+    nk_system_write_file("/app/styles/below.nks", below, sizeof(below) - 1);
+    nk_system_write_file("/app/styles/old.txt", old, sizeof(old) - 1);
+    nk_style_files_start(&ctx, &e, &files);
+    strcpy(e.wanted, "mine");
+    nk_style_files_update(&ctx, &e, &files, NK_STYLE_EDITOR_LOAD);
+    CHECK(!strcmp(e.current, "mine") && ctx.style.menu_button.padding.x != 0);
+    CHECK(strstr(e.message, "line 10") || strstr(e.message, "Line 10")); /* "shine" */
+    nk_style_own(&ctx, &program_own, &look);
+    CHECK(look.line == 2 && look.axis.r == 0x28);
+    show_styles(&e);
+    CHECK(!e.changed && text_is(&e, sheet));
+
+    /* a named color goes to all of its places, and to the program */
+    CHECK(nkse_set(&e, "colors.accent", "#ff0000"));
+    CHECK(e.changed && e.apply && ctx.style.button.hover.data.color.r != 255);
+    nk_style_files_update(&ctx, &e, &files, NK_STYLE_EDITOR_NOTHING);
+    CHECK(ctx.style.button.hover.data.color.r == 255 && ctx.style.menu_button.hover.data.color.r == 255);
+    CHECK(nkse_set(&e, "program tool.line", "4"));
+    nk_style_editor_apply(&e, &ctx);
+    nk_style_own(&ctx, &program_own, &look);
+    CHECK(look.line == 4 && look.axis.r == 255);
+    CHECK(nkse_set(&e, "colors.accent", "#102030") && nkse_set(&e, "program tool.line", 0));
+    CHECK(text_is(&e, sheet));
+    /* the value of the base needs no line */
+    CHECK(nkse_set(&e, "button.rounding", "4") && nkse_set(&e, "button.padding", "7"));
+    CHECK(!nkse_set(&e, "button.like", "menu_button") && strstr(e.message, "ring"));
+    CHECK(nkse_set(&e, "button.rounding", "4"));
+    CHECK(!text_has(&e, "  rounding"));
+    CHECK(e.style.button.rounding == 4);
+    /* a program changes the copy of the style itself */
+    e.style.focus.border = 5;
+    e.apply = nk_true;
+    nk_style_editor_apply(&e, &ctx);
+    CHECK(ctx.style.focus.border == 5);
+    CHECK(text_has(&e, "// loved"));
+    /* a theme from outside; its look is written on the same base */
+    nk_style_set_theme(&ctx, NK_THEME_BLUE);
+    before = ctx.style;
+    nk_style_editor_notice(&e, &ctx);
+    CHECK(e.changed && !memcmp(&before.button.normal.data.color,
+        &e.style.button.normal.data.color, 4) && before.button.rounding == e.style.button.rounding);
+    show_styles(&e);
+
+    /* an old file becomes a sheet when it is saved */
+    strcpy(e.wanted, "old");
+    nk_style_files_update(&ctx, &e, &files, NK_STYLE_EDITOR_LOAD);
+    CHECK(ctx.style.button.rounding == 5 && !strcmp(e.current, "old"));
+    nk_style_files_update(&ctx, &e, &files, NK_STYLE_EDITOR_SAVE);
+    CHECK(thing_find("/app/styles/old.nks") && !strcmp(thing_find("/app/styles/old.txt")->text, old));
+    CHECK(!strcmp(thing_find("/app/styles/old.nks")->text, "style \"old\"\nbase  classic\n\n"
+        "button {\n    rounding  5\n}\n\nprogram tool {\n    line  7\n}\n"));
+    /* a damaged one tells its line and changes nothing */
+    nk_system_write_file("/app/styles/mine.nks", "style \"M\"\nbutton {\n  hover no\n}\n", 32);
+    strcpy(e.wanted, "mine");
+    nk_style_files_update(&ctx, &e, &files, NK_STYLE_EDITOR_LOAD);
+    CHECK(!strcmp(e.current, "old") && strstr(e.message, "Line 3") && ctx.style.button.rounding == 5);
+    nk_style_files_end(&e);
+    nk_style_default(&ctx);
+}
+
+/* The modules take their colors from the style, each on its own. */
+static void test_module_looks(void)
+{
+    static const char sheet[] = "style \"X\"\ncolors {\n  window #102030\n}\n"
+        "module file_browser {\n  accent #010203\n  row_height 30\n}\n"
+        "module node_editor {\n  slot #040506\n  grid #0a0a0a\n}\n";
+    static struct nk_node_editor nodes;
+    struct nk_style_report report;
+    nk_style_default(&ctx);
+    nk_node_editor_init(&nodes);
+    nodes.style.grid = nk_rgb(1, 1, 1); /* chosen by the program */
+    nkfb_read_look(&ctx);
+    CHECK(nkfb_look.row_height == 24 &&
+        !memcmp(&nkfb_look.window, &ctx.style.window.background, sizeof(struct nk_color)));
+    CHECK(nk_style_load_sheet(&ctx, sheet, sizeof(sheet) - 1, 0, &report) && !report.line);
+    nkfb_read_look(&ctx);
+    CHECK(nkfb_look.row_height == 30 && nkfb_look.accent.b == 3 && nkfb_look.window.b == 0x30);
+    nk_style_own_follow(&ctx, &nkne_style_own, &nodes.style, &nodes.last_style);
+    CHECK(nodes.style.slot.r == 4 && nodes.style.grid.r == 1);
+    nk_style_set_theme(&ctx, NK_THEME_WHITE);
+    nkfb_read_look(&ctx);
+    nk_style_own_follow(&ctx, &nkne_style_own, &nodes.style, &nodes.last_style);
+    CHECK(nkfb_look.window.r > 150 && nodes.style.background.r > 130 && nodes.style.slot.r == 128);
+    nk_style_default(&ctx);
 }
 
 /* The window "Configurator" of the examples: themes and kept styles. */
@@ -567,11 +810,14 @@ int main(void)
     test_open();
     test_browser_focus();
     test_save();
+    test_kinds();
     test_nodes();
     test_node_menu();
     test_node_view();
     test_text();
     test_styles();
+    test_style_sheet();
+    test_module_looks();
     test_configurator();
     while (thing_count) free(things[--thing_count].text);
     nk_free(&ctx);

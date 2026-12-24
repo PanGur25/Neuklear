@@ -1833,6 +1833,7 @@ NK_API const struct nk_draw_command* nk__draw_next(const struct nk_draw_command*
  * NK_WINDOW_BACKGROUND        | Always keep window in the background
  * NK_WINDOW_SCALE_LEFT        | Puts window scaler in the left-bottom corner instead right-bottom
  * NK_WINDOW_NO_INPUT          | Prevents window of scaling, moving or getting focus
+ * NK_WINDOW_NO_CANCEL         | Escape does nothing to the window itself, see \ref nk_cancel
  *
  * # nk_collapse_states
  * State           | Description
@@ -1852,7 +1853,8 @@ enum nk_panel_flags {
     NK_WINDOW_SCROLL_AUTO_HIDE  = NK_FLAG(7),
     NK_WINDOW_BACKGROUND        = NK_FLAG(8),
     NK_WINDOW_SCALE_LEFT        = NK_FLAG(9),
-    NK_WINDOW_NO_INPUT          = NK_FLAG(10)
+    NK_WINDOW_NO_INPUT          = NK_FLAG(10),
+    NK_WINDOW_NO_CANCEL         = NK_FLAG(18) /* 11 to 17 are used inside */
 };
 
 /**
@@ -2731,6 +2733,7 @@ NK_API void nk_rule_horizontal(struct nk_context *ctx, struct nk_color color, nk
  * \ref nk_layout_reset_min_row_height          | Resets the currently used minimum row height to font height
  * \ref nk_layout_widget_bounds                 | Calculates current width a static layout row can fit inside a window
  * \ref nk_layout_ratio_from_pixel              | Utility functions to calculate window ratio from pixel size
+ * \ref nk_layout_free_height                   | How much room is left down to the edge of the window, group, popup or docked panel
  * \ref nk_layout_row_dynamic                   | Current layout is divided into n same sized growing columns
  * \ref nk_layout_row_static                    | Current layout is divided into n same fixed sized columns
  * \ref nk_layout_row_begin                     | Starts a new row with given height and number of columns
@@ -2791,6 +2794,30 @@ NK_API void nk_layout_set_min_row_height(struct nk_context*, float height);
  * \param[in] ctx     | Must point to an previously initialized `nk_context` struct after call `nk_begin_xxx`
  */
 NK_API void nk_layout_reset_min_row_height(struct nk_context*);
+
+/**
+ * \brief The height of a row that fills everything down to the edge
+ *
+ * \details
+ * For the current window, group, popup or docked panel. A list that takes all the room
+ * above one row of buttons:
+ *
+ * ```c
+ * nk_layout_row_dynamic(ctx, nk_layout_free_height(ctx, 1, 30), 1);
+ * if (nk_group_begin(ctx, "List", 0)) { ... nk_group_end(ctx); }
+ * nk_layout_row_dynamic(ctx, 30, 2);
+ * ```
+ *
+ * The spaces between the rows are counted, so there is no scrollbar. In a panel that
+ * grows with its content it is the room up to the largest height.
+ *
+ * \param[in] rows    So many rows come under it, 0 if it is the last one
+ * \param[in] height  The height of each of them; 0 is the standard height
+ *
+ * \returns 0 if there is no room. A row of that height has the standard height, then
+ *          the panel can be scrolled.
+ */
+NK_API float nk_layout_free_height(const struct nk_context*, int rows, float height);
 
 /**
  * \brief Returns the width of the next row allocate by one of the layouting functions
@@ -3843,7 +3870,7 @@ NK_API void nk_triangle_from_direction(struct nk_vec2 *result, struct nk_rect r,
  * arrows               | cross, left stick | the nearest neighbour on that side
  * left, right          | the same          | change a slider, knob, number; open a tree
  * Enter, Space         | lower button      | press, open, start typing
- * Escape               | right button      | close a list or menu, stop typing
+ * Escape               | right button      | one step back, see \ref nk_cancel
  * Shift+F10            | left button       | the menu of the right mouse button
  * Ctrl+Tab             | shoulders         | another window
  *
@@ -3917,6 +3944,37 @@ NK_API nk_bool nk_focus_adjust(struct nk_context*, nk_bool pressed, int *x, int 
  *                has the focus; if there is no such element, nothing has.
  */
 NK_API void nk_focus_set(struct nk_context*, nk_hash id);
+
+/* ===============================================================
+ *
+ *                             CANCEL
+ *
+ * ===============================================================*/
+/**
+ * \brief Whether Escape or the right button of the gamepad is meant for this place
+ *
+ * \details
+ * One press does one thing and ends only what is on top: first typing or changing a value,
+ * then a list, a menu or a popup, then the window. The first ones do it by themselves, and
+ * a popup with `NK_WINDOW_CLOSABLE` closes as with the button in its title. Ask here for
+ * your own answers "Cancel" and "Close":
+ *
+ * ```c
+ * if (nk_popup_begin(ctx, NK_POPUP_STATIC, "Delete?", 0, bounds)) {
+ *     if (nk_button_label(ctx, "Cancel") || nk_cancel(ctx)) nk_popup_close(ctx);
+ *     nk_popup_end(ctx);
+ * }
+ * ```
+ *
+ * Between `nk_begin` and `nk_end` it works only while that window is the active one,
+ * and not while a popup of it is open. After all windows it tells whether nobody else
+ * has wanted the key. Whoever gets `nk_true` has used up the press, all others get
+ * `nk_false`. Windows are never closed without being asked.
+ *
+ * A window with the flag `NK_WINDOW_NO_CANCEL` never gets it, also not the module inside
+ * of it; fields and lists still do. After `nk_focus_enable(ctx, nk_false)` nobody does.
+ */
+NK_API nk_bool nk_cancel(struct nk_context*);
 
 /* ===============================================================
  *
@@ -6287,6 +6345,178 @@ NK_API const char *nk_style_choice_name(enum nk_style_value_type, int choice);
 NK_API int nk_style_get_choice(const struct nk_style_value*); /* -1: none of them */
 NK_API void nk_style_set_choice(const struct nk_style_value*, int choice);
 
+/* ===============================================================
+ *
+ *                          STYLE SHEET
+ *
+ * ===============================================================*/
+/* The look of the interface in a short language for people; files with it end
+ * with ".nks". A sheet has only what differs from its base:
+ *
+ *     style "Space dark"
+ *     base  renaissance            // or classic, the look in the code
+ *
+ *     colors {
+ *         accent  #3f6fb5
+ *         line    lighter(panel, 5%)
+ *     }
+ *     button {
+ *         background  panel        // for all states ...
+ *         hover       accent       // ... and for one of them
+ *         border      1 line       // width, color or both
+ *         padding     2
+ *     }
+ *     menu_button like button {    // a button with some differences
+ *         border  0
+ *     }
+ *     program space {              // values of the program, see nk_style_own
+ *         axis_x  #e05050
+ *     }
+ *
+ * The order of the lines has no meaning: a name for one state is stronger than
+ * one for all of them, a single part stronger than a group such as "buttons",
+ * "scrollbars" or "panels". A color is #rrggbb, #rrggbbaa, "transparent", a
+ * name, the color of an element such as button.hover, or one of lighter(),
+ * darker() and alpha() of these. The whole description is in
+ * resource/styles/README.md. */
+
+/* Where the text of a base comes from, for example from a file. It has to stay
+ * where it is until the call that asked for it is over. "classic" is never asked
+ * for. Return 0 if there is no such style. */
+struct nk_style_bases {
+    nk_handle userdata;
+    const char *(*find)(nk_handle userdata, const char *name, nk_size *len);
+};
+
+/* What is wrong with a sheet. "line" is 0 when there is nothing to say. */
+struct nk_style_report {
+    int line;
+    char file[64];      /* the base that has the line, "" for the text itself */
+    char message[128];  /* such as: there is no color "pannel" */
+};
+
+/* Replaces the whole style by a sheet or by a text of nk_style_save(). If
+ * something is wrong the style stays as it is, nk_false is returned and the
+ * report tells the line. A name that nobody knows is no error: the line is left
+ * out, and the report tells about the first one. "bases" and the report can be
+ * 0. Call it between two frames. */
+NK_API nk_bool nk_style_load_sheet(struct nk_context*, const char *text, nk_size len,
+    const struct nk_style_bases*, struct nk_style_report*);
+
+/* Writes the present style as a sheet: what differs from "base", which is 0 for
+ * the classic look. Returns the length like nk_style_save(), 0 if the base
+ * cannot be read. */
+NK_API nk_size nk_style_save_sheet(struct nk_context*, const char *name,
+    const char *base, const struct nk_style_bases*, char *text, nk_size size);
+
+/* Makes a sheet out of a text of nk_style_save(). Lines of the program and the
+ * comments above them are kept. */
+NK_API nk_size nk_style_convert(const char *old_text, nk_size len, const char *name,
+    const char *base, const struct nk_style_bases*, char *text, nk_size size);
+
+/* The sheet of the classic look, with all colors that it is made of. */
+NK_API nk_size nk_style_classic_sheet(char *text, nk_size size);
+
+/* ------------------------------------------------------- changing a sheet */
+/* One line of a text, without touching the others. The name is
+ *     button.hover  slider.handle.size  colors.accent  base  style
+ *     menu_button.like  program space.axis_x  module file_browser.row
+ * and the value is what stands behind it in the text. */
+NK_API nk_bool nk_style_sheet_get(const char *text, nk_size len, const char *name,
+    const char **value, int *value_len);
+/* Adds or changes the line; a value of 0 takes it away. */
+NK_API nk_bool nk_style_sheet_set(struct nk_str *text, const char *name, const char *value);
+/* The names in a block such as "colors" or "program space", in the order of the
+ * text; nk_false behind the last one. The block "" has the names of all blocks. */
+NK_API nk_bool nk_style_sheet_name(const char *text, nk_size len, const char *block,
+    int index, char name[NK_STYLE_NAME_SIZE]);
+
+/* A color that has a name. */
+struct nk_style_named_color {
+    char name[NK_STYLE_NAME_SIZE];
+    struct nk_color color;
+    int layer;  /* 0: from the sheet itself, 1: from its base, 2: from the base of
+                 * that ..., -1: one of the classic colors that nobody has changed */
+};
+/* All of them. Returns the number, also when there is less room; 0 if the sheet is
+ * wrong. */
+NK_API int nk_style_sheet_colors(const char *text, nk_size len,
+    const struct nk_style_bases*, struct nk_style_named_color *colors, int max);
+
+/* All names of the language in a fixed order, a part before what is in it. */
+struct nk_style_entry {
+    char name[NK_STYLE_NAME_SIZE];   /* "slider.handle.hover" */
+    int depth;                       /* 0 for "slider" */
+    nk_bool is_part;                 /* a block with names of its own */
+    int kind;                        /* parts of the same kind can be "like" */
+    int count;                       /* of members it changes, 1: just one */
+    enum nk_style_value_type type;   /* a border: NK_STYLE_VALUE_NONE */
+};
+NK_API nk_bool nk_style_get_entry(int index, struct nk_style_entry*);
+/* A member that belongs to a name; a border has a width and a color. */
+NK_API nk_bool nk_style_entry_value(struct nk_style*, const char *name, int index,
+    struct nk_style_value*);
+/* A color of a sheet taken apart: lighter(panel, 5%). Without a function "how" is
+ * NK_STYLE_TINT_NONE. The result is false for a function that is written wrong. */
+enum nk_style_tint_type {
+    NK_STYLE_TINT_NONE, NK_STYLE_TINT_LIGHTER, NK_STYLE_TINT_DARKER, NK_STYLE_TINT_ALPHA
+};
+struct nk_style_tint {
+    enum nk_style_tint_type how;
+    float percent;
+    const char *color; int color_len; /* "panel" */
+};
+NK_API nk_bool nk_style_read_tint(const char *text, int len, struct nk_style_tint*);
+NK_API struct nk_color nk_style_tint_color(const struct nk_style_tint*, struct nk_color);
+/* The colors that every sheet knows, NK_COLOR_COUNT of them: "text", "window" */
+NK_API const char *nk_style_color_name(enum nk_style_colors);
+
+/* ---------------------------------------------- values of the program */
+/* Colors and sizes of a program or a module that belong to the style: a sheet
+ * can change them, and the style editor shows them.
+ *
+ *     struct look {struct nk_color frame, axis; float line;};
+ *     static const struct nk_style_own_value values[] = {
+ *         {"frame", NK_STYLE_VALUE_COLOR, NK_OFFSETOF(struct look, frame), "button.active"},
+ *         {"axis", NK_STYLE_VALUE_COLOR, NK_OFFSETOF(struct look, axis), "#ff7a73"},
+ *         {"line", NK_STYLE_VALUE_NUMBER, NK_OFFSETOF(struct look, line), "2"},
+ *         {0, NK_STYLE_VALUE_NONE, 0, 0}
+ *     };
+ *     static const struct nk_style_own own = {"space", nk_false, values};
+ *     nk_style_own(ctx, &own, &look);
+ *
+ * "standard" is used when the sheet does not say anything: a value as in a sheet.
+ * The color of an element follows the style. */
+struct nk_style_own_value {
+    const char *name;
+    enum nk_style_value_type type;
+    nk_size offset;
+    const char *standard;
+};
+struct nk_style_own {
+    const char *name;
+    nk_bool is_module; /* "module" instead of "program" in the sheet */
+    const struct nk_style_own_value *values; /* the last one has no name */
+};
+#define NK_STYLE_OWN_MAX 16
+
+/* Fills in the values of the present style. Call it every frame, or after the
+ * style has changed. "own" has to stay where it is as long as the context.
+ * Without memory of its own (nk_init_fixed) a context knows only the standard
+ * values. */
+NK_API void nk_style_own(struct nk_context*, const struct nk_style_own *own, void *values);
+/* The same for values that a program can change itself: those stay as it has set
+ * them, all others follow the style. "last" has the same type as "values" and is
+ * only for this function; both have to be equal at the start. */
+NK_API void nk_style_own_follow(struct nk_context*, const struct nk_style_own *own,
+    void *values, void *last);
+/* What the calls above have made known, in this order; 0 behind the last. */
+NK_API const struct nk_style_own *nk_style_get_own(const struct nk_context*, int index);
+
+/* Gives the look, the values of programs and the font of one context to another
+ * one, such as that of a second window. The cursors stay as they are. */
+NK_API void nk_style_copy(struct nk_context *to, const struct nk_context *from);
+
 /*==============================================================
  *                          FOCUS
  * =============================================================*/
@@ -6712,6 +6942,14 @@ struct nk_pool {
     nk_size cap;
 };
 
+/* what a style sheet says about the program, see nk_style_own() */
+struct nk_style_own_store {
+    const struct nk_style_own *known[NK_STYLE_OWN_MAX];
+    int count;
+    nk_bool has_memory;
+    struct nk_str text;     /* space.axis_x #ff7a73 */
+};
+
 struct nk_context {
 /* public: can be accessed freely */
     struct nk_input input;
@@ -6769,6 +7007,7 @@ struct nk_context {
     nk_hash scopes[NK_ID_STACK_SIZE];
     int scope_count;
     struct nk_focus focus;
+    struct nk_style_own_store own;
 
     /** windows */
     int build;
@@ -6964,6 +7203,8 @@ struct nk_dock {
     struct nk_rect screen;  /**< where these may be */
     struct nk_rect display; /**< display bounds of the context, during a panel */
     nk_bool in_window;      /**< the current panel has changed them */
+    nk_bool put_aside;      /**< the platform layer shows another dock meanwhile */
+    struct nk_vec2 corner;  /**< where the main window was on the screen at that time */
     int mouse_surface;      /**< surface under the mouse, it stays while a button is held */
 };
 
@@ -7370,6 +7611,107 @@ NK_LIB nk_bool nk_focus_menu(struct nk_context *ctx, struct nk_rect area);
 NK_LIB void nk_focus_end(struct nk_context *ctx, struct nk_window *win);
 NK_LIB void nk_hotkey_end(struct nk_context *ctx);
 
+/* style */
+struct nk_style_word {const char *text; int len;};
+NK_LIB struct nk_color nk_style_table_color(enum nk_style_colors color);
+NK_LIB void nk_style_take_look(struct nk_style *style, const struct nk_style *look);
+NK_LIB void nk_style_fill(struct nk_style *style, const struct nk_color *table);
+NK_LIB int nk_style_find_member(struct nk_style *style, const char *name, int len, struct nk_style_value *value);
+NK_LIB void nk_style_write_number(struct nk_text_writer *out, float value);
+NK_LIB void nk_style_write_color(struct nk_text_writer *out, struct nk_color color);
+NK_LIB struct nk_style_word nk_style_next_word(const char **at, const char *end);
+NK_LIB nk_bool nk_style_word_is(struct nk_style_word word, const char *text);
+NK_LIB nk_bool nk_style_read_number(struct nk_style_word word, float *value);
+NK_LIB nk_bool nk_style_read_color(struct nk_style_word word, struct nk_color *color);
+NK_LIB nk_bool nk_style_read_value(const struct nk_style_value *value, const char **at, const char *end);
+NK_LIB nk_bool nk_style_is_old(const char **at, const char *end, int *line);
+NK_LIB nk_bool nk_style_read_old(struct nk_style *style, const char *at, const char *end, struct nk_style_report *report);
+
+/* style sheet: the names */
+#define NK_SHEET_GROUP 8    /* parts behind one name, such as "panels" */
+#define NK_SHEET_DEPTH 8    /* blocks inside of each other */
+struct nk_style_name {
+    const char *name;
+    const char *members;    /* of a part: how the members in it begin */
+    const struct nk_style_name *part;
+};
+struct nk_sheet_block {
+    const struct nk_style_name *names;
+    char at[NK_SHEET_GROUP][NK_STYLE_NAME_SIZE]; /* "slider.inc_button." */
+    int count;
+    int tops;   /* parts of the whole style in it: 2 in "scrollbars.handle" */
+};
+NK_LIB void nk_sheet_top(struct nk_sheet_block *block);
+NK_LIB const struct nk_style_name *nk_sheet_find(const struct nk_sheet_block *block, struct nk_style_word word);
+NK_LIB void nk_sheet_enter(const struct nk_sheet_block *owner, const struct nk_style_name *part, struct nk_sheet_block *block);
+NK_LIB int nk_sheet_count_members(const struct nk_sheet_block *block, const struct nk_style_name *name);
+NK_LIB int nk_sheet_member(const struct nk_sheet_block *block, const struct nk_style_name *name, int index, struct nk_style *style, struct nk_style_value *value);
+NK_LIB nk_bool nk_sheet_find_path(struct nk_style_word path, struct nk_sheet_block *block, const struct nk_style_name **name);
+
+/* its lines */
+enum nk_sheet_line_type {
+    NK_SHEET_EMPTY,     /* also a comment */
+    NK_SHEET_VALUE,     /* name value */
+    NK_SHEET_LIKE,      /* name like other */
+    NK_SHEET_OPEN,      /* name { or: name like other { */
+    NK_SHEET_CLOSE
+};
+struct nk_sheet_line {
+    enum nk_sheet_line_type type;
+    const char *begin, *end;    /* with the line end */
+    int number;
+    struct nk_style_word name;
+    struct nk_style_word value; /* of "program space {": space */
+    struct nk_style_word like;  /* empty: none */
+    nk_bool has_comment;
+    const char *wrong;          /* 0: nothing */
+};
+struct nk_sheet_reader {const char *at, *end; int number;};
+NK_LIB struct nk_style_word nk_sheet_text_word(const char *text);
+NK_LIB nk_bool nk_sheet_same_word(struct nk_style_word a, struct nk_style_word b);
+NK_LIB void nk_sheet_read(struct nk_sheet_reader *reader, const char *text, nk_size len);
+NK_LIB nk_bool nk_sheet_next_line(struct nk_sheet_reader *reader, struct nk_sheet_line *line);
+NK_LIB struct nk_style_word nk_sheet_next_value(const char **at, const char *end);
+NK_LIB void nk_sheet_write_word(struct nk_text_writer *out, struct nk_style_word word);
+NK_LIB nk_bool nk_sheet_is_own(struct nk_style_word word);
+NK_LIB void nk_sheet_say(struct nk_style_report *report, int line, const char *message, const char *word, int len);
+
+/* what they mean: from the text itself down to its last base */
+#define NK_SHEET_LAYERS 8
+#define NK_SHEET_COLORS 256
+#define NK_SHEET_MEMBERS 1024
+struct nk_sheet_layer {const char *text; nk_size len; char name[NK_STYLE_NAME_SIZE];};
+struct nk_sheet_color {struct nk_style_word name, value; int line, layer;};
+struct nk_sheet_choice {    /* what a member gets */
+    struct nk_style_word value;
+    int like;               /* or the member it takes it from, -1: none */
+    int rank;               /* the smallest wins; 0: nothing found */
+    int line, layer;
+};
+struct nk_sheet {
+    struct nk_sheet_layer layers[NK_SHEET_LAYERS];
+    int layer_count;
+    struct nk_sheet_color colors[NK_SHEET_COLORS];
+    int color_count;
+    struct nk_sheet_choice members[NK_SHEET_MEMBERS];
+    struct nk_color table[NK_COLOR_COUNT];
+    nk_bool has_start;
+    struct nk_style start;  /* below all the layers */
+    struct nk_style_report *report;
+};
+NK_LIB nk_bool nk_sheet_load_all(struct nk_sheet *sheet, struct nk_context *ctx, struct nk_style *style, const char *text, nk_size len, const struct nk_style_bases *bases, struct nk_style_report *report);
+NK_LIB nk_bool nk_sheet_load(struct nk_sheet *sheet, struct nk_style *style, const char *text, nk_size len, const struct nk_style_bases *bases, struct nk_style_report *report);
+NK_LIB nk_bool nk_sheet_find_base(const char *text, nk_size len, struct nk_sheet_line *line);
+NK_LIB nk_bool nk_sheet_find_color(struct nk_sheet *sheet, struct nk_style *style, struct nk_style_word word, int depth, struct nk_color *color);
+
+/* values of programs */
+#define NK_STYLE_OWN_MEMORY 256 /* grows when a sheet has more to say */
+NK_LIB void nk_style_forget_own(struct nk_context *ctx);
+NK_LIB void nk_style_free_own(struct nk_context *ctx);
+NK_LIB void nk_style_add_own(struct nk_context *ctx, struct nk_style_word owner, struct nk_style_word name, struct nk_style_word value);
+NK_LIB const struct nk_style_own_value *nk_style_find_own(const struct nk_context *ctx, struct nk_style_word owner, struct nk_style_word name);
+NK_LIB nk_bool nk_style_read_own(struct nk_sheet *sheet, struct nk_style *style, enum nk_style_value_type type, struct nk_style_word text, void *data);
+
 /* dock */
 NK_LIB nk_bool nk_dock_is_split(const struct nk_dock *dock, int index);
 NK_LIB nk_bool nk_dock_float_is_visible(const struct nk_dock *dock, int index);
@@ -7625,6 +7967,11 @@ NK_LIB void nk_decode_85(unsigned char* dst, const unsigned char* src);
 #ifndef NK_NO_STB_TRUETYPE_IMPLEMENTATION
 #define STB_TRUETYPE_IMPLEMENTATION
 #endif /* NK_NO_STB_TRUETYPE_IMPLEMENTATION */
+
+/* NK_ASSERT is the only one that a program has to know */
+#ifndef STBTT_assert
+#define STBTT_assert(x) NK_ASSERT(x)
+#endif
 
 /* Allow consumer to define own STBTT_malloc/STBTT_free, and use the font atlas' allocator otherwise */
 #ifndef STBTT_malloc
@@ -15146,6 +15493,7 @@ static int stbtt__GetGlyphShapeT2(const stbtt_fontinfo *info, int glyph_index, s
    stbtt__csctx output_ctx = STBTT__CSCTX_INIT(0);
    if (stbtt__run_charstring(info, glyph_index, &count_ctx)) {
       *pvertices = (stbtt_vertex*)STBTT_malloc(count_ctx.num_vertices*sizeof(stbtt_vertex), info->userdata);
+      if (!*pvertices) return 0; /*  Neuklear: no memory, the letter stays empty */
       output_ctx.pvertices = *pvertices;
       if (stbtt__run_charstring(info, glyph_index, &output_ctx)) {
          STBTT_assert(output_ctx.num_vertices == count_ctx.num_vertices);
@@ -19096,7 +19444,9 @@ nk_font_atlas_add(struct nk_font_atlas *atlas, const struct nk_font_config *conf
     } else {
         /* extend previously added font */
         struct nk_font *f = atlas->fonts;
-        struct nk_font_config *c = f->config;
+        struct nk_font_config *c;
+        while (f->next) f = f->next;
+        c = f->config;
         cfg->font = &f->info;
 
         cfg->n = c;
@@ -20095,7 +20445,12 @@ nk_input_is_pad_released(const struct nk_input *i, enum nk_pads key)
  *                              STYLE
  *
  * ===============================================================*/
-NK_API void nk_style_default(struct nk_context *ctx){nk_style_from_table(ctx, 0);}
+NK_API void
+nk_style_default(struct nk_context *ctx)
+{
+    nk_style_from_table(ctx, 0);
+    if (ctx) nk_style_forget_own(ctx);
+}
 #define NK_COLOR_MAP(NK_COLOR)\
     NK_COLOR(NK_COLOR_TEXT,                     175,175,175,255) \
     NK_COLOR(NK_COLOR_WINDOW,                   45, 45, 45, 255) \
@@ -20147,6 +20502,12 @@ nk_style_get_color_by_name(enum nk_style_colors c)
 {
     return nk_color_names[c];
 }
+NK_LIB struct nk_color
+nk_style_table_color(enum nk_style_colors color)
+{
+    return nk_default_color_style[color];
+}
+
 NK_API struct nk_style_item
 nk_style_item_color(struct nk_color col)
 {
@@ -20182,7 +20543,13 @@ nk_style_item_hide(void)
 NK_API void
 nk_style_from_table(struct nk_context *ctx, const struct nk_color *table)
 {
-    struct nk_style *style;
+    NK_ASSERT(ctx);
+    if (ctx) nk_style_fill(&ctx->style, table);
+}
+/* Font, cursors and nothing else stay as they are. */
+NK_LIB void
+nk_style_fill(struct nk_style *style, const struct nk_color *table)
+{
     struct nk_style_text *text;
     struct nk_style_link *link;
     struct nk_style_button *button;
@@ -20200,9 +20567,6 @@ nk_style_from_table(struct nk_context *ctx, const struct nk_color *table)
     struct nk_style_window *win;
     struct nk_style_dock *dock;
 
-    NK_ASSERT(ctx);
-    if (!ctx) return;
-    style = &ctx->style;
     table = (!table) ? nk_default_color_style: table;
 
     /* default text */
@@ -21233,6 +21597,7 @@ nk_style_set_theme(struct nk_context *ctx, enum nk_theme theme)
     default: break;
     }
     nk_style_from_table(ctx, table);
+    if (ctx) nk_style_forget_own(ctx);
 }
 NK_API const char*
 nk_style_get_theme_name(enum nk_theme theme)
@@ -21864,36 +22229,45 @@ nk_style_get_value(struct nk_style *style, int index, struct nk_style_value *val
     }
     return nk_false;
 }
-NK_API nk_bool
-nk_style_find_value(struct nk_style *style, const char *name, int len,
+/* The number of a member for nk_style_get_value(), -1 if there is none. The type
+ * can be asked for without a style. */
+NK_LIB int
+nk_style_find_member(struct nk_style *style, const char *name, int len,
     struct nk_style_value *value)
 {
     const struct nk_style_field *field = nk_style_fields;
     nk_byte *at = (nk_byte*)style;
-    int full = 0;
-    NK_ASSERT(style);
-    NK_ASSERT(value);
-    if (!style || !name || !value) return nk_false;
+    int full = 0, index = 0;
     while (field->name) {
         int i = 0;
         while (i < len && field->name[i] && field->name[i] == name[i]) ++i;
         if (field->name[i] || (i < len && name[i] != '.')) {
+            index += field->parts ? nk_style_count_fields(field->parts) : 1;
             ++field;
             continue;
         }
         nk_style_add_name(value, &full, field->name);
-        at += field->offset;
+        if (style) at += field->offset;
         if (!field->parts) {
             value->type = field->type;
             value->data = at;
-            return i == len;
+            return i == len ? index : -1;
         }
-        if (i == len) return nk_false; /* the name of a whole part */
+        if (i == len) return -1; /* the name of a whole part */
         field = field->parts;
         name += i + 1;
         len -= i + 1;
     }
-    return nk_false;
+    return -1;
+}
+NK_API nk_bool
+nk_style_find_value(struct nk_style *style, const char *name, int len,
+    struct nk_style_value *value)
+{
+    NK_ASSERT(style);
+    NK_ASSERT(value);
+    if (!style || !name || !value) return nk_false;
+    return nk_style_find_member(style, name, len, value) >= 0;
 }
 
 /* ---------------------------------------------------------------- scaling */
@@ -21932,7 +22306,7 @@ nk_style_scale(struct nk_style *style, float scale)
 
 /* ----------------------------------------------------------------- writing */
 
-NK_INTERN void
+NK_LIB void
 nk_style_write_number(struct nk_text_writer *out, float value)
 {
     char digits[NK_MAX_NUMBER_BUFFER];
@@ -21959,7 +22333,7 @@ nk_style_write_number(struct nk_text_writer *out, float value)
         part %= step;
     }
 }
-NK_INTERN void
+NK_LIB void
 nk_style_write_color(struct nk_text_writer *out, struct nk_color color)
 {
     NK_STORAGE const char digits[] = "0123456789abcdef";
@@ -22032,10 +22406,8 @@ nk_style_save(const struct nk_style *style, char *text, nk_size size)
 
 /* ----------------------------------------------------------------- reading */
 
-struct nk_style_word {const char *text; int len;};
-
 /* Takes the next word out of a line, an empty one at its end. */
-NK_INTERN struct nk_style_word
+NK_LIB struct nk_style_word
 nk_style_next_word(const char **at, const char *end)
 {
     struct nk_style_word word;
@@ -22045,14 +22417,14 @@ nk_style_next_word(const char **at, const char *end)
     word.len = (int)(*at - word.text);
     return word;
 }
-NK_INTERN nk_bool
+NK_LIB nk_bool
 nk_style_word_is(struct nk_style_word word, const char *text)
 {
     int i;
     for (i = 0; i < word.len; ++i) if (!text[i] || text[i] != word.text[i]) return nk_false;
     return !text[i];
 }
-NK_INTERN nk_bool
+NK_LIB nk_bool
 nk_style_read_number(struct nk_style_word word, float *value)
 {
     double number = 0, unit = 1;
@@ -22076,7 +22448,7 @@ nk_style_read_number(struct nk_style_word word, float *value)
     *value = (float)(minus ? -number : number);
     return digits > 0;
 }
-NK_INTERN nk_bool
+NK_LIB nk_bool
 nk_style_read_color(struct nk_style_word word, struct nk_color *color)
 {
     nk_byte parts[4];
@@ -22096,7 +22468,7 @@ nk_style_read_color(struct nk_style_word word, struct nk_color *color)
     *color = nk_rgba(parts[0], parts[1], parts[2], parts[3]);
     return nk_true;
 }
-NK_INTERN nk_bool
+NK_LIB nk_bool
 nk_style_read_value(const struct nk_style_value *value, const char **at, const char *end)
 {
     const struct nk_style_word word = nk_style_next_word(at, end);
@@ -22135,39 +22507,3028 @@ nk_style_read_value(const struct nk_style_value *value, const char **at, const c
     }
     return nk_false;
 }
-/* Everything but the first line. */
-NK_INTERN nk_bool
+/* Every line behind the first one. Returns the number of the damaged one, 0 if
+ * there is none. */
+NK_INTERN int
 nk_style_read_members(struct nk_style *style, const char *at, const char *end)
 {
+    int line = 0;
     while (at < end) {
         const char *line_end = at;
         struct nk_style_word word;
         struct nk_style_value value;
+        ++line;
         while (line_end < end && *line_end != '\n') ++line_end;
         word = nk_style_next_word(&at, line_end);
         if (word.len && word.text[0] != '#' &&
             nk_style_find_value(style, word.text, word.len, &value) &&
             (!nk_style_read_value(&value, &at, line_end) ||
-            nk_style_next_word(&at, line_end).len)) return nk_false;
+            nk_style_next_word(&at, line_end).len)) return line;
         at = line_end < end ? line_end + 1 : end;
     }
+    return 0;
+}
+/* Moves behind the first line of a text of nk_style_save(). */
+NK_LIB nk_bool
+nk_style_is_old(const char **at, const char *end, int *line)
+{
+    const char *start = *at;
+    *line = 0;
+    if (!nk_style_word_is(nk_style_next_word(at, end), "neuklear-style") ||
+        !nk_style_word_is(nk_style_next_word(at, end), "1")) {
+        *at = start;
+        return nk_false;
+    }
+    for (; start < *at; ++start) *line += *start == '\n';
     return nk_true;
+}
+/* Fills the style, which should have the default look before. */
+NK_LIB nk_bool
+nk_style_read_old(struct nk_style *style, const char *at, const char *end,
+    struct nk_style_report *report)
+{
+    int skipped, damaged;
+    if (!nk_style_is_old(&at, end, &skipped)) return nk_false;
+    damaged = nk_style_read_members(style, at, end);
+    if (!damaged) return nk_true;
+    nk_sheet_say(report, damaged + skipped, "the value does not fit", 0, 0);
+    return nk_false;
 }
 NK_API nk_bool
 nk_style_load(struct nk_context *ctx, const char *text, nk_size len)
 {
-    const char *at = text, *end;
-    struct nk_style before;
-    NK_ASSERT(ctx);
-    if (!ctx || !text) return nk_false;
-    end = text + len;
-    if (!nk_style_word_is(nk_style_next_word(&at, end), "neuklear-style") ||
-        !nk_style_word_is(nk_style_next_word(&at, end), "1")) return nk_false;
-    before = ctx->style;
-    nk_style_default(ctx);
-    if (nk_style_read_members(&ctx->style, at, end)) return nk_true;
-    ctx->style = before;
+    return nk_style_load_sheet(ctx, text, len, 0, 0);
+}
+
+
+/* ===============================================================
+ *
+ *                          NAMES OF A STYLE SHEET
+ *
+ * What people write, and the members of struct nk_style behind it. The same
+ * thing has the same name everywhere: "handle" is what one drags, "mark" shows
+ * that something is on, "caret" is the place in a text. A name can stand for
+ * several members, bigger groups come first. A part has the beginnings of its
+ * members instead: "header." or "cursor_".
+ * Every member of neuklear_style_fields.c needs a name of its own here.
+ * ===============================================================*/
+#define NK_NAME(name) {#name, #name, 0}
+#define NK_NAME_LAST {0, 0, 0}
+#define NK_NAMES_STATES \
+    {"normal", "normal", 0}, {"hover", "hover", 0}, {"active", "active", 0}
+#define NK_NAMES_TEXT \
+    {"text", "text_normal text_hover text_active", 0}, \
+    NK_NAME(text_normal), NK_NAME(text_hover), NK_NAME(text_active)
+#define NK_NAMES_LABEL \
+    {"text", "label_normal label_hover label_active", 0}, \
+    {"text_normal", "label_normal", 0}, {"text_hover", "label_hover", 0}, \
+    {"text_active", "label_active", 0}
+#define NK_NAME_BORDER {"border", "border border_color", 0}
+#define NK_NAMES_FACTORS NK_NAME(color_factor), NK_NAME(disabled_factor)
+
+NK_GLOBAL const struct nk_style_name nk_names_text[] = {
+    NK_NAME(color), NK_NAME(padding), NK_NAMES_FACTORS, NK_NAME_LAST
+};
+NK_GLOBAL const struct nk_style_name nk_names_link[] = {
+    NK_NAMES_TEXT, NK_NAME(underline), NK_NAME(underline_thickness),
+    NK_NAME(padding), NK_NAME(touch_padding), NK_NAMES_FACTORS, NK_NAME_LAST
+};
+NK_GLOBAL const struct nk_style_name nk_names_button[] = {
+    {"background", "normal hover active text_background", 0}, NK_NAMES_STATES,
+    NK_NAMES_TEXT, NK_NAME(text_background), NK_NAME_BORDER, NK_NAME(rounding),
+    NK_NAME(padding), NK_NAME(image_padding), NK_NAME(touch_padding),
+    {"align", "text_alignment", 0},
+    {"background_factor", "color_factor_background", 0},
+    {"text_factor", "color_factor_text", 0}, NK_NAME(disabled_factor), NK_NAME_LAST
+};
+NK_GLOBAL const struct nk_style_name nk_names_toggle[] = {
+    {"background", "normal hover active", 0}, NK_NAMES_STATES,
+    {"mark", "cursor_normal cursor_hover", 0},
+    {"mark_normal", "cursor_normal", 0}, {"mark_hover", "cursor_hover", 0},
+    NK_NAME(symbol), NK_NAME(symbol_color), NK_NAMES_TEXT, NK_NAME(text_background),
+    NK_NAME_BORDER, NK_NAME(rounding), NK_NAME(padding), NK_NAME(touch_padding),
+    NK_NAME(spacing), {"align", "text_alignment", 0}, NK_NAMES_FACTORS, NK_NAME_LAST
+};
+NK_GLOBAL const struct nk_style_name nk_names_selectable[] = {
+    {"background", "normal hover pressed", 0}, NK_NAME(normal), NK_NAME(hover),
+    {"active", "pressed", 0},
+    {"selected", "normal_active hover_active pressed_active", 0},
+    {"selected_normal", "normal_active", 0}, {"selected_hover", "hover_active", 0},
+    {"selected_active", "pressed_active", 0},
+    {"text", "text_normal text_hover text_pressed", 0},
+    NK_NAME(text_normal), NK_NAME(text_hover), {"text_active", "text_pressed", 0},
+    {"text_selected", "text_normal_active text_hover_active text_pressed_active", 0},
+    {"text_selected_normal", "text_normal_active", 0},
+    {"text_selected_hover", "text_hover_active", 0},
+    {"text_selected_active", "text_pressed_active", 0},
+    NK_NAME(text_background), NK_NAME(rounding), NK_NAME(padding),
+    NK_NAME(touch_padding), NK_NAME(image_padding), {"align", "text_alignment", 0},
+    NK_NAMES_FACTORS, NK_NAME_LAST
+};
+/* The buttons at both ends: "less" is left or up, "more" right or down. */
+#define NK_NAMES_BUTTONS \
+    {"buttons", "inc_button. dec_button.", nk_names_button}, \
+    {"button_less", "dec_button.", nk_names_button}, \
+    {"button_more", "inc_button.", nk_names_button}
+#define NK_NAMES_ENDS NK_NAME(show_buttons), NK_NAMES_BUTTONS, \
+    {"symbol_less", "dec_symbol", 0}, {"symbol_more", "inc_symbol", 0}
+
+NK_GLOBAL const struct nk_style_name nk_names_slider_bar[] = {
+    {"background", "normal hover active", 0}, NK_NAMES_STATES, NK_NAME(height),
+    NK_NAME_LAST
+};
+NK_GLOBAL const struct nk_style_name nk_names_slider_handle[] = {
+    {"background", "normal hover active", 0}, NK_NAMES_STATES, NK_NAME(size),
+    NK_NAME_LAST
+};
+NK_GLOBAL const struct nk_style_name nk_names_slider[] = {
+    {"background", "normal hover active", 0}, NK_NAMES_STATES,
+    {"filled", "bar_filled", 0}, NK_NAME_BORDER, NK_NAME(rounding),
+    NK_NAME(padding), NK_NAME(spacing), {"bar", "bar_", nk_names_slider_bar},
+    {"handle", "cursor_", nk_names_slider_handle}, NK_NAMES_ENDS, NK_NAMES_FACTORS,
+    NK_NAME_LAST
+};
+NK_GLOBAL const struct nk_style_name nk_names_knob_dial[] = {
+    {"background", "normal hover active", 0}, NK_NAMES_STATES, NK_NAME_BORDER,
+    NK_NAME_LAST
+};
+NK_GLOBAL const struct nk_style_name nk_names_knob_mark[] = {
+    {"background", "normal hover active", 0}, NK_NAMES_STATES, NK_NAME(width),
+    NK_NAME_LAST
+};
+NK_GLOBAL const struct nk_style_name nk_names_knob[] = {
+    {"background", "normal hover active", 0}, NK_NAMES_STATES, NK_NAME_BORDER,
+    NK_NAME(padding), NK_NAME(spacing), {"dial", "knob_", nk_names_knob_dial},
+    {"mark", "cursor_", nk_names_knob_mark}, NK_NAMES_FACTORS, NK_NAME_LAST
+};
+NK_GLOBAL const struct nk_style_name nk_names_progress_filled[] = {
+    {"background", "normal hover active", 0}, NK_NAMES_STATES, NK_NAME_BORDER,
+    NK_NAME(rounding), NK_NAME_LAST
+};
+NK_GLOBAL const struct nk_style_name nk_names_progress[] = {
+    {"background", "normal hover active", 0}, NK_NAMES_STATES, NK_NAME_BORDER,
+    NK_NAME(rounding), NK_NAME(padding),
+    {"filled", "cursor_", nk_names_progress_filled}, NK_NAMES_FACTORS, NK_NAME_LAST
+};
+NK_GLOBAL const struct nk_style_name nk_names_scrollbar_handle[] = {
+    {"background", "cursor_normal cursor_hover cursor_active", 0},
+    {"normal", "cursor_normal", 0}, {"hover", "cursor_hover", 0},
+    {"active", "cursor_active", 0}, {"border", "border_cursor cursor_border_color", 0},
+    {"rounding", "rounding_cursor", 0}, NK_NAME_LAST
+};
+NK_GLOBAL const struct nk_style_name nk_names_scrollbar[] = {
+    {"background", "normal hover active", 0}, NK_NAMES_STATES, NK_NAME_BORDER,
+    NK_NAME(rounding), NK_NAME(padding), {"handle", "", nk_names_scrollbar_handle},
+    NK_NAMES_ENDS, NK_NAMES_FACTORS, NK_NAME_LAST
+};
+NK_GLOBAL const struct nk_style_name nk_names_edit[] = {
+    {"background", "normal hover active", 0}, NK_NAMES_STATES, NK_NAMES_TEXT,
+    {"selected", "selected_normal selected_hover", 0},
+    NK_NAME(selected_normal), NK_NAME(selected_hover),
+    {"text_selected", "selected_text_normal selected_text_hover", 0},
+    {"text_selected_normal", "selected_text_normal", 0},
+    {"text_selected_hover", "selected_text_hover", 0},
+    {"caret", "cursor_normal cursor_hover", 0},
+    {"caret_normal", "cursor_normal", 0}, {"caret_hover", "cursor_hover", 0},
+    {"text_caret", "cursor_text_normal cursor_text_hover", 0},
+    {"text_caret_normal", "cursor_text_normal", 0},
+    {"text_caret_hover", "cursor_text_hover", 0}, {"caret_width", "cursor_size", 0},
+    NK_NAME_BORDER, NK_NAME(rounding), NK_NAME(padding), NK_NAME(row_padding),
+    NK_NAME(scrollbar_size), {"scrollbar", "scrollbar.", nk_names_scrollbar},
+    NK_NAMES_FACTORS, NK_NAME_LAST
+};
+NK_GLOBAL const struct nk_style_name nk_names_property[] = {
+    {"background", "normal hover active", 0}, NK_NAMES_STATES, NK_NAMES_LABEL,
+    NK_NAME_BORDER, NK_NAME(rounding), NK_NAME(padding), NK_NAMES_BUTTONS,
+    {"symbol_less", "sym_left", 0}, {"symbol_more", "sym_right", 0},
+    {"edit", "edit.", nk_names_edit}, NK_NAMES_FACTORS, NK_NAME_LAST
+};
+NK_GLOBAL const struct nk_style_name nk_names_chart[] = {
+    NK_NAME(background), NK_NAME(color), {"selected", "selected_color", 0},
+    NK_NAME_BORDER, NK_NAME(rounding), NK_NAME(padding), NK_NAME(show_markers),
+    NK_NAMES_FACTORS, NK_NAME_LAST
+};
+NK_GLOBAL const struct nk_style_name nk_names_tree[] = {
+    NK_NAME(background), NK_NAME(text), NK_NAME_BORDER, NK_NAME(rounding),
+    NK_NAME(indent), NK_NAME(padding), NK_NAME(spacing),
+    {"symbol_open", "sym_maximize", 0}, {"symbol_closed", "sym_minimize", 0},
+    {"buttons", "tab_maximize_button. tab_minimize_button. "
+        "node_maximize_button. node_minimize_button.", nk_names_button},
+    {"tab_buttons", "tab_maximize_button. tab_minimize_button.", nk_names_button},
+    {"node_buttons", "node_maximize_button. node_minimize_button.", nk_names_button},
+    {"tab_button_open", "tab_maximize_button.", nk_names_button},
+    {"tab_button_closed", "tab_minimize_button.", nk_names_button},
+    {"node_button_open", "node_maximize_button.", nk_names_button},
+    {"node_button_closed", "node_minimize_button.", nk_names_button},
+    NK_NAMES_FACTORS, NK_NAME_LAST
+};
+NK_GLOBAL const struct nk_style_name nk_names_combo[] = {
+    {"background", "normal hover active", 0}, NK_NAMES_STATES, NK_NAMES_LABEL,
+    {"symbol", "sym_normal sym_hover sym_active", 0},
+    {"symbol_normal", "sym_normal", 0}, {"symbol_hover", "sym_hover", 0},
+    {"symbol_active", "sym_active", 0},
+    {"symbol_color", "symbol_normal symbol_hover symbol_active", 0},
+    {"symbol_color_normal", "symbol_normal", 0},
+    {"symbol_color_hover", "symbol_hover", 0},
+    {"symbol_color_active", "symbol_active", 0},
+    NK_NAME_BORDER, NK_NAME(rounding), {"padding", "content_padding", 0},
+    NK_NAME(button_padding), NK_NAME(spacing), {"button", "button.", nk_names_button},
+    NK_NAMES_FACTORS, NK_NAME_LAST
+};
+NK_GLOBAL const struct nk_style_name nk_names_header[] = {
+    {"background", "normal hover active", 0}, NK_NAMES_STATES, NK_NAMES_LABEL,
+    NK_NAME(align), NK_NAME(padding), {"text_padding", "label_padding", 0},
+    NK_NAME(spacing), {"symbol_close", "close_symbol", 0},
+    {"symbol_open", "minimize_symbol", 0}, {"symbol_closed", "maximize_symbol", 0},
+    {"buttons", "close_button. minimize_button.", nk_names_button},
+    {"close_button", "close_button.", nk_names_button},
+    {"minimize_button", "minimize_button.", nk_names_button}, NK_NAME_LAST
+};
+NK_GLOBAL const struct nk_style_name nk_names_panel[] = {
+    NK_NAME_BORDER, NK_NAME(padding), NK_NAME_LAST
+};
+NK_GLOBAL const struct nk_style_name nk_names_tooltip[] = {
+    NK_NAME_BORDER, NK_NAME(padding), NK_NAME(origin), NK_NAME(offset),
+    NK_NAME(delay), NK_NAME_LAST
+};
+NK_GLOBAL const struct nk_style_name nk_names_window[] = {
+    {"background", "fixed_background background", 0},
+    {"background_window", "fixed_background", 0},
+    {"background_layout", "background", 0},
+    NK_NAME_BORDER, NK_NAME(rounding), NK_NAME(padding), NK_NAME(spacing),
+    NK_NAME(scaler), NK_NAME(min_size), NK_NAME(scrollbar_size),
+    {"row_padding", "min_row_height_padding", 0},
+    {"header", "header.", nk_names_header},
+    {"panels", "popup_ combo_ contextual_ menu_ group_ tooltip_", nk_names_panel},
+    {"popup", "popup_", nk_names_panel}, {"combo", "combo_", nk_names_panel},
+    {"contextual", "contextual_", nk_names_panel}, {"menu", "menu_", nk_names_panel},
+    {"group", "group_", nk_names_panel}, {"tooltip", "tooltip_", nk_names_tooltip},
+    NK_NAME_LAST
+};
+NK_GLOBAL const struct nk_style_name nk_names_dock_tab[] = {
+    {"background", "tab_normal tab_hover tab_active", 0}, {"normal", "tab_normal", 0},
+    {"hover", "tab_hover", 0}, {"active", "tab_active", 0}, NK_NAMES_TEXT,
+    {"accent", "tab_accent", 0}, NK_NAME(accent_size), {"padding", "tab_padding", 0},
+    {"rounding", "tab_rounding", 0}, NK_NAME_LAST
+};
+NK_GLOBAL const struct nk_style_name nk_names_dock_splitter[] = {
+    NK_NAME(hover), NK_NAME(active), NK_NAME(size), NK_NAME_LAST
+};
+NK_GLOBAL const struct nk_style_name nk_names_dock_float[] = {
+    NK_NAME_BORDER, NK_NAME_LAST
+};
+NK_GLOBAL const struct nk_style_name nk_names_dock_guide[] = {
+    {"background", "normal hover", 0}, NK_NAME(normal), NK_NAME(hover),
+    {"border", "border", 0}, {"symbol_color", "symbol", 0}, NK_NAME(size),
+    NK_NAME(spacing), NK_NAME(rounding), NK_NAME_LAST
+};
+NK_GLOBAL const struct nk_style_name nk_names_dock_preview[] = {
+    {"background", "preview", 0}, {"border", "preview_border", 0}, NK_NAME_LAST
+};
+NK_GLOBAL const struct nk_style_name nk_names_dock[] = {
+    NK_NAME(background), NK_NAME(bar), NK_NAME_BORDER,
+    {"tab", "", nk_names_dock_tab}, {"pin", "pin_normal pin_hover", 0},
+    NK_NAME(pin_normal), NK_NAME(pin_hover),
+    {"splitter", "splitter_", nk_names_dock_splitter},
+    {"float", "float_", nk_names_dock_float}, {"guide", "guide_", nk_names_dock_guide},
+    {"preview", "", nk_names_dock_preview}, NK_NAME(min_size), NK_NAME(edge_share),
+    NK_NAME(drag_distance), NK_NAME(slide_time), NK_NAME(hide_delay), NK_NAME_LAST
+};
+NK_GLOBAL const struct nk_style_name nk_names_focus[] = {
+    {"border", "border color", 0}, NK_NAME(rounding), NK_NAME(spacing), NK_NAME_LAST
+};
+NK_GLOBAL const struct nk_style_name nk_names_style[] = {
+    {"text", "text.", nk_names_text},
+    {"link", "link.", nk_names_link},
+    {"button", "button.", nk_names_button},
+    {"contextual_button", "contextual_button.", nk_names_button},
+    {"menu_button", "menu_button.", nk_names_button},
+    {"checkbox", "checkbox.", nk_names_toggle},
+    {"option", "option.", nk_names_toggle},
+    {"selectable", "selectable.", nk_names_selectable},
+    {"scrollbars", "scrollh. scrollv.", nk_names_scrollbar},
+    {"scrollbar_horizontal", "scrollh.", nk_names_scrollbar},
+    {"scrollbar_vertical", "scrollv.", nk_names_scrollbar},
+    {"slider", "slider.", nk_names_slider},
+    {"knob", "knob.", nk_names_knob},
+    {"progress", "progress.", nk_names_progress},
+    {"edit", "edit.", nk_names_edit},
+    {"property", "property.", nk_names_property},
+    {"chart", "chart.", nk_names_chart},
+    {"tree", "tab.", nk_names_tree},
+    {"combo", "combo.", nk_names_combo},
+    {"window", "window.", nk_names_window},
+    {"dock", "dock.", nk_names_dock},
+    {"focus", "focus.", nk_names_focus},
+    NK_NAME_LAST
+};
+
+#undef NK_NAME
+#undef NK_NAME_LAST
+#undef NK_NAMES_STATES
+#undef NK_NAMES_TEXT
+#undef NK_NAMES_LABEL
+#undef NK_NAME_BORDER
+#undef NK_NAMES_FACTORS
+#undef NK_NAMES_BUTTONS
+#undef NK_NAMES_ENDS
+
+/* The colors of nk_style_from_table(), in the order of enum nk_style_colors. */
+NK_GLOBAL const char *const nk_names_colors[] = {
+    "text", "window", "header", "border", "button", "button_hover", "button_active",
+    "toggle", "toggle_hover", "toggle_mark", "select", "selected", "slider",
+    "slider_handle", "slider_handle_hover", "slider_handle_active", "property",
+    "edit", "caret", "combo", "chart", "chart_color", "chart_selected", "scrollbar",
+    "scrollbar_handle", "scrollbar_handle_hover", "scrollbar_handle_active", "tree",
+    "knob", "knob_mark", "knob_mark_hover", "knob_mark_active"
+};
+/* does not compile when a color has no name */
+typedef char nk_check_color_names[
+    (NK_LEN(nk_names_colors) == NK_COLOR_COUNT) ? 1 : -1];
+
+NK_API const char*
+nk_style_color_name(enum nk_style_colors color)
+{
+    if ((int)color < 0 || color >= NK_COLOR_COUNT) return "";
+    return nk_names_colors[color];
+}
+
+/* ----------------------------------------------------------------- blocks */
+
+/* The whole style, where every name is a part. */
+NK_LIB void
+nk_sheet_top(struct nk_sheet_block *block)
+{
+    block->names = nk_names_style;
+    block->count = 1;
+    block->tops = 0;
+    block->at[0][0] = 0;
+}
+NK_LIB const struct nk_style_name*
+nk_sheet_find(const struct nk_sheet_block *block, struct nk_style_word word)
+{
+    const struct nk_style_name *name;
+    for (name = block->names; name->name; ++name)
+        if (nk_style_word_is(word, name->name)) return name;
+    return 0;
+}
+/* The word number "index" of a text with blanks in between. */
+NK_INTERN struct nk_style_word
+nk_sheet_word(const char *text, int index)
+{
+    struct nk_style_word word;
+    word.text = text;
+    word.len = 0;
+    for (;;) {
+        while (word.text[word.len] && word.text[word.len] != ' ') word.len++;
+        if (!index--) return word;
+        word.text += word.len;
+        word.len = 0;
+        if (!*word.text) return word;
+        word.text++;
+    }
+}
+NK_INTERN int
+nk_sheet_count_words(const char *text)
+{
+    int count = 1;
+    for (; *text; ++text) count += *text == ' ';
+    return count;
+}
+/* The beginnings of the members of a part, for each beginning of its owner. */
+NK_LIB void
+nk_sheet_enter(const struct nk_sheet_block *owner, const struct nk_style_name *part,
+    struct nk_sheet_block *block)
+{
+    const int words = nk_sheet_count_words(part->members);
+    int i, k, n;
+    NK_ASSERT(owner->count * words <= NK_SHEET_GROUP);
+    block->names = part->part;
+    block->count = owner->count * words;
+    block->tops = owner->tops ? owner->tops : words;
+    for (i = 0; i < block->count; ++i) {
+        const char *from = owner->at[i / words];
+        const struct nk_style_word word = nk_sheet_word(part->members, i % words);
+        for (n = 0; from[n]; ++n) block->at[i][n] = from[n];
+        for (k = 0; k < word.len; ++k) block->at[i][n++] = word.text[k];
+        block->at[i][n] = 0;
+    }
+}
+NK_LIB int
+nk_sheet_count_members(const struct nk_sheet_block *block, const struct nk_style_name *name)
+{
+    return block->count * nk_sheet_count_words(name->members);
+}
+/* The members behind a name, one after the other. Returns its number in the
+ * style, -1 behind the last one. */
+NK_LIB int
+nk_sheet_member(const struct nk_sheet_block *block, const struct nk_style_name *name,
+    int index, struct nk_style *style, struct nk_style_value *value)
+{
+    char full[NK_STYLE_NAME_SIZE];
+    const int words = nk_sheet_count_words(name->members);
+    struct nk_style_word word;
+    const char *from;
+    int n, k, member = -1;
+    if (index < 0 || index >= block->count * words) return -1;
+    from = block->at[index / words];
+    word = nk_sheet_word(name->members, index % words);
+    for (n = 0; from[n]; ++n) full[n] = from[n];
+    for (k = 0; k < word.len; ++k) full[n++] = word.text[k];
+    member = nk_style_find_member(style, full, n, value);
+    NK_ASSERT(member >= 0); /* a mistake in the tables above */
+    return member;
+}
+/* Finds "slider.handle" or, with a name, "slider.handle.hover". */
+NK_LIB nk_bool
+nk_sheet_find_path(struct nk_style_word path, struct nk_sheet_block *block,
+    const struct nk_style_name **name)
+{
+    struct nk_sheet_block owner;
+    if (name) *name = 0;
+    nk_sheet_top(block);
+    while (path.len) {
+        const struct nk_style_name *found;
+        struct nk_style_word word = path;
+        for (word.len = 0; word.len < path.len && path.text[word.len] != '.';) word.len++;
+        if ((name && *name) || !word.len || word.len + 1 == path.len) return nk_false;
+        found = nk_sheet_find(block, word);
+        if (!found) return nk_false;
+        if (found->part) {
+            owner = *block;
+            nk_sheet_enter(&owner, found, block);
+        } else if (name) *name = found;
+        else return nk_false;
+        if (word.len == path.len) break;
+        path.text += word.len + 1;
+        path.len -= word.len + 1;
+    }
+    return !name || *name;
+}
+
+/* ---------------------------------------------------------- all the names */
+
+/* Parts of the same kind have the same number. */
+NK_INTERN int
+nk_sheet_kind(const struct nk_style_name *names)
+{
+    NK_STORAGE const struct nk_style_name *const kinds[] = {
+        nk_names_button, nk_names_toggle, nk_names_scrollbar, nk_names_scrollbar_handle,
+        nk_names_edit, nk_names_panel};
+    int i;
+    for (i = 0; i < (int)NK_LEN(kinds); ++i) if (kinds[i] == names) return i;
+    return -1; /* the only one of its kind */
+}
+
+struct nk_sheet_search {int index; struct nk_style_entry *entry;};
+
+NK_INTERN nk_bool
+nk_sheet_search_names(struct nk_sheet_search *search, const struct nk_sheet_block *block,
+    int len, int depth)
+{
+    const struct nk_style_name *name;
+    struct nk_style_entry *entry = search->entry;
+    struct nk_sheet_block inside;
+    struct nk_style_value value;
+    int i, n;
+    for (name = block->names; name->name; ++name) {
+        for (n = len, i = 0; name->name[i]; ++i) entry->name[n++] = name->name[i];
+        entry->name[n] = 0;
+        if (!search->index--) {
+            entry->depth = depth;
+            entry->is_part = name->part != 0;
+            entry->count = nk_sheet_count_members(block, name);
+            entry->type = NK_STYLE_VALUE_NONE;
+            entry->kind = -1; /* nothing else is like it */
+            if (name->part) {
+                entry->kind = nk_sheet_kind(name->part);
+                return nk_true;
+            }
+            if (nk_style_word_is(nk_sheet_text_word(name->name), "border")) return nk_true;
+            nk_sheet_member(block, name, 0, 0, &value);
+            entry->type = value.type;
+            return nk_true;
+        }
+        if (!name->part) continue;
+        nk_sheet_enter(block, name, &inside);
+        entry->name[n++] = '.';
+        if (nk_sheet_search_names(search, &inside, n, depth + 1)) return nk_true;
+    }
     return nk_false;
+}
+NK_API nk_bool
+nk_style_get_entry(int index, struct nk_style_entry *entry)
+{
+    struct nk_sheet_search search;
+    struct nk_sheet_block top;
+    NK_ASSERT(entry);
+    if (!entry || index < 0) return nk_false;
+    search.index = index;
+    search.entry = entry;
+    nk_sheet_top(&top);
+    return nk_sheet_search_names(&search, &top, 0, 0);
+}
+NK_API nk_bool
+nk_style_entry_value(struct nk_style *style, const char *name, int index,
+    struct nk_style_value *value)
+{
+    struct nk_sheet_block block;
+    const struct nk_style_name *found;
+    NK_ASSERT(style);
+    NK_ASSERT(value);
+    if (!style || !name || !value ||
+        !nk_sheet_find_path(nk_sheet_text_word(name), &block, &found)) return nk_false;
+    return nk_sheet_member(&block, found, index, style, value) >= 0;
+}
+
+
+/* ===============================================================
+ *
+ *                          LINES OF A STYLE SHEET
+ *
+ * ===============================================================*/
+NK_LIB struct nk_style_word
+nk_sheet_text_word(const char *text)
+{
+    struct nk_style_word word;
+    word.text = text;
+    word.len = text ? nk_strlen(text) : 0;
+    return word;
+}
+NK_LIB nk_bool
+nk_sheet_same_word(struct nk_style_word a, struct nk_style_word b)
+{
+    int i;
+    if (a.len != b.len) return nk_false;
+    for (i = 0; i < a.len; ++i) if (a.text[i] != b.text[i]) return nk_false;
+    return nk_true;
+}
+/* The first thing that is said stays. */
+NK_LIB void
+nk_sheet_say(struct nk_style_report *report, int line, const char *message,
+    const char *word, int len)
+{
+    struct nk_text_writer out;
+    int i;
+    if (!report || report->line) return;
+    report->line = line;
+    nk_write_begin(&out, report->message, sizeof(report->message));
+    nk_write_text(&out, message);
+    if (word) {
+        /* long words are cut off, the message has to fit */
+        const int room = (int)sizeof(report->message) - (int)out.len - 8;
+        nk_write_text(&out, " \"");
+        for (i = 0; i < len && i < room; ++i) nk_write_char(&out, word[i]);
+        nk_write_text(&out, i < len ? "...\"" : "\"");
+    }
+    nk_write_end(&out);
+}
+NK_LIB void
+nk_sheet_read(struct nk_sheet_reader *reader, const char *text, nk_size len)
+{
+    reader->at = text;
+    reader->end = text + len;
+    reader->number = 0;
+}
+/* The blanks at both ends do not count. */
+NK_INTERN struct nk_style_word
+nk_sheet_trim(const char *at, const char *end)
+{
+    struct nk_style_word word;
+    while (at < end && nk_is_blank(*at)) ++at;
+    while (end > at && nk_is_blank(end[-1])) --end;
+    word.text = at;
+    word.len = (int)(end - at);
+    return word;
+}
+/* A comment begins with two slashes behind a blank, but not between quotes. */
+NK_INTERN const char*
+nk_sheet_find_comment(const char *at, const char *end)
+{
+    const char *start = at;
+    nk_bool quoted = nk_false;
+    for (; at + 1 < end; ++at) {
+        if (*at == '"') quoted = !quoted;
+        else if (!quoted && at[0] == '/' && at[1] == '/' &&
+            (at == start || nk_is_blank(at[-1]))) return at;
+    }
+    return end;
+}
+/* "program" and "module" stand in front of a name of their own. */
+NK_LIB nk_bool
+nk_sheet_is_own(struct nk_style_word word)
+{
+    return nk_style_word_is(word, "program") || nk_style_word_is(word, "module");
+}
+NK_LIB nk_bool
+nk_sheet_next_line(struct nk_sheet_reader *reader, struct nk_sheet_line *line)
+{
+    struct nk_style_word all, word;
+    const char *at, *end;
+    if (reader->at >= reader->end) return nk_false;
+    nk_zero_struct(*line);
+    line->begin = reader->at;
+    while (reader->at < reader->end && *reader->at != '\n') reader->at++;
+    end = nk_sheet_find_comment(line->begin, reader->at);
+    line->has_comment = end < reader->at;
+    if (reader->at < reader->end) reader->at++;
+    line->end = reader->at;
+    line->number = ++reader->number;
+
+    all = nk_sheet_trim(line->begin, end);
+    if (!all.len) return nk_true;
+    if (nk_style_word_is(all, "}")) {
+        line->type = NK_SHEET_CLOSE;
+        return nk_true;
+    }
+    at = all.text;
+    end = at + all.len;
+    if (end[-1] == '}') line->wrong = "a } needs a line of its own";
+    line->type = NK_SHEET_VALUE;
+    if (end[-1] == '{') {
+        line->type = NK_SHEET_OPEN;
+        all = nk_sheet_trim(at, end - 1);
+        end = at + all.len;
+    }
+    line->name = nk_style_next_word(&at, end);
+    line->value = nk_sheet_trim(at, end);
+    if (!line->name.len) line->wrong = "a block needs a name";
+    if (nk_sheet_is_own(line->name) && line->type == NK_SHEET_OPEN) {
+        if (!line->value.len) line->wrong = "whose values are these? The name is missing";
+        return nk_true;
+    }
+    word = nk_style_next_word(&at, end);
+    if (nk_style_word_is(word, "like")) {
+        line->like = nk_style_next_word(&at, end);
+        if (!line->like.len || nk_style_next_word(&at, end).len)
+            line->wrong = "one name belongs behind like";
+        if (line->type == NK_SHEET_VALUE) line->type = NK_SHEET_LIKE;
+    } else if (line->type == NK_SHEET_OPEN) {
+        if (word.len) line->wrong = "only like can stand between a name and {";
+    } else if (!word.len && !line->wrong) line->wrong = "the value is missing behind";
+    return nk_true;
+}
+/* The next part of a value: a word, or a function with all that is in it. */
+NK_LIB struct nk_style_word
+nk_sheet_next_value(const char **at, const char *end)
+{
+    struct nk_style_word word;
+    int inside = 0;
+    while (*at < end && nk_is_blank(**at)) (*at)++;
+    word.text = *at;
+    while (*at < end && (inside > 0 || !nk_is_blank(**at))) {
+        if (**at == '(') ++inside;
+        if (**at == ')') --inside;
+        (*at)++;
+    }
+    word.len = (int)(*at - word.text);
+    return word;
+}
+/* "lighter(panel, 5%)" or just "panel" */
+NK_API nk_bool
+nk_style_read_tint(const char *text, int len, struct nk_style_tint *tint)
+{
+    static const char *const names[] = {"", "lighter", "darker", "alpha"};
+    struct nk_style_word word, name;
+    int open = 0, comma, how;
+    word.text = text;
+    word.len = len;
+    tint->how = NK_STYLE_TINT_NONE;
+    tint->percent = 0;
+    tint->color = text;
+    tint->color_len = len;
+    while (open < len && text[open] != '(') ++open;
+    if (open == len) return len > 0;
+    name = word;
+    name.len = open;
+    for (how = 1; how < (int)NK_LEN(names); ++how)
+        if (nk_style_word_is(name, names[how])) break;
+    if (how == (int)NK_LEN(names) || text[len - 1] != ')') return nk_false;
+    for (comma = open; comma < len && text[comma] != ','; ) ++comma;
+    if (comma == len) return nk_false;
+    word = nk_sheet_trim(text + comma + 1, text + len - 1);
+    if (word.len < 2 || word.text[word.len - 1] != '%') return nk_false;
+    word.len--;
+    if (!nk_style_read_number(word, &tint->percent) ||
+        tint->percent < 0 || tint->percent > 100) return nk_false;
+    word = nk_sheet_trim(text + open + 1, text + comma);
+    for (open = 0; open < word.len; ++open) /* one inside of another is too much */
+        if (word.text[open] == '(' || nk_is_blank(word.text[open])) return nk_false;
+    tint->how = (enum nk_style_tint_type)how;
+    tint->color = word.text;
+    tint->color_len = word.len;
+    return word.len > 0;
+}
+NK_API struct nk_color
+nk_style_tint_color(const struct nk_style_tint *tint, struct nk_color color)
+{
+    const float share = tint->percent / 100;
+    const float to = tint->how == NK_STYLE_TINT_LIGHTER ? 255.0f : 0.0f;
+    if (tint->how == NK_STYLE_TINT_NONE) return color;
+    if (tint->how == NK_STYLE_TINT_ALPHA) {
+        color.a = (nk_byte)(255 * share + 0.5f);
+        return color;
+    }
+    color.r = (nk_byte)(color.r + (to - color.r) * share + 0.5f);
+    color.g = (nk_byte)(color.g + (to - color.g) * share + 0.5f);
+    color.b = (nk_byte)(color.b + (to - color.b) * share + 0.5f);
+    return color;
+}
+NK_LIB void
+nk_sheet_write_word(struct nk_text_writer *out, struct nk_style_word word)
+{
+    int i;
+    for (i = 0; i < word.len; ++i) nk_write_char(out, word.text[i]);
+}
+
+
+/* ===============================================================
+ *
+ *                          READING A STYLE SHEET
+ *
+ * A sheet and its bases lie on top of each other as layers, the sheet itself is
+ * layer 0. The lines only say where a member gets its value from: the first layer
+ * that says anything about it wins, and in it the most exact name. The values
+ * are worked out afterwards, so the order of lines does not matter and a new
+ * "accent" in a sheet also changes what its base has painted with it.
+ * ===============================================================*/
+#define NK_SHEET_STEPS 64 /* more names behind one another are a ring */
+
+/* ------------------------------------------------------------------ colors */
+
+NK_INTERN struct nk_sheet_color*
+nk_sheet_named_color(struct nk_sheet *sheet, struct nk_style_word name)
+{
+    int i;
+    for (i = 0; i < sheet->color_count; ++i)
+        if (nk_sheet_same_word(sheet->colors[i].name, name)) return &sheet->colors[i];
+    return 0;
+}
+NK_INTERN int
+nk_sheet_common_color(struct nk_style_word name)
+{
+    int i;
+    for (i = 0; i < NK_COLOR_COUNT; ++i)
+        if (nk_style_word_is(name, nk_style_color_name((enum nk_style_colors)i))) return i;
+    return -1;
+}
+NK_INTERN nk_bool
+nk_sheet_is_path(struct nk_style_word word)
+{
+    int i;
+    for (i = 0; i < word.len; ++i) if (word.text[i] == '.') return nk_true;
+    return nk_false;
+}
+/* The color "button.hover" stands for: the first member of the name with one. */
+NK_INTERN int
+nk_sheet_color_member(struct nk_style_word path, struct nk_style *style,
+    struct nk_style_value *value)
+{
+    struct nk_sheet_block block;
+    const struct nk_style_name *name;
+    int i, member;
+    if (!nk_sheet_find_path(path, &block, &name)) return -1;
+    for (i = 0; (member = nk_sheet_member(&block, name, i, style, value)) >= 0; ++i)
+        if (value->type == NK_STYLE_VALUE_COLOR || value->type == NK_STYLE_VALUE_ITEM)
+            return member;
+    return -1;
+}
+/* Whether a color can be meant. Says what is wrong if not. */
+NK_INTERN nk_bool
+nk_sheet_check_color(struct nk_sheet *sheet, struct nk_style_word word, int line)
+{
+    struct nk_style_tint tint;
+    struct nk_style_value value;
+    struct nk_color color;
+    struct nk_style_word name;
+    if (!word.len || !nk_style_read_tint(word.text, word.len, &tint)) {
+        nk_sheet_say(sheet->report, line, "this is no color:", word.text, word.len);
+        return nk_false;
+    }
+    name.text = tint.color;
+    name.len = tint.color_len;
+    if (name.text[0] == '#') {
+        if (nk_style_read_color(name, &color)) return nk_true;
+        nk_sheet_say(sheet->report, line, "a color is #rrggbb or #rrggbbaa, not",
+            name.text, name.len);
+        return nk_false;
+    }
+    if (nk_style_word_is(name, "transparent") || nk_sheet_named_color(sheet, name) ||
+        nk_sheet_common_color(name) >= 0) return nk_true;
+    if (nk_sheet_is_path(name) && nk_sheet_color_member(name, 0, &value) >= 0) return nk_true;
+    nk_sheet_say(sheet->report, line, "there is no color", name.text, name.len);
+    return nk_false;
+}
+/* Follows "like" to the line that has the value. Returns the member where the way
+ * ends, -1 in a ring. */
+NK_INTERN int
+nk_sheet_follow(const struct nk_sheet *sheet, int member, int *depth)
+{
+    while (sheet->members[member].rank && sheet->members[member].like >= 0) {
+        if (++*depth > NK_SHEET_STEPS) return -1;
+        member = sheet->members[member].like;
+    }
+    return member;
+}
+/* Works out a color. Without a sheet only elements of the style are known. */
+NK_LIB nk_bool
+nk_sheet_find_color(struct nk_sheet *sheet, struct nk_style *style,
+    struct nk_style_word word, int depth, struct nk_color *color)
+{
+    struct nk_style_tint tint;
+    struct nk_style_word name;
+    const struct nk_sheet_color *named;
+    if (++depth > NK_SHEET_STEPS || !word.len ||
+        !nk_style_read_tint(word.text, word.len, &tint)) return nk_false;
+    name.text = tint.color;
+    name.len = tint.color_len;
+    if (name.text[0] == '#') {
+        if (!nk_style_read_color(name, color)) return nk_false;
+    } else if (nk_style_word_is(name, "transparent")) {
+        *color = nk_rgba(0, 0, 0, 0);
+    } else if (nk_sheet_is_path(name)) {
+        struct nk_style_value value;
+        const struct nk_color *found;
+        int member;
+        if (sheet && !sheet->has_start) return nk_false; /* it is being made */
+        member = nk_sheet_color_member(name, sheet ? &sheet->start : style, &value);
+        if (member < 0) return nk_false;
+        if (sheet) {
+            member = nk_sheet_follow(sheet, member, &depth);
+            if (member < 0) return nk_false;
+            if (sheet->members[member].rank) {
+                if (!nk_sheet_find_color(sheet, style, sheet->members[member].value,
+                    depth, color)) return nk_false;
+                *color = nk_style_tint_color(&tint, *color);
+                return nk_true;
+            }
+            nk_style_get_value(&sheet->start, member, &value);
+        }
+        found = nk_style_value_color(&value);
+        *color = found ? *found : nk_rgba(0, 0, 0, 0); /* an image */
+    } else if (!sheet) {
+        return nk_false;
+    } else if ((named = nk_sheet_named_color(sheet, name)) != 0) {
+        if (!nk_sheet_find_color(sheet, style, named->value, depth, color)) return nk_false;
+    } else {
+        const int common = nk_sheet_common_color(name);
+        if (common < 0) return nk_false;
+        *color = sheet->table[common];
+    }
+    *color = nk_style_tint_color(&tint, *color);
+    return nk_true;
+}
+
+/* ------------------------------------------------------------------ blocks */
+
+enum nk_sheet_level_type {
+    NK_SHEET_LEVEL_TOP, NK_SHEET_LEVEL_PART, NK_SHEET_LEVEL_COLORS,
+    NK_SHEET_LEVEL_OWN, NK_SHEET_LEVEL_UNKNOWN
+};
+struct nk_sheet_level {
+    enum nk_sheet_level_type type;
+    struct nk_sheet_block block;    /* of a part */
+    struct nk_style_word owner;     /* of the values of a program */
+    int line;
+};
+/* What is read in one run over the text. */
+enum nk_sheet_run {NK_SHEET_RUN_COLORS, NK_SHEET_RUN_MEMBERS, NK_SHEET_RUN_OWN};
+
+NK_INTERN nk_bool
+nk_sheet_fail(struct nk_sheet *sheet, int line, const char *message,
+    struct nk_style_word word)
+{
+    nk_sheet_say(sheet->report, line, message, word.text, word.len);
+    return nk_false;
+}
+/* An unknown name is no error: the sheet may be made for a newer version. */
+NK_INTERN void
+nk_sheet_note(struct nk_sheet *sheet, struct nk_style_report *note, int layer, int line,
+    const char *message, struct nk_style_word word)
+{
+    if (!note || note->line) return;
+    nk_sheet_say(note, line, message, word.text, word.len);
+    NK_MEMCPY(note->file, sheet->layers[layer].name, sizeof(note->file));
+}
+/* The smaller the stronger: "scrollbar_vertical" with all that is in it before
+ * "scrollbars", a part inside of a part before the outer one, a single part before
+ * a group, a value before "like", one member before several. */
+NK_INTERN int
+nk_sheet_rank(const struct nk_sheet_block *block, nk_bool like, int size)
+{
+    return block->tops << 24 | (NK_STYLE_NAME_SIZE - nk_strlen(block->at[0])) << 13 | block->count << 8 |
+        (like ? 128 : 0) | (size + 1);
+}
+NK_INTERN nk_bool
+nk_sheet_choose(struct nk_sheet *sheet, int member, const struct nk_sheet_choice *choice)
+{
+    struct nk_sheet_choice *old = &sheet->members[member];
+    if (old->rank && (old->layer < choice->layer || old->rank < choice->rank)) return nk_true;
+    if (old->rank == choice->rank && old->layer == choice->layer && old->line != choice->line)
+        return nk_false;
+    *old = *choice;
+    return nk_true;
+}
+/* Whether the value can be one of this type. Colors are checked by name. */
+NK_INTERN nk_bool
+nk_sheet_check_value(struct nk_sheet *sheet, enum nk_style_value_type type,
+    struct nk_style_word text, int line)
+{
+    const char *at = text.text, *end = text.text + text.len;
+    struct nk_style_word word = nk_sheet_next_value(&at, end);
+    const char *name;
+    float number;
+    int i;
+    switch (type) {
+    case NK_STYLE_VALUE_COLOR:
+    case NK_STYLE_VALUE_ITEM:
+        if (!nk_sheet_check_color(sheet, word, line)) return nk_false;
+        break;
+    case NK_STYLE_VALUE_NUMBER:
+    case NK_STYLE_VALUE_FACTOR:
+    case NK_STYLE_VALUE_PAIR:
+        if (!nk_style_read_number(word, &number))
+            return nk_sheet_fail(sheet, line, "this is no number:", word);
+        word = nk_sheet_next_value(&at, end);
+        if (!word.len) return nk_true;
+        if (type != NK_STYLE_VALUE_PAIR)
+            return nk_sheet_fail(sheet, line, "only one number belongs here, not", text);
+        if (!nk_style_read_number(word, &number))
+            return nk_sheet_fail(sheet, line, "this is no number:", word);
+        break;
+    default:
+        for (i = 0; (name = nk_style_choice_name(type, i)) != 0; ++i)
+            if (nk_style_word_is(word, name)) break;
+        if (!name) return nk_sheet_fail(sheet, line, "this value does not exist here:", word);
+        break;
+    }
+    word = nk_sheet_next_value(&at, end);
+    return !word.len || nk_sheet_fail(sheet, line, "this is too much:", word);
+}
+/* "border 1 line": the number is for the widths, the color for the colors. */
+NK_INTERN nk_bool
+nk_sheet_read_border(struct nk_sheet *sheet, const struct nk_sheet_block *block,
+    const struct nk_style_name *name, const struct nk_sheet_line *line,
+    struct nk_sheet_choice *choice)
+{
+    const char *at = line->value.text, *end = at + line->value.len;
+    struct nk_style_value value;
+    int part, member, i;
+    int had[2];
+    had[0] = had[1] = 0;
+    for (part = 0; part < 3; ++part) {
+        float number;
+        int is_color, fits = 0;
+        choice->value = nk_sheet_next_value(&at, end);
+        if (!choice->value.len) return nk_true;
+        is_color = !nk_style_read_number(choice->value, &number);
+        if (had[is_color]++)
+            return nk_sheet_fail(sheet, line->number, "a border has one width and one color, not",
+                line->value);
+        if (is_color && !nk_sheet_check_color(sheet, choice->value, line->number))
+            return nk_false;
+        for (i = 0; (member = nk_sheet_member(block, name, i, 0, &value)) >= 0; ++i) {
+            if ((value.type == NK_STYLE_VALUE_NUMBER) == is_color) continue;
+            fits = 1;
+            if (!nk_sheet_choose(sheet, member, choice))
+                return nk_sheet_fail(sheet, line->number, "this is written twice:", line->name);
+        }
+        if (!fits) return nk_sheet_fail(sheet, line->number,
+            "this border has only a color, not a width:", choice->value);
+    }
+    return nk_true;
+}
+NK_INTERN nk_bool
+nk_sheet_read_value(struct nk_sheet *sheet, const struct nk_sheet_block *block,
+    const struct nk_style_name *name, const struct nk_sheet_line *line, int layer)
+{
+    struct nk_sheet_choice choice;
+    struct nk_style_value value;
+    int i, member;
+    choice.value = line->value;
+    choice.like = -1;
+    choice.line = line->number;
+    choice.layer = layer;
+    choice.rank = nk_sheet_rank(block, nk_false,
+        nk_sheet_count_members(block, name) / block->count);
+    if (nk_style_word_is(line->name, "border"))
+        return nk_sheet_read_border(sheet, block, name, line, &choice);
+    for (i = 0; (member = nk_sheet_member(block, name, i, 0, &value)) >= 0; ++i) {
+        if (!i && !nk_sheet_check_value(sheet, value.type, line->value, line->number))
+            return nk_false;
+        if (!nk_sheet_choose(sheet, member, &choice))
+            return nk_sheet_fail(sheet, line->number, "this is written twice:", line->name);
+    }
+    return nk_true;
+}
+/* All members of the block come from the first part of the other one. */
+NK_INTERN nk_bool
+nk_sheet_read_like(struct nk_sheet *sheet, const struct nk_sheet_block *block,
+    const struct nk_sheet_block *other, const struct nk_sheet_choice *like)
+{
+    const struct nk_style_name *name;
+    struct nk_style_value value;
+    int i, member;
+    for (name = block->names; name->name; ++name) {
+        const int size = nk_sheet_count_members(other, name) / other->count;
+        if (name->part) {
+            struct nk_sheet_block inside, other_inside;
+            nk_sheet_enter(block, name, &inside);
+            nk_sheet_enter(other, name, &other_inside);
+            if (inside.count > block->count) continue; /* each part comes on its own */
+            if (!nk_sheet_read_like(sheet, &inside, &other_inside, like)) return nk_false;
+            continue;
+        }
+        for (i = 0; (member = nk_sheet_member(block, name, i, 0, &value)) >= 0; ++i) {
+            struct nk_sheet_choice choice = *like;
+            choice.like = nk_sheet_member(other, name, i % size, 0, &value);
+            if (!nk_sheet_choose(sheet, member, &choice)) return nk_false;
+        }
+    }
+    return nk_true;
+}
+NK_INTERN nk_bool
+nk_sheet_read_part(struct nk_sheet *sheet, const struct nk_sheet_block *block,
+    const struct nk_sheet_line *line, int layer)
+{
+    struct nk_sheet_block other;
+    struct nk_sheet_choice choice;
+    if (!line->like.len) return nk_true;
+    if (!nk_sheet_find_path(line->like, &other, 0))
+        return nk_sheet_fail(sheet, line->number, "there is no part", line->like);
+    if (other.names != block->names)
+        return nk_sheet_fail(sheet, line->number, "this is of another kind than its block:",
+            line->like);
+    nk_zero_struct(choice);
+    choice.line = line->number;
+    choice.layer = layer;
+    choice.rank = nk_sheet_rank(block, nk_true, 0);
+    return nk_sheet_read_like(sheet, block, &other, &choice) ||
+        nk_sheet_fail(sheet, line->number, "this is written twice:", line->name);
+}
+NK_INTERN nk_bool
+nk_sheet_add_color(struct nk_sheet *sheet, const struct nk_sheet_line *line, int layer)
+{
+    struct nk_sheet_color *old = nk_sheet_named_color(sheet, line->name), *color;
+    if (nk_style_word_is(line->name, "transparent") || nk_sheet_is_path(line->name) ||
+        line->name.text[0] == '#')
+        return nk_sheet_fail(sheet, line->number, "a color cannot have this name:", line->name);
+    if (old && old->layer == layer)
+        return nk_sheet_fail(sheet, line->number, "this is written twice:", line->name);
+    if (old) return nk_true; /* the upper layer has its own */
+    if (sheet->color_count == NK_SHEET_COLORS)
+        return nk_sheet_fail(sheet, line->number, "there are too many colors with", line->name);
+    color = &sheet->colors[sheet->color_count++];
+    color->name = line->name;
+    color->value = line->value;
+    color->line = line->number;
+    color->layer = layer;
+    return nk_true;
+}
+/* A value of a program is stored ready for use: names of colors are lost later. */
+NK_INTERN nk_bool
+nk_sheet_read_own_line(struct nk_sheet *sheet, struct nk_context *ctx,
+    struct nk_style *style, struct nk_style_word owner, const struct nk_sheet_line *line)
+{
+    const struct nk_style_own_value *own = nk_style_find_own(ctx, owner, line->name);
+    struct nk_style_word value = line->value;
+    struct nk_text_writer out;
+    struct nk_color color;
+    char ready[16];
+    if (own && !nk_sheet_check_value(sheet, own->type, value, line->number)) return nk_false;
+    if ((!own || own->type == NK_STYLE_VALUE_COLOR) &&
+        nk_sheet_find_color(sheet, style, value, 0, &color)) {
+        nk_write_begin(&out, ready, sizeof(ready));
+        nk_style_write_color(&out, color);
+        nk_write_end(&out);
+        value = nk_sheet_text_word(ready + 1); /* without the blank */
+    } else if (own && own->type == NK_STYLE_VALUE_COLOR)
+        return nk_sheet_fail(sheet, line->number, "this color goes round in a ring:", value);
+    nk_style_add_own(ctx, owner, line->name, value);
+    return nk_true;
+}
+/* "style" and "base" stand outside of all blocks, everything else in one. */
+NK_INTERN nk_bool
+nk_sheet_read_top(struct nk_sheet *sheet, const struct nk_sheet_line *line,
+    int *statements)
+{
+    const int first = !*statements;
+    ++*statements;
+    if (nk_style_word_is(line->name, "style")) return nk_true;
+    if (first) return nk_sheet_fail(sheet, line->number,
+        "a sheet begins with: style \"Name\", not with", line->name);
+    if (nk_style_word_is(line->name, "base")) return nk_true;
+    return nk_sheet_fail(sheet, line->number, "this belongs into a block:", line->name);
+}
+NK_INTERN nk_bool
+nk_sheet_open(struct nk_sheet *sheet, const struct nk_sheet_level *owner,
+    const struct nk_sheet_line *line, int layer, enum nk_sheet_run run,
+    struct nk_style_report *note, struct nk_sheet_level *level)
+{
+    const struct nk_style_name *name;
+    level->line = line->number;
+    level->type = NK_SHEET_LEVEL_UNKNOWN;
+    if (owner->type == NK_SHEET_LEVEL_UNKNOWN) return nk_true;
+    if (owner->type == NK_SHEET_LEVEL_TOP && nk_sheet_is_own(line->name)) {
+        level->type = NK_SHEET_LEVEL_OWN;
+        level->owner = line->value;
+        return nk_true;
+    }
+    if (owner->type == NK_SHEET_LEVEL_TOP && nk_style_word_is(line->name, "colors")) {
+        level->type = NK_SHEET_LEVEL_COLORS;
+        return nk_true;
+    }
+    if (owner->type == NK_SHEET_LEVEL_TOP || owner->type == NK_SHEET_LEVEL_PART) {
+        struct nk_sheet_block top;
+        const struct nk_sheet_block *block = &owner->block;
+        if (owner->type == NK_SHEET_LEVEL_TOP) {
+            nk_sheet_top(&top);
+            block = &top;
+        }
+        name = nk_sheet_find(block, line->name);
+        if (name && name->part) {
+            level->type = NK_SHEET_LEVEL_PART;
+            nk_sheet_enter(block, name, &level->block);
+            return run != NK_SHEET_RUN_MEMBERS ||
+                nk_sheet_read_part(sheet, &level->block, line, layer);
+        }
+        if (name) return nk_sheet_fail(sheet, line->number, "this is a value, not a block:",
+            line->name);
+    }
+    nk_sheet_note(sheet, note, layer, line->number, "nobody knows the part", line->name);
+    return nk_true;
+}
+NK_INTERN nk_bool
+nk_sheet_read_layer(struct nk_sheet *sheet, int layer, enum nk_sheet_run run,
+    struct nk_context *ctx, struct nk_style *style, struct nk_style_report *note)
+{
+    struct nk_sheet_level levels[NK_SHEET_DEPTH];
+    struct nk_sheet_reader reader;
+    struct nk_sheet_line line;
+    int depth = 0, statements = 0;
+    levels[0].type = NK_SHEET_LEVEL_TOP;
+    nk_sheet_read(&reader, sheet->layers[layer].text, sheet->layers[layer].len);
+    while (nk_sheet_next_line(&reader, &line)) {
+        struct nk_sheet_level *level = &levels[depth];
+        const struct nk_style_name *name;
+        if (line.wrong) return nk_sheet_fail(sheet, line.number, line.wrong, line.name);
+        if (line.type == NK_SHEET_EMPTY) continue;
+        if (line.type == NK_SHEET_CLOSE) {
+            if (!depth--) {
+                nk_sheet_say(sheet->report, line.number, "this } closes nothing", 0, 0);
+                return nk_false;
+            }
+            continue;
+        }
+        if (!depth && !statements && !nk_sheet_read_top(sheet, &line, &statements))
+            return nk_false;
+        if (line.type != NK_SHEET_VALUE) {
+            if (depth + 1 == NK_SHEET_DEPTH)
+                return nk_sheet_fail(sheet, line.number, "too many blocks inside of each other:",
+                    line.name);
+            if (!nk_sheet_open(sheet, level, &line, layer, run, note, &levels[depth + 1]))
+                return nk_false;
+            if (line.type == NK_SHEET_OPEN) ++depth;
+            continue;
+        }
+        switch (level->type) {
+        case NK_SHEET_LEVEL_TOP:
+            if (!nk_sheet_read_top(sheet, &line, &statements)) return nk_false;
+            break;
+        case NK_SHEET_LEVEL_COLORS:
+            if (run == NK_SHEET_RUN_COLORS && !nk_sheet_add_color(sheet, &line, layer))
+                return nk_false;
+            break;
+        case NK_SHEET_LEVEL_OWN:
+            if (run == NK_SHEET_RUN_OWN &&
+                !nk_sheet_read_own_line(sheet, ctx, style, level->owner, &line)) return nk_false;
+            break;
+        case NK_SHEET_LEVEL_PART:
+            if (run != NK_SHEET_RUN_MEMBERS) break;
+            name = nk_sheet_find(&level->block, line.name);
+            if (name && name->part)
+                return nk_sheet_fail(sheet, line.number, "this is a block and needs a {:", line.name);
+            if (!name) nk_sheet_note(sheet, note, layer, line.number, "nobody knows the name",
+                line.name);
+            else if (!nk_sheet_read_value(sheet, &level->block, name, &line, layer))
+                return nk_false;
+            break;
+        case NK_SHEET_LEVEL_UNKNOWN:
+        default: break;
+        }
+    }
+    if (depth) {
+        nk_sheet_say(sheet->report, levels[depth].line, "the } of this block is missing", 0, 0);
+        return nk_false;
+    }
+    if (statements) return nk_true;
+    nk_sheet_say(sheet->report, 1, "a sheet begins with: style \"Name\"", 0, 0);
+    return nk_false;
+}
+
+/* ------------------------------------------------------------------- bases */
+
+NK_LIB nk_bool
+nk_sheet_find_base(const char *text, nk_size len, struct nk_sheet_line *line)
+{
+    struct nk_sheet_reader reader;
+    int depth = 0;
+    nk_sheet_read(&reader, text, len);
+    while (nk_sheet_next_line(&reader, line)) {
+        if (line->type == NK_SHEET_OPEN) ++depth;
+        else if (line->type == NK_SHEET_CLOSE) --depth;
+        else if (!depth && line->type == NK_SHEET_VALUE &&
+            nk_style_word_is(line->name, "base")) return nk_true;
+    }
+    return nk_false;
+}
+/* Puts the base of the last layer below it. Everything ends at the classic look
+ * or at a text of nk_style_save(). */
+NK_INTERN nk_bool
+nk_sheet_add_bases(struct nk_sheet *sheet, const struct nk_style_bases *bases)
+{
+    for (;;) {
+        struct nk_sheet_layer *layer = &sheet->layers[sheet->layer_count - 1];
+        struct nk_sheet_line line;
+        const char *at;
+        int i, skipped;
+        NK_MEMCPY(sheet->report->file, layer->name, sizeof(layer->name));
+        if (!nk_sheet_find_base(layer->text, layer->len, &line) ||
+            nk_style_word_is(line.value, "classic")) return nk_true;
+        if (sheet->layer_count == NK_SHEET_LAYERS)
+            return nk_sheet_fail(sheet, line.number, "too many bases, or they go round in a ring:",
+                line.value);
+        ++layer;
+        layer->text = 0;
+        layer->len = 0;
+        for (i = 0; i < line.value.len && i + 1 < (int)sizeof(layer->name); ++i)
+            layer->name[i] = line.value.text[i];
+        layer->name[i] = 0;
+        if (bases && bases->find)
+            layer->text = bases->find(bases->userdata, layer->name, &layer->len);
+        if (!layer->text)
+            return nk_sheet_fail(sheet, line.number, "there is no style", line.value);
+        at = layer->text;
+        if (nk_style_is_old(&at, layer->text + layer->len, &skipped)) {
+            NK_MEMCPY(sheet->report->file, layer->name, sizeof(layer->name));
+            return nk_style_read_old(&sheet->start, layer->text, layer->text + layer->len,
+                sheet->report);
+        }
+        sheet->layer_count++;
+    }
+}
+
+/* ------------------------------------------------------------------ values */
+
+NK_INTERN nk_bool
+nk_sheet_run(struct nk_sheet *sheet, enum nk_sheet_run run, struct nk_context *ctx,
+    struct nk_style *style, struct nk_style_report *note)
+{
+    int i;
+    for (i = 0; i < sheet->layer_count; ++i) {
+        NK_MEMCPY(sheet->report->file, sheet->layers[i].name, sizeof(sheet->layers[i].name));
+        if (!nk_sheet_read_layer(sheet, i, run, ctx, style, note)) return nk_false;
+    }
+    return nk_true;
+}
+NK_INTERN nk_bool
+nk_sheet_ring(struct nk_sheet *sheet, int layer, int line, struct nk_style_word word)
+{
+    NK_MEMCPY(sheet->report->file, sheet->layers[layer].name, sizeof(sheet->layers[layer].name));
+    return nk_sheet_fail(sheet, line, "this goes round in a ring:", word);
+}
+/* The table of the classic look, with the colors that the sheet has renewed. */
+NK_INTERN nk_bool
+nk_sheet_make_start(struct nk_sheet *sheet, nk_bool on_old_text)
+{
+    struct nk_color table[NK_COLOR_COUNT];
+    nk_bool changed = nk_false;
+    int i;
+    for (i = 0; i < sheet->color_count; ++i) {
+        const struct nk_sheet_color *color = &sheet->colors[i];
+        if (!nk_sheet_check_color(sheet, color->value, color->line)) {
+            NK_MEMCPY(sheet->report->file, sheet->layers[color->layer].name,
+                sizeof(sheet->layers[color->layer].name));
+            return nk_false;
+        }
+    }
+    NK_MEMCPY(table, sheet->table, sizeof(table));
+    for (i = 0; i < NK_COLOR_COUNT; ++i) {
+        const struct nk_sheet_color *color = nk_sheet_named_color(sheet,
+            nk_sheet_text_word(nk_style_color_name((enum nk_style_colors)i)));
+        if (!color) continue;
+        changed = nk_true;
+        if (!nk_sheet_find_color(sheet, 0, color->value, 0, &table[i]))
+            return nk_sheet_ring(sheet, color->layer, color->line, color->name);
+    }
+    NK_MEMCPY(sheet->table, table, sizeof(table));
+    /* a text of nk_style_save() below has colors of its own */
+    if (changed && !on_old_text) nk_style_fill(&sheet->start, table);
+    sheet->has_start = nk_true;
+    return nk_true;
+}
+NK_INTERN nk_bool
+nk_sheet_make_style(struct nk_sheet *sheet, struct nk_style *style)
+{
+    struct nk_style_value value, from;
+    int i;
+    for (i = 0; i < sheet->color_count; ++i) {
+        struct nk_color color;
+        if (!nk_sheet_find_color(sheet, 0, sheet->colors[i].value, 0, &color))
+            return nk_sheet_ring(sheet, sheet->colors[i].layer, sheet->colors[i].line,
+                sheet->colors[i].name);
+    }
+    for (i = 0; nk_style_get_value(style, i, &value); ++i) {
+        const struct nk_sheet_choice *own = &sheet->members[i], *choice;
+        const char *at;
+        int depth = 0, member;
+        if (!own->rank) continue;
+        member = nk_sheet_follow(sheet, i, &depth);
+        if (member < 0)
+            return nk_sheet_ring(sheet, own->layer, own->line, nk_sheet_text_word("like"));
+        choice = &sheet->members[member];
+        if (!choice->rank) { /* the way ends below the sheet */
+            nk_style_get_value(&sheet->start, member, &from);
+            switch (value.type) {
+            case NK_STYLE_VALUE_COLOR:
+                *(struct nk_color*)value.data = *(struct nk_color*)from.data; break;
+            case NK_STYLE_VALUE_ITEM:
+                *(struct nk_style_item*)value.data = *(struct nk_style_item*)from.data; break;
+            case NK_STYLE_VALUE_NUMBER:
+            case NK_STYLE_VALUE_FACTOR:
+                *(float*)value.data = *(float*)from.data; break;
+            case NK_STYLE_VALUE_PAIR:
+                *(struct nk_vec2*)value.data = *(struct nk_vec2*)from.data; break;
+            default: nk_style_set_choice(&value, nk_style_get_choice(&from)); break;
+            }
+            continue;
+        }
+        if (value.type == NK_STYLE_VALUE_COLOR || value.type == NK_STYLE_VALUE_ITEM) {
+            struct nk_color color;
+            if (!nk_sheet_find_color(sheet, 0, choice->value, depth, &color))
+                return nk_sheet_ring(sheet, choice->layer, choice->line, choice->value);
+            if (value.type == NK_STYLE_VALUE_COLOR) *(struct nk_color*)value.data = color;
+            else *(struct nk_style_item*)value.data = nk_style_item_color(color);
+            continue;
+        }
+        at = choice->value.text;
+        if (value.type == NK_STYLE_VALUE_PAIR) {
+            nk_style_read_own(sheet, 0, value.type, choice->value, value.data);
+        } else nk_style_read_value(&value, &at, at + choice->value.len);
+    }
+    return nk_true;
+}
+/* A text of nk_style_save(): lines that Neuklear does not know are of programs. */
+NK_INTERN void
+nk_style_load_old_own(struct nk_context *ctx, const char *at, const char *end)
+{
+    struct nk_style_value value;
+    while (at < end) {
+        const char *line_end = at;
+        struct nk_style_word word, name, rest;
+        int i, dot = -1;
+        while (line_end < end && *line_end != '\n') ++line_end;
+        word = nk_style_next_word(&at, line_end);
+        for (i = 0; i < word.len; ++i) if (word.text[i] == '.') dot = i;
+        if (dot > 0 && word.text[0] != '#' &&
+            nk_style_find_member(0, word.text, word.len, &value) < 0) {
+            rest = nk_style_next_word(&at, line_end);
+            while (at < line_end) { /* all words up to the last one */
+                const struct nk_style_word next = nk_style_next_word(&at, line_end);
+                if (next.len) rest.len = (int)(next.text + next.len - rest.text);
+            }
+            name.text = word.text + dot + 1;
+            name.len = word.len - dot - 1;
+            word.len = dot;
+            if (rest.len && name.len) nk_style_add_own(ctx, word, name, rest);
+        }
+        at = line_end < end ? line_end + 1 : end;
+    }
+}
+/* Fills the style, which keeps its font and cursors. With a context the values of
+ * programs are read as well. */
+NK_LIB nk_bool
+nk_sheet_load_all(struct nk_sheet *sheet, struct nk_context *ctx, struct nk_style *style,
+    const char *text, nk_size len, const struct nk_style_bases *bases,
+    struct nk_style_report *report)
+{
+    struct nk_style_report own, note;
+    const struct nk_sheet_layer *old; /* a text of nk_style_save() below all layers */
+    int count;
+    if (!report) report = &own;
+    nk_zero_struct(*report);
+    nk_zero_struct(note);
+    nk_zero(sheet, sizeof(*sheet));
+    sheet->report = report;
+    sheet->layers[0].text = text;
+    sheet->layers[0].len = len;
+    sheet->layer_count = 1;
+    for (count = 0; count < NK_COLOR_COUNT; ++count)
+        sheet->table[count] = nk_style_table_color((enum nk_style_colors)count);
+    nk_style_fill(&sheet->start, 0);
+    if (!nk_sheet_add_bases(sheet, bases)) return nk_false;
+    old = &sheet->layers[sheet->layer_count];
+    if (!nk_sheet_run(sheet, NK_SHEET_RUN_COLORS, 0, 0, 0) ||
+        !nk_sheet_make_start(sheet, old->text != 0) ||
+        !nk_sheet_run(sheet, NK_SHEET_RUN_MEMBERS, 0, 0, &note)) return nk_false;
+    *style = sheet->start;
+    if (!nk_sheet_make_style(sheet, style)) return nk_false;
+    if (ctx && !nk_sheet_run(sheet, NK_SHEET_RUN_OWN, ctx, style, 0)) return nk_false;
+    if (ctx && old->text) nk_style_load_old_own(ctx, old->text, old->text + old->len);
+    *report = note;
+    return nk_true;
+}
+NK_LIB nk_bool
+nk_sheet_load(struct nk_sheet *sheet, struct nk_style *style, const char *text,
+    nk_size len, const struct nk_style_bases *bases, struct nk_style_report *report)
+{
+    return nk_sheet_load_all(sheet, 0, style, text, len, bases, report);
+}
+NK_API nk_bool
+nk_style_load_sheet(struct nk_context *ctx, const char *text, nk_size len,
+    const struct nk_style_bases *bases, struct nk_style_report *report)
+{
+    struct nk_style style;
+    struct nk_str before;
+    const char *at = text;
+    int skipped;
+    nk_bool ok;
+    NK_ASSERT(ctx);
+    if (report) nk_zero_struct(*report);
+    if (!ctx || !text) return nk_false;
+    if (len >= 3 && (nk_byte)text[0] == 0xEF && (nk_byte)text[1] == 0xBB &&
+        (nk_byte)text[2] == 0xBF) { /* some editors put a mark there */
+        text += 3;
+        len -= 3;
+        at = text;
+    }
+    before = ctx->own.text; /* comes back when something is wrong */
+    if (ctx->own.has_memory) nk_str_init(&ctx->own.text, &before.buffer.pool, NK_STYLE_OWN_MEMORY);
+    if (nk_style_is_old(&at, text + len, &skipped)) {
+        nk_style_fill(&style, 0);
+        ok = nk_style_read_old(&style, text, text + len, report);
+        if (ok) nk_style_load_old_own(ctx, at, text + len);
+    } else {
+        struct nk_sheet sheet;
+        ok = nk_sheet_load_all(&sheet, ctx, &style, text, len, bases, report);
+    }
+    if (ctx->own.has_memory) {
+        nk_str_free(ok ? &before : &ctx->own.text);
+        if (!ok) ctx->own.text = before;
+    }
+    if (ok) nk_style_take_look(&ctx->style, &style);
+    return ok;
+}
+NK_API int
+nk_style_sheet_colors(const char *text, nk_size len, const struct nk_style_bases *bases,
+    struct nk_style_named_color *colors, int max)
+{
+    struct nk_sheet sheet;
+    struct nk_style style;
+    int i, k, count = 0;
+    if (!text || !nk_sheet_load(&sheet, &style, text, len, bases, 0)) return 0;
+    for (i = 0; i < sheet.color_count; ++i) {
+        const struct nk_sheet_color *known = &sheet.colors[i];
+        if (known->name.len >= NK_STYLE_NAME_SIZE) continue;
+        if (count++ >= max) continue;
+        for (k = 0; k < known->name.len; ++k) colors[count - 1].name[k] = known->name.text[k];
+        colors[count - 1].name[k] = 0;
+        colors[count - 1].layer = known->layer;
+        nk_sheet_find_color(&sheet, 0, known->name, 0, &colors[count - 1].color);
+    }
+    for (i = 0; i < NK_COLOR_COUNT; ++i) {
+        const char *name = nk_style_color_name((enum nk_style_colors)i);
+        if (nk_sheet_named_color(&sheet, nk_sheet_text_word(name))) continue;
+        if (count++ >= max) continue;
+        for (k = 0; name[k]; ++k) colors[count - 1].name[k] = name[k];
+        colors[count - 1].name[k] = 0;
+        colors[count - 1].layer = -1;
+        colors[count - 1].color = sheet.table[i];
+    }
+    return count;
+}
+
+
+/* ===============================================================
+ *
+ *                          CHANGING A STYLE SHEET
+ *
+ * The text itself is changed, one line at a time: comments, the order and lines
+ * that nobody knows stay as they are.
+ * ===============================================================*/
+#define NK_SHEET_INDENT 4
+
+/* Where the line of a name is, or where it has to go. */
+struct nk_sheet_place {
+    struct nk_style_word parts[NK_SHEET_DEPTH]; /* "slider", "handle", "size" */
+    int count;
+    nk_bool found;
+    struct nk_sheet_line line;      /* of the name itself */
+    int inside;                     /* so many parts have a block already */
+    int block, block_end;           /* the lines of the last one, from ... to */
+    int end;                        /* its } */
+    int column;                     /* where its values stand, 0: nowhere yet */
+    nk_bool is_short;               /* a block without {}: scrollbar like other */
+    struct nk_sheet_line open;      /* the line of the last block */
+};
+
+/* "program space.axis_x" has the parts "program space" and "axis_x". */
+NK_INTERN nk_bool
+nk_sheet_split(const char *name, struct nk_sheet_place *place)
+{
+    const char *at = name;
+    place->count = 0;
+    for (;;) {
+        struct nk_style_word *part;
+        if (place->count == NK_SHEET_DEPTH) return nk_false;
+        part = &place->parts[place->count++];
+        part->text = at;
+        while (*at && *at != '.') ++at;
+        part->len = (int)(at - part->text);
+        if (!part->len) return nk_false;
+        if (!*at++) return nk_true;
+    }
+}
+NK_INTERN nk_bool
+nk_sheet_opens(const struct nk_sheet_line *line, struct nk_style_word part)
+{
+    const char *at = part.text, *end = at + part.len;
+    struct nk_style_word word = nk_style_next_word(&at, end), rest;
+    if (!nk_sheet_same_word(line->name, word)) return nk_false;
+    rest = nk_style_next_word(&at, end);
+    return nk_sheet_is_own(word) ? nk_sheet_same_word(line->value, rest) : !rest.len;
+}
+NK_INTERN nk_bool
+nk_sheet_is_like(struct nk_style_word part)
+{
+    return nk_style_word_is(part, "like");
+}
+/* Goes through the text. A block that is there twice counts as one. */
+NK_INTERN void
+nk_sheet_search(const char *text, nk_size len, struct nk_sheet_place *place)
+{
+    struct nk_sheet_reader reader;
+    struct nk_sheet_line line, opened[NK_SHEET_DEPTH];
+    int columns[NK_SHEET_DEPTH];
+    int depth = 0, inside = 0;
+    const int blocks = place->count - 1;
+    place->found = place->is_short = nk_false;
+    place->inside = place->block = place->block_end = place->column = 0;
+    place->end = (int)len;
+    nk_sheet_read(&reader, text, len);
+    while (nk_sheet_next_line(&reader, &line)) {
+        if (line.type == NK_SHEET_CLOSE) {
+            if (depth && inside == depth && inside >= place->inside && !place->found) {
+                place->inside = inside;
+                place->open = opened[inside];
+                place->block = (int)(opened[inside].begin - text);
+                place->block_end = (int)(line.end - text);
+                place->end = (int)(line.begin - text);
+                place->column = columns[inside];
+                place->is_short = nk_false;
+            }
+            if (inside == depth && inside) --inside;
+            if (depth) --depth;
+        } else if (line.type == NK_SHEET_OPEN || line.type == NK_SHEET_LIKE) {
+            const nk_bool mine = inside == depth && inside < blocks &&
+                nk_sheet_opens(&line, place->parts[inside]);
+            if (mine && inside + 1 == blocks && line.like.len &&
+                nk_sheet_is_like(place->parts[blocks])) {
+                place->found = nk_true;
+                place->line = line;
+            }
+            if (line.type == NK_SHEET_LIKE) {
+                if (!mine || place->inside > inside) continue;
+                place->inside = inside + 1;
+                place->is_short = nk_true;
+                place->open = line;
+                place->block = (int)(line.begin - text);
+                place->end = place->block_end = (int)(line.end - text);
+                continue;
+            }
+            ++depth;
+            if (mine && depth < NK_SHEET_DEPTH) {
+                opened[++inside] = line;
+                columns[inside] = 0;
+            }
+        } else if (line.type == NK_SHEET_VALUE && inside == depth) {
+            if (inside && line.value.len) columns[inside] = (int)(line.value.text - line.begin);
+            if (inside != blocks || place->found ||
+                !nk_sheet_same_word(line.name, place->parts[blocks])) continue;
+            place->found = nk_true;
+            place->line = line;
+            place->inside = inside;
+            if (!inside) continue;
+            place->open = opened[inside];
+        }
+    }
+}
+NK_API nk_bool
+nk_style_sheet_get(const char *text, nk_size len, const char *name,
+    const char **value, int *value_len)
+{
+    struct nk_sheet_place place;
+    struct nk_style_word word;
+    if (!text || !name || !nk_sheet_split(name, &place)) return nk_false;
+    nk_sheet_search(text, len, &place);
+    if (!place.found) return nk_false;
+    word = nk_sheet_is_like(place.parts[place.count - 1]) ? place.line.like : place.line.value;
+    if (value) *value = word.text;
+    if (value_len) *value_len = word.len;
+    return nk_true;
+}
+
+NK_API nk_bool
+nk_style_sheet_name(const char *text, nk_size len, const char *block, int index,
+    char name[NK_STYLE_NAME_SIZE])
+{
+    struct nk_sheet_place place;
+    struct nk_sheet_reader reader;
+    struct nk_sheet_line line;
+    int depth = 0;
+    if (!text || !block || !name) return nk_false;
+    if (*block) {
+        if (!nk_sheet_split(block, &place) || place.count == NK_SHEET_DEPTH) return nk_false;
+        place.parts[place.count++] = nk_sheet_text_word("");
+        nk_sheet_search(text, len, &place);
+        if (place.inside + 1 != place.count || place.is_short) return nk_false;
+        nk_sheet_read(&reader, place.open.end, (nk_size)(text + place.end - place.open.end));
+    } else nk_sheet_read(&reader, text, len);
+    while (nk_sheet_next_line(&reader, &line)) {
+        const nk_bool opens = line.type == NK_SHEET_OPEN || line.type == NK_SHEET_LIKE;
+        struct nk_text_writer out;
+        if (!depth && (*block ? line.type == NK_SHEET_VALUE : opens) && !index--) {
+            nk_write_begin(&out, name, NK_STYLE_NAME_SIZE);
+            nk_sheet_write_word(&out, line.name);
+            if (opens && nk_sheet_is_own(line.name)) {
+                nk_write_char(&out, ' ');
+                nk_sheet_write_word(&out, line.value);
+            }
+            return nk_write_end(&out) < NK_STYLE_NAME_SIZE;
+        }
+        if (line.type == NK_SHEET_OPEN) ++depth;
+        else if (line.type == NK_SHEET_CLOSE) --depth;
+    }
+    return nk_false;
+}
+
+/* ---------------------------------------------------------------- writing */
+
+/* Puts "new_text" in the place of "len" characters. */
+NK_INTERN nk_bool
+nk_sheet_replace(struct nk_str *text, int pos, int len, const char *new_text)
+{
+    const int more = nk_strlen(new_text);
+    if (more && !nk_str_insert_at_char(text, pos, new_text, more)) return nk_false;
+    nk_str_delete_chars(text, pos + more, len);
+    return nk_true;
+}
+/* A text of any length that grows at one place of the sheet. */
+struct nk_sheet_insert {struct nk_str *text; int pos; nk_bool failed;};
+
+NK_INTERN void
+nk_sheet_put(struct nk_sheet_insert *out, const char *text, int len)
+{
+    if (out->failed || !len) return;
+    if (nk_str_insert_at_char(out->text, out->pos, text, len)) out->pos += len;
+    else out->failed = nk_true;
+}
+NK_INTERN void
+nk_sheet_put_blanks(struct nk_sheet_insert *out, int count)
+{
+    while (count-- > 0) nk_sheet_put(out, " ", 1);
+}
+/* The line, with blocks around it that are not there yet. */
+NK_INTERN void
+nk_sheet_put_line(struct nk_sheet_insert *out, const struct nk_sheet_place *place,
+    const char *value)
+{
+    const int blocks = place->count - 1;
+    const struct nk_style_word name = place->parts[blocks];
+    const nk_bool like = nk_sheet_is_like(name);
+    int i, column;
+    for (i = place->inside; i < blocks; ++i) {
+        nk_sheet_put_blanks(out, i * NK_SHEET_INDENT);
+        nk_sheet_put(out, place->parts[i].text, place->parts[i].len);
+        if (like && i + 1 == blocks) {
+            nk_sheet_put(out, " like ", 6);
+            nk_sheet_put(out, value, nk_strlen(value));
+            nk_sheet_put(out, "\n", 1);
+        } else nk_sheet_put(out, " {\n", 3);
+    }
+    if (!like) {
+        nk_sheet_put_blanks(out, blocks * NK_SHEET_INDENT);
+        nk_sheet_put(out, name.text, name.len);
+        column = blocks * NK_SHEET_INDENT + name.len;
+        nk_sheet_put_blanks(out, place->inside == blocks && place->column > column ?
+            place->column - column : 2);
+        nk_sheet_put(out, value, nk_strlen(value));
+        nk_sheet_put(out, "\n", 1);
+    }
+    for (i = blocks - (like ? 2 : 1); i >= place->inside; --i) {
+        nk_sheet_put_blanks(out, i * NK_SHEET_INDENT);
+        nk_sheet_put(out, "}\n", 2);
+    }
+}
+/* "base" stands behind "style", and the colors behind both. */
+NK_INTERN int
+nk_sheet_find_top(const char *text, nk_size len)
+{
+    struct nk_sheet_reader reader;
+    struct nk_sheet_line line;
+    int depth = 0, end = 0;
+    nk_sheet_read(&reader, text, len);
+    while (nk_sheet_next_line(&reader, &line)) {
+        if (line.type == NK_SHEET_OPEN) ++depth;
+        else if (line.type == NK_SHEET_CLOSE) --depth;
+        else if (!depth && line.type == NK_SHEET_VALUE) end = (int)(line.end - text);
+    }
+    return end;
+}
+NK_INTERN nk_bool
+nk_sheet_add_line(struct nk_str *text, struct nk_sheet_place *place, const char *value)
+{
+    struct nk_sheet_insert out;
+    const char *sheet = nk_str_get_const(text);
+    const int len = nk_str_len_char(text);
+    const int blocks = place->count - 1;
+    const nk_bool like = nk_sheet_is_like(place->parts[blocks]);
+    out.text = text;
+    out.failed = nk_false;
+    out.pos = place->end;
+    if (like && blocks && place->inside == blocks) {
+        /* the block is there, its first line gets longer */
+        const struct nk_style_word word = place->open.name;
+        out.pos = (int)(word.text + word.len - sheet);
+        nk_sheet_put(&out, " like ", 6);
+        nk_sheet_put(&out, value, nk_strlen(value));
+        return !out.failed;
+    }
+    if (place->inside && place->is_short) { /* a block without {} gets them */
+        const struct nk_style_word word = place->open.like;
+        const int indent = (place->inside - 1) * NK_SHEET_INDENT;
+        const int name_end = (int)(word.text + word.len - sheet);
+        const nk_bool cut_off = sheet[place->end - 1] != '\n';
+        out.pos = name_end; /* the text may move with the first letter */
+        nk_sheet_put(&out, " {", 2);
+        out.pos += place->end - name_end;
+        if (cut_off) nk_sheet_put(&out, "\n", 1);
+        nk_sheet_put_line(&out, place, value);
+        nk_sheet_put_blanks(&out, indent);
+        nk_sheet_put(&out, "}\n", 2);
+        return !out.failed;
+    }
+    if (!place->inside) {
+        const nk_bool early = !blocks || nk_style_word_is(place->parts[0], "colors");
+        out.pos = early && sheet ? nk_sheet_find_top(sheet, (nk_size)len) : len;
+        if (out.pos) {
+            const nk_bool cut_off = sheet[out.pos - 1] != '\n';
+            if (cut_off) nk_sheet_put(&out, "\n", 1);
+            if (blocks) nk_sheet_put(&out, "\n", 1);
+        }
+    }
+    nk_sheet_put_line(&out, place, value);
+    return !out.failed;
+}
+/* Whether nothing but blanks is left between the lines of a block. */
+NK_INTERN nk_bool
+nk_sheet_is_bare(const char *text, const struct nk_sheet_place *place)
+{
+    const char *at = place->open.end;
+    if (place->open.has_comment || place->open.like.len) return nk_false;
+    for (; at < text + place->end; ++at) if (!nk_is_blank(*at)) return nk_false;
+    return nk_true;
+}
+NK_INTERN void
+nk_sheet_remove_line(struct nk_str *text, struct nk_sheet_place *place)
+{
+    const char *sheet = nk_str_get_const(text);
+    const int begin = (int)(place->line.begin - sheet);
+    int blocks;
+    if (nk_sheet_is_like(place->parts[place->count - 1])) {
+        const char *from = place->line.name.text + place->line.name.len;
+        const char *to = place->line.like.text + place->line.like.len;
+        if (place->line.type == NK_SHEET_OPEN)
+            nk_str_delete_chars(text, (int)(from - sheet), (int)(to - from));
+        else nk_str_delete_chars(text, begin, (int)(place->line.end - place->line.begin));
+    } else nk_str_delete_chars(text, begin, (int)(place->line.end - place->line.begin));
+
+    for (blocks = place->count - 1; blocks > 0; --blocks) { /* empty ones go as well */
+        int from;
+        place->parts[blocks] = nk_sheet_text_word(""); /* finds the block alone */
+        place->count = blocks + 1;
+        sheet = nk_str_get_const(text);
+        if (!sheet) return;
+        nk_sheet_search(sheet, (nk_size)nk_str_len_char(text), place);
+        if (place->inside != blocks || place->is_short || !nk_sheet_is_bare(sheet, place))
+            return;
+        from = place->block;
+        if (from > 1 && sheet[from - 1] == '\n' && sheet[from - 2] == '\n') --from;
+        nk_str_delete_chars(text, from, place->block_end - from);
+    }
+}
+NK_API nk_bool
+nk_style_sheet_set(struct nk_str *text, const char *name, const char *value)
+{
+    struct nk_sheet_place place;
+    const char *sheet;
+    struct nk_style_word old;
+    NK_ASSERT(text);
+    if (!text || !name || !nk_sheet_split(name, &place)) return nk_false;
+    if (value) { /* a second line would become a statement of its own */
+        const char *at;
+        for (at = value; *at; ++at) if (*at == '\n' || *at == '{' || *at == '}') return nk_false;
+        if (!*value) return nk_false;
+    }
+    sheet = nk_str_get_const(text);
+    nk_sheet_search(sheet ? sheet : "", (nk_size)nk_str_len_char(text), &place);
+    if (!place.found) return !value || nk_sheet_add_line(text, &place, value);
+    if (!value) {
+        nk_sheet_remove_line(text, &place);
+        return nk_true;
+    }
+    old = nk_sheet_is_like(place.parts[place.count - 1]) ? place.line.like : place.line.value;
+    return nk_sheet_replace(text, (int)(old.text - sheet), old.len, value);
+}
+
+
+/* ===============================================================
+ *
+ *                          WRITING A STYLE SHEET
+ *
+ * Makes a short sheet out of a whole style. "now" is the look that the lines
+ * written so far give, "wanted" is the one to reach; a line is only written for
+ * what still differs.
+ * ===============================================================*/
+#define NK_SHEET_NAMED 64       /* new names of colors */
+#define NK_SHEET_OFTEN 4        /* a color in so many places gets a name */
+#define NK_SHEET_SEEN 64        /* parts that others can be like */
+#define NK_SHEET_TEXT 64
+#define NK_SHEET_LIKE_GAIN 3    /* lines that "like" has to save */
+
+struct nk_sheet_named {char name[NK_STYLE_NAME_SIZE]; struct nk_color color;};
+struct nk_sheet_seen {const struct nk_style_name *names; char at[NK_STYLE_NAME_SIZE], path[NK_STYLE_NAME_SIZE];};
+struct nk_sheet_writer {
+    struct nk_text_writer *out;     /* 0: only count the lines */
+    struct nk_style *wanted;
+    struct nk_style now;
+    struct nk_sheet base;
+    struct nk_style base_style;
+    struct nk_sheet_named named[NK_SHEET_NAMED];
+    int named_count;
+    struct nk_sheet_seen seen[NK_SHEET_SEEN];
+    int seen_count;
+    int liked[NK_SHEET_MEMBERS];        /* members that are like others in the base */
+    int liked_count;
+    nk_byte written[NK_SHEET_MEMBERS];  /* has a line in this sheet */
+    nk_byte forced[NK_SHEET_MEMBERS];   /* needs one, see nk_sheet_settle() */
+};
+struct nk_sheet_text {char text[NK_SHEET_TEXT];};
+
+/* ------------------------------------------------------------------ values */
+
+NK_INTERN nk_bool
+nk_sheet_same_color(struct nk_color a, struct nk_color b)
+{
+    return a.r == b.r && a.g == b.g && a.b == b.b && a.a == b.a;
+}
+/* The name of a color, or #rrggbb. */
+NK_INTERN void
+nk_sheet_color_text(struct nk_sheet_writer *w, struct nk_color color,
+    struct nk_sheet_text *text)
+{
+    struct nk_text_writer out;
+    struct nk_color other;
+    int i, k;
+    nk_write_begin(&out, text->text, sizeof(text->text));
+    if (!color.r && !color.g && !color.b && !color.a) {
+        nk_write_text(&out, "transparent");
+        nk_write_end(&out);
+        return;
+    }
+    for (i = 0; i < w->named_count; ++i) {
+        if (!nk_sheet_same_color(w->named[i].color, color)) continue;
+        nk_write_text(&out, w->named[i].name);
+        nk_write_end(&out);
+        return;
+    }
+    for (i = 0; i < w->base.color_count; ++i) {
+        const struct nk_sheet_color *known = &w->base.colors[i];
+        for (k = 0; k < w->named_count; ++k)
+            if (nk_style_word_is(known->name, w->named[k].name)) break;
+        if (k < w->named_count || known->name.len >= NK_SHEET_TEXT) continue;
+        if (!nk_sheet_find_color(&w->base, 0, known->name, 0, &other) ||
+            !nk_sheet_same_color(other, color)) continue;
+        for (k = 0; k < known->name.len; ++k) nk_write_char(&out, known->name.text[k]);
+        nk_write_end(&out);
+        return;
+    }
+    nk_style_write_color(&out, color);
+    nk_write_end(&out);
+    for (i = 0; text->text[i]; ++i) text->text[i] = text->text[i + 1]; /* the blank */
+}
+/* What stands behind the name of a member, "" for an image. */
+NK_INTERN void
+nk_sheet_value_text(struct nk_sheet_writer *w, const struct nk_style_value *value,
+    struct nk_sheet_text *text)
+{
+    const struct nk_color *color = nk_style_value_color(value);
+    const char *choice = nk_style_choice_name(value->type, nk_style_get_choice(value));
+    struct nk_text_writer out;
+    int i;
+    text->text[0] = 0;
+    if (color) {
+        nk_sheet_color_text(w, *color, text);
+        return;
+    }
+    nk_write_begin(&out, text->text, sizeof(text->text));
+    if (choice) {
+        nk_write_text(&out, choice);
+        nk_write_end(&out);
+        return;
+    }
+    if (value->type == NK_STYLE_VALUE_NUMBER || value->type == NK_STYLE_VALUE_FACTOR)
+        nk_style_write_number(&out, *(const float*)value->data);
+    else if (value->type == NK_STYLE_VALUE_PAIR) {
+        const struct nk_vec2 *pair = (const struct nk_vec2*)value->data;
+        nk_style_write_number(&out, pair->x);
+        if (pair->x != pair->y) nk_style_write_number(&out, pair->y);
+    }
+    nk_write_end(&out);
+    for (i = 0; text->text[i]; ++i) text->text[i] = text->text[i + 1];
+}
+/* An image cannot be stored. */
+NK_INTERN nk_bool
+nk_sheet_is_image(const struct nk_style_value *value)
+{
+    return value->type == NK_STYLE_VALUE_ITEM && !nk_style_value_color(value);
+}
+/* Whether both would be written the same: numbers are rounded there. */
+NK_INTERN nk_bool
+nk_sheet_same_value(struct nk_sheet_writer *w, const struct nk_style_value *a,
+    const struct nk_style_value *b)
+{
+    const struct nk_color *color = nk_style_value_color(a), *other = nk_style_value_color(b);
+    struct nk_sheet_text text, other_text;
+    if (color && other) return nk_sheet_same_color(*color, *other);
+    if (color || other || a->type != b->type) return nk_false;
+    if (a->type == NK_STYLE_VALUE_NUMBER || a->type == NK_STYLE_VALUE_FACTOR) {
+        if (*(const float*)a->data == *(const float*)b->data) return nk_true;
+    } else if (a->type == NK_STYLE_VALUE_PAIR) {
+        const struct nk_vec2 *x = (const struct nk_vec2*)a->data, *y = (const struct nk_vec2*)b->data;
+        if (x->x == y->x && x->y == y->y) return nk_true;
+    } else return nk_style_get_choice(a) == nk_style_get_choice(b);
+    nk_sheet_value_text(w, a, &text);
+    nk_sheet_value_text(w, b, &other_text);
+    return nk_style_word_is(nk_sheet_text_word(text.text), other_text.text);
+}
+NK_INTERN void
+nk_sheet_copy_value(const struct nk_style_value *to, const struct nk_style_value *from)
+{
+    const struct nk_color *color = nk_style_value_color(from);
+    if (color) {
+        if (to->type == NK_STYLE_VALUE_COLOR) *(struct nk_color*)to->data = *color;
+        else if (to->type == NK_STYLE_VALUE_ITEM)
+            *(struct nk_style_item*)to->data = nk_style_item_color(*color);
+    } else if (from->type == NK_STYLE_VALUE_NUMBER || from->type == NK_STYLE_VALUE_FACTOR)
+        *(float*)to->data = *(const float*)from->data;
+    else if (from->type == NK_STYLE_VALUE_PAIR)
+        *(struct nk_vec2*)to->data = *(const struct nk_vec2*)from->data;
+    else nk_style_set_choice(to, nk_style_get_choice(from));
+}
+
+/* A line changes a member, and with it all that is like it in the base. */
+NK_INTERN void
+nk_sheet_change(struct nk_sheet_writer *w, int member, const struct nk_style_value *to,
+    const struct nk_style_value *from)
+{
+    int i;
+    w->written[member] = 1;
+    nk_sheet_copy_value(to, from);
+    for (i = 0; i < w->liked_count; ++i) {
+        const int first = w->liked[i];
+        struct nk_style_value value;
+        int at = first, depth = 0;
+        /* the way through the base stops at a member with a line of its own */
+        while (at != member && !w->written[at] && w->base.members[at].rank &&
+            w->base.members[at].like >= 0 && depth++ < NK_SHEET_DEPTH)
+            at = w->base.members[at].like;
+        if (at != member || first == member) continue;
+        nk_style_get_value(&w->now, first, &value);
+        nk_sheet_copy_value(&value, from);
+    }
+}
+/* Whether a member still needs a line. */
+NK_INTERN nk_bool
+nk_sheet_is_missing(struct nk_sheet_writer *w, int member, const struct nk_style_value *now,
+    const struct nk_style_value *wanted)
+{
+    if (w->forced[member] && !w->written[member]) return nk_true;
+    return !nk_sheet_same_value(w, now, wanted);
+}
+
+/* ------------------------------------------------------------------- lines */
+
+NK_INTERN void
+nk_sheet_write_blanks(struct nk_text_writer *out, int count)
+{
+    while (count-- > 0) nk_write_char(out, ' ');
+}
+/* "column" is where the value begins, seen from the name. */
+NK_INTERN void
+nk_sheet_write_line(struct nk_sheet_writer *w, int depth, const char *name, int column,
+    const char *value, const char *more)
+{
+    if (!w->out) return;
+    nk_sheet_write_blanks(w->out, depth * 4);
+    nk_write_text(w->out, name);
+    nk_sheet_write_blanks(w->out, NK_MAX(column - nk_strlen(name), 2));
+    nk_write_text(w->out, value);
+    if (value[0] && more[0]) nk_write_char(w->out, ' ');
+    nk_write_text(w->out, more);
+    nk_write_char(w->out, '\n');
+}
+/* A group of parts is only written where all of them want the same. */
+NK_INTERN nk_bool
+nk_sheet_parts_agree(struct nk_sheet_writer *w, const struct nk_sheet_block *block,
+    const struct nk_style_name *name)
+{
+    const int words = nk_sheet_count_members(block, name) / block->count;
+    struct nk_style_value first, value;
+    int i;
+    for (i = words; i < words * block->count; ++i) {
+        nk_sheet_member(block, name, i % words, w->wanted, &first);
+        nk_sheet_member(block, name, i, w->wanted, &value);
+        if (!nk_sheet_same_value(w, &first, &value)) return nk_false;
+    }
+    return nk_true;
+}
+/* The width and the color, whichever is still missing. */
+NK_INTERN int
+nk_sheet_write_border(struct nk_sheet_writer *w, const struct nk_sheet_block *block,
+    const struct nk_style_name *name, int depth, int column)
+{
+    struct nk_sheet_text parts[2];
+    nk_bool missing[2];
+    struct nk_style_value value, current;
+    int i, is_color, member;
+    parts[0].text[0] = parts[1].text[0] = 0;
+    missing[0] = missing[1] = nk_false;
+    for (i = 0; nk_sheet_member(block, name, i, w->wanted, &value) >= 0; ++i) {
+        is_color = value.type != NK_STYLE_VALUE_NUMBER;
+        member = nk_sheet_member(block, name, i, &w->now, &current);
+        if (!nk_sheet_is_missing(w, member, &current, &value)) continue;
+        if (w->out) nk_sheet_value_text(w, &value, &parts[is_color]);
+        missing[is_color] = nk_true;
+        nk_sheet_change(w, member, &current, &value);
+    }
+    if (!missing[0] && !missing[1]) return 0;
+    nk_sheet_write_line(w, depth, name->name, column, missing[0] ? parts[0].text : "",
+        missing[1] ? parts[1].text : "");
+    return 1;
+}
+/* A name for several members is worth it if it saves lines of its own. */
+NK_INTERN int
+nk_sheet_write_value(struct nk_sheet_writer *w, const struct nk_sheet_block *block,
+    const struct nk_style_name *name, int depth, int column)
+{
+    enum {MOST = 8};
+    struct nk_style_value wanted[MOST], current;
+    struct nk_sheet_text text;
+    const int words = nk_sheet_count_members(block, name) / block->count;
+    int i, k, member, best = 0, best_count = 0, missing = 0;
+    nk_bool differs = nk_false;
+    NK_ASSERT(words <= MOST);
+    if (!nk_sheet_parts_agree(w, block, name)) return 0;
+    if (nk_style_word_is(nk_sheet_text_word(name->name), "border"))
+        return nk_sheet_write_border(w, block, name, depth, column);
+    for (i = 0; i < words; ++i) {
+        nk_sheet_member(block, name, i, w->wanted, &wanted[i]);
+        if (nk_sheet_is_image(&wanted[i])) return 0;
+        differs = nk_false;
+        for (k = i; k < words * block->count; k += words) {
+            member = nk_sheet_member(block, name, k, &w->now, &current);
+            if (nk_sheet_is_missing(w, member, &current, &wanted[i])) differs = nk_true;
+        }
+        missing += differs;
+    }
+    if (!missing) return 0;
+    for (i = 0; i < words; ++i) {
+        int count = 0;
+        for (k = 0; k < words; ++k) count += nk_sheet_same_value(w, &wanted[i], &wanted[k]);
+        if (count > best_count) {
+            best = i;
+            best_count = count;
+        }
+    }
+    if (words > 1 && 1 + words - best_count >= missing) return 0;
+    for (i = 0; (member = nk_sheet_member(block, name, i, &w->now, &current)) >= 0; ++i)
+        nk_sheet_change(w, member, &current, &wanted[best]);
+    if (w->out) nk_sheet_value_text(w, &wanted[best], &text);
+    nk_sheet_write_line(w, depth, name->name, column, w->out ? text.text : "", "");
+    return 1;
+}
+
+/* ------------------------------------------------------------------- parts */
+
+NK_INTERN int nk_sheet_write_parts(struct nk_sheet_writer *w, const struct nk_sheet_block *block, const char *path, int depth);
+
+/* What "like" would do. */
+NK_INTERN void
+nk_sheet_become_like(struct nk_sheet_writer *w, const struct nk_sheet_block *block,
+    const struct nk_sheet_block *other)
+{
+    const struct nk_style_name *name;
+    struct nk_style_value to, from;
+    int i, member;
+    for (name = block->names; name->name; ++name) {
+        const int words = nk_sheet_count_members(other, name) / other->count;
+        if (name->part) {
+            struct nk_sheet_block inside, other_inside;
+            nk_sheet_enter(block, name, &inside);
+            nk_sheet_enter(other, name, &other_inside);
+            if (inside.count == block->count)
+                nk_sheet_become_like(w, &inside, &other_inside);
+            continue;
+        }
+        for (i = 0; (member = nk_sheet_member(block, name, i, &w->now, &to)) >= 0; ++i) {
+            nk_sheet_member(other, name, i % words, w->wanted, &from);
+            nk_sheet_change(w, member, &to, &from);
+        }
+    }
+}
+/* How many members of the block are other than those of the part it could be like. */
+NK_INTERN int
+nk_sheet_count_unlike(struct nk_sheet_writer *w, const struct nk_sheet_block *block,
+    const struct nk_sheet_block *other)
+{
+    const struct nk_style_name *name;
+    struct nk_style_value value, from;
+    int i, count = 0;
+    for (name = block->names; name->name; ++name) {
+        if (name->part) {
+            struct nk_sheet_block inside, other_inside;
+            nk_sheet_enter(block, name, &inside);
+            nk_sheet_enter(other, name, &other_inside);
+            if (inside.count == block->count)
+                count += nk_sheet_count_unlike(w, &inside, &other_inside);
+            continue;
+        }
+        if (nk_sheet_count_members(other, name) != 1) continue; /* a group */
+        nk_sheet_member(other, name, 0, w->wanted, &from);
+        for (i = 0; nk_sheet_member(block, name, i, w->wanted, &value) >= 0; ++i)
+            count += !nk_sheet_same_value(w, &from, &value);
+    }
+    return count;
+}
+/* The base may have a part that is like the one written now: the other way round
+ * they would go in a ring. */
+NK_INTERN nk_bool
+nk_sheet_is_free(struct nk_sheet_writer *w, const struct nk_sheet_block *block)
+{
+    const struct nk_style_name *name;
+    struct nk_style_value value;
+    int i, member;
+    for (name = block->names; name->name; ++name) {
+        if (name->part) {
+            struct nk_sheet_block inside;
+            nk_sheet_enter(block, name, &inside);
+            if (!nk_sheet_is_free(w, &inside)) return nk_false;
+            continue;
+        }
+        for (i = 0; (member = nk_sheet_member(block, name, i, 0, &value)) >= 0; ++i)
+            if (w->base.members[member].rank && w->base.members[member].like >= 0)
+                return nk_false;
+    }
+    return nk_true;
+}
+NK_INTERN void
+nk_sheet_make_block(const struct nk_sheet_seen *seen, struct nk_sheet_block *block)
+{
+    block->names = seen->names;
+    block->count = block->tops = 1;
+    NK_MEMCPY(block->at[0], seen->at, sizeof(seen->at));
+}
+/* To try something out and take it back. */
+struct nk_sheet_state {
+    struct nk_style now;
+    nk_byte written[NK_SHEET_MEMBERS];
+    struct nk_text_writer *out;
+    int seen_count;
+};
+NK_INTERN void
+nk_sheet_begin_try(struct nk_sheet_writer *w, struct nk_sheet_state *before)
+{
+    before->now = w->now;
+    NK_MEMCPY(before->written, w->written, sizeof(w->written));
+    before->out = w->out;
+    before->seen_count = w->seen_count;
+    w->out = 0;
+}
+NK_INTERN void
+nk_sheet_end_try(struct nk_sheet_writer *w, const struct nk_sheet_state *before)
+{
+    w->now = before->now;
+    NK_MEMCPY(w->written, before->written, sizeof(w->written));
+    w->out = before->out;
+    w->seen_count = before->seen_count;
+}
+/* Counts the lines without writing or changing anything. */
+NK_INTERN int
+nk_sheet_count_lines(struct nk_sheet_writer *w, const struct nk_sheet_block *block,
+    const struct nk_sheet_block *like, const char *path)
+{
+    struct nk_sheet_state before;
+    int count;
+    nk_sheet_begin_try(w, &before);
+    if (like) nk_sheet_become_like(w, block, like);
+    count = nk_sheet_write_parts(w, block, path, 0);
+    nk_sheet_end_try(w, &before);
+    return count;
+}
+NK_INTERN int
+nk_sheet_write_part(struct nk_sheet_writer *w, const struct nk_sheet_block *owner,
+    const struct nk_style_name *part, const char *owner_path, int depth)
+{
+    struct nk_sheet_block block, other;
+    char path[NK_STYLE_NAME_SIZE];
+    int i, n = 0, like = -1, count, direct, fewest = 0;
+    nk_sheet_enter(owner, part, &block);
+    for (i = 0; owner_path[i]; ++i) path[n++] = owner_path[i];
+    if (n) path[n++] = '.';
+    for (i = 0; part->name[i]; ++i) path[n++] = part->name[i];
+    path[n] = 0;
+
+    count = direct = nk_sheet_count_lines(w, &block, 0, path);
+    for (i = 0; i < w->seen_count && direct > NK_SHEET_LIKE_GAIN; ++i) {
+        int unlike;
+        if (w->seen[i].names != block.names) continue;
+        nk_sheet_make_block(&w->seen[i], &other);
+        unlike = nk_sheet_count_unlike(w, &block, &other);
+        if (like >= 0 && unlike >= fewest) continue;
+        fewest = unlike;
+        like = i;
+    }
+    if (like >= 0) {
+        nk_sheet_make_block(&w->seen[like], &other);
+        count = nk_sheet_count_lines(w, &block, &other, path);
+        if (count + NK_SHEET_LIKE_GAIN > direct) {
+            count = direct;
+            like = -1;
+        }
+    }
+    if (direct) {
+        if (w->out) {
+            if (!depth) nk_write_char(w->out, '\n');
+            nk_sheet_write_blanks(w->out, depth * 4);
+            nk_write_text(w->out, part->name);
+            if (like >= 0) {
+                nk_write_text(w->out, " like ");
+                nk_write_text(w->out, w->seen[like].path);
+            }
+            nk_write_text(w->out, count ? " {\n" : "\n");
+        }
+        if (like >= 0) {
+            nk_sheet_make_block(&w->seen[like], &other);
+            nk_sheet_become_like(w, &block, &other);
+        }
+        nk_sheet_write_parts(w, &block, path, depth + 1);
+        if (w->out && count) {
+            nk_sheet_write_blanks(w->out, depth * 4);
+            nk_write_text(w->out, "}\n");
+        }
+        count += count ? 2 : 1;
+    }
+    if (block.count == 1 && w->seen_count < NK_SHEET_SEEN && nk_sheet_is_free(w, &block)) {
+        struct nk_sheet_seen *seen = &w->seen[w->seen_count++];
+        seen->names = block.names;
+        NK_MEMCPY(seen->at, block.at[0], sizeof(seen->at));
+        NK_MEMCPY(seen->path, path, sizeof(path));
+    }
+    return count;
+}
+/* Everything in a block. Returns the number of lines. */
+NK_INTERN int
+nk_sheet_write_parts(struct nk_sheet_writer *w, const struct nk_sheet_block *block,
+    const char *path, int depth)
+{
+    const struct nk_style_name *name;
+    int count = 0, column = 0;
+    if (w->out && depth) { /* the values stand below each other */
+        struct nk_sheet_state before;
+        nk_sheet_begin_try(w, &before);
+        for (name = block->names; name->name; ++name)
+            if (!name->part && nk_sheet_write_value(w, block, name, 0, 0))
+                column = NK_MAX(column, nk_strlen(name->name) + 2);
+        nk_sheet_end_try(w, &before);
+    }
+    for (name = block->names; name->name; ++name)
+        if (!name->part) count += nk_sheet_write_value(w, block, name, depth, column);
+    for (name = block->names; name->name; ++name)
+        if (name->part) count += nk_sheet_write_part(w, block, name, path, depth);
+    return count;
+}
+
+/* ------------------------------------------------------------------ colors */
+
+/* Counts how often the members ask for a color and returns the most frequent one.
+ * "common" is one of the classic colors, or -1 for all that still differs and has
+ * no name. */
+NK_INTERN int
+nk_sheet_often(struct nk_sheet_writer *w, struct nk_style *marks, int common,
+    struct nk_color *color)
+{
+    enum {DIFFERENT = 128};
+    struct nk_color found[DIFFERENT];
+    int counts[DIFFERENT];
+    struct nk_style_value value, other;
+    int i, k, count = 0, best = -1;
+    for (i = 0; nk_style_get_value(w->wanted, i, &value); ++i) {
+        const struct nk_color *wanted = nk_style_value_color(&value), *mark;
+        if (!wanted || !wanted->a) continue;
+        nk_style_get_value(common < 0 ? &w->now : marks, i, &other);
+        mark = nk_style_value_color(&other);
+        if (!mark) continue;
+        if (common < 0) {
+            struct nk_sheet_text text;
+            if (nk_sheet_same_color(*mark, *wanted)) continue;
+            nk_sheet_color_text(w, *wanted, &text);
+            if (text.text[0] != '#') continue;
+        } else if (mark->r != common + 1 || mark->g != 171 || mark->a != 255) continue;
+        for (k = 0; k < count; ++k) if (nk_sheet_same_color(found[k], *wanted)) break;
+        if (k == count) {
+            if (count == DIFFERENT) continue;
+            found[count] = *wanted;
+            counts[count++] = 0;
+        }
+        counts[k]++;
+        if (best < 0 || counts[k] > counts[best]) best = k;
+    }
+    if (best < 0) return 0;
+    *color = found[best];
+    return counts[best];
+}
+/* A sheet on the classic look changes the colors that it is made of. */
+NK_INTERN void
+nk_sheet_find_common(struct nk_sheet_writer *w)
+{
+    struct nk_color table[NK_COLOR_COUNT];
+    struct nk_style marks;
+    int i;
+    nk_zero_struct(marks);
+    for (i = 0; i < NK_COLOR_COUNT; ++i) table[i] = nk_rgba(i + 1, 171, 205, 255);
+    nk_style_fill(&marks, table);
+    for (i = 0; i < NK_COLOR_COUNT; ++i) {
+        const enum nk_style_colors color = (enum nk_style_colors)i;
+        const char *name = nk_style_color_name(color);
+        struct nk_sheet_named *named = &w->named[w->named_count];
+        int k = 0;
+        table[i] = nk_style_table_color(color);
+        if (!nk_sheet_often(w, &marks, i, &named->color) ||
+            nk_sheet_same_color(named->color, table[i])) continue;
+        table[i] = named->color;
+        do named->name[k] = name[k]; while (name[k++]);
+        w->named_count++;
+    }
+    nk_style_fill(&w->now, table);
+}
+/* The first place of a color gives it a name: "slider.handle.hover" becomes
+ * "handle_hover". */
+NK_INTERN void
+nk_sheet_name_color(struct nk_sheet_writer *w, struct nk_color color)
+{
+    struct nk_sheet_named *named = &w->named[w->named_count];
+    struct nk_style_entry entry;
+    struct nk_style_value value;
+    int i, k, len = 0, number = 1;
+    nk_bool found = nk_false;
+    for (i = 0; !found && nk_style_get_entry(i, &entry); ++i) {
+        const struct nk_color *other;
+        if (entry.is_part) continue;
+        for (k = 0; !found && nk_style_entry_value(w->wanted, entry.name, k, &value); ++k) {
+            other = nk_style_value_color(&value);
+            found = other && nk_sheet_same_color(*other, color);
+        }
+    }
+    for (i = nk_strlen(entry.name), k = 0; i && k < 2; --i) k += entry.name[i - 1] == '.';
+    if (k == 2) ++i;
+    for (; entry.name[i] && len < NK_STYLE_NAME_SIZE - 5; ++i)
+        named->name[len++] = entry.name[i] == '.' ? '_' : entry.name[i];
+    named->name[len] = 0;
+    for (;;) {
+        const struct nk_style_word name = nk_sheet_text_word(named->name);
+        nk_bool taken = nk_style_word_is(name, "transparent");
+        for (k = 0; k < w->named_count; ++k)
+            if (nk_style_word_is(name, w->named[k].name)) taken = nk_true;
+        for (k = 0; k < w->base.color_count; ++k)
+            if (nk_sheet_same_word(name, w->base.colors[k].name)) taken = nk_true;
+        for (k = 0; k < NK_COLOR_COUNT; ++k)
+            if (nk_style_word_is(name, nk_style_color_name((enum nk_style_colors)k)))
+                taken = nk_true;
+        if (!taken) break;
+        named->name[len] = '_';
+        nk_itoa(named->name + len + 1, ++number);
+    }
+    named->color = color;
+    w->named_count++;
+}
+NK_INTERN void
+nk_sheet_write_colors(struct nk_sheet_writer *w)
+{
+    struct nk_text_writer *out = w->out;
+    int i, column = 0;
+    if (!w->named_count) return;
+    for (i = 0; i < w->named_count; ++i)
+        column = NK_MAX(column, nk_strlen(w->named[i].name) + 2);
+    nk_write_text(out, "\ncolors {\n");
+    for (i = 0; i < w->named_count; ++i) {
+        nk_sheet_write_blanks(out, 4);
+        nk_write_text(out, w->named[i].name);
+        nk_sheet_write_blanks(out, column - 1 - nk_strlen(w->named[i].name));
+        nk_style_write_color(out, w->named[i].color);
+        nk_write_char(out, '\n');
+    }
+    nk_write_text(out, "}\n");
+}
+
+/* ------------------------------------------------------------ whole sheets */
+
+NK_INTERN void
+nk_sheet_write_head(struct nk_text_writer *out, const char *name, const char *base)
+{
+    nk_write_text(out, "style \"");
+    for (; name && *name; ++name)
+        nk_write_char(out, *name == '"' || *name == '\n' ? '\'' : *name);
+    nk_write_text(out, "\"\nbase  ");
+    nk_write_text(out, base && *base ? base : "classic");
+    nk_write_char(out, '\n');
+}
+/* A color of the base that is taken from an element, as in "button.hover". */
+NK_INTERN nk_bool
+nk_sheet_uses_member(struct nk_sheet *sheet, struct nk_style_word word)
+{
+    struct nk_style_tint tint;
+    struct nk_style_word name;
+    struct nk_color color;
+    int i, k;
+    for (i = 0; i < NK_SHEET_COLORS; ++i) {
+        if (!word.len || !nk_style_read_tint(word.text, word.len, &tint)) return nk_false;
+        name.text = tint.color;
+        name.len = tint.color_len;
+        if (nk_style_read_color(name, &color)) return nk_false;
+        for (k = 0; k < name.len; ++k) if (name.text[k] == '.') return nk_true;
+        for (k = 0; k < sheet->color_count; ++k)
+            if (nk_sheet_same_word(sheet->colors[k].name, name)) break;
+        if (k == sheet->color_count) return nk_false;
+        word = sheet->colors[k].value;
+    }
+    return nk_false;
+}
+/* A line can also change a member that was all right before: it is like the other
+ * one in the base. Such members get lines of their own; that can move others, so it
+ * is repeated until nothing is wrong any more. */
+NK_INTERN void
+nk_sheet_settle(struct nk_sheet_writer *w)
+{
+    struct nk_sheet_block top;
+    struct nk_sheet_state before;
+    struct nk_style_value value, wanted;
+    int i, wrong;
+    nk_sheet_top(&top);
+    for (i = 0; i < NK_SHEET_MEMBERS; ++i) {
+        const struct nk_sheet_choice *choice = &w->base.members[i];
+        if (choice->rank && choice->like < 0 && nk_style_get_value(&w->now, i, &value) &&
+            nk_style_value_color(&value) && nk_sheet_uses_member(&w->base, choice->value))
+            w->forced[i] = 1;
+    }
+    do {
+        wrong = 0;
+        nk_sheet_begin_try(w, &before);
+        nk_sheet_write_parts(w, &top, "", 0);
+        for (i = 0; nk_style_get_value(&w->now, i, &value); ++i) {
+            nk_style_get_value(w->wanted, i, &wanted);
+            if (nk_sheet_is_image(&wanted) || nk_sheet_same_value(w, &value, &wanted) ||
+                w->forced[i]) continue;
+            w->forced[i] = 1;
+            ++wrong;
+        }
+        nk_sheet_end_try(w, &before);
+    } while (wrong);
+}
+/* Everything but the values of programs. */
+NK_INTERN nk_bool
+nk_sheet_write_style(struct nk_sheet_writer *w, struct nk_text_writer *out,
+    struct nk_style *wanted, const char *name, const char *base,
+    const struct nk_style_bases *bases)
+{
+    struct nk_sheet_block top;
+    struct nk_text_writer head;
+    struct nk_color color;
+    char text[128];
+    int i;
+    nk_zero(w, sizeof(*w));
+    w->out = out;
+    w->wanted = wanted;
+    nk_write_begin(&head, text, sizeof(text));
+    nk_sheet_write_head(&head, "", base);
+    nk_write_end(&head);
+    if (!text[0] || !nk_sheet_load(&w->base, &w->now, text, head.len, bases, 0)) return nk_false;
+    for (i = 0; i < NK_SHEET_MEMBERS; ++i)
+        if (w->base.members[i].rank && w->base.members[i].like >= 0)
+            w->liked[w->liked_count++] = i;
+    if (!w->base.color_count && w->base.layer_count == 1 &&
+        (!base || !*base || nk_style_word_is(nk_sheet_text_word(base), "classic"))) nk_sheet_find_common(w);
+    while (w->named_count < NK_SHEET_NAMED &&
+        nk_sheet_often(w, 0, -1, &color) >= NK_SHEET_OFTEN) nk_sheet_name_color(w, color);
+    nk_sheet_settle(w);
+    nk_sheet_write_head(out, name, base);
+    nk_sheet_write_colors(w);
+    nk_sheet_top(&top);
+    nk_sheet_write_parts(w, &top, "", 0);
+    return nk_true;
+}
+/* One value of a program, with the name of its color if it has one. */
+NK_INTERN void
+nk_sheet_write_own_value(struct nk_sheet_writer *w, struct nk_style_word name,
+    struct nk_style_word value, int column)
+{
+    struct nk_color color;
+    struct nk_sheet_text text;
+    nk_sheet_write_blanks(w->out, 4);
+    nk_sheet_write_word(w->out, name);
+    nk_sheet_write_blanks(w->out, column - name.len);
+    if (nk_style_read_color(value, &color)) {
+        nk_sheet_color_text(w, color, &text);
+        nk_write_text(w->out, text.text);
+    } else nk_sheet_write_word(w->out, value);
+    nk_write_char(w->out, '\n');
+}
+NK_INTERN void
+nk_sheet_open_own(struct nk_text_writer *out, struct nk_style_word owner, nk_bool is_module)
+{
+    nk_write_text(out, is_module ? "\nmodule " : "\nprogram ");
+    nk_sheet_write_word(out, owner);
+    nk_write_text(out, " {\n");
+}
+/* "space.axis_x" is the owner "space" and the name "axis_x". */
+NK_INTERN nk_bool
+nk_sheet_split_own(struct nk_style_word word, struct nk_style_word *owner,
+    struct nk_style_word *name)
+{
+    int i, dot = -1;
+    for (i = 0; i < word.len; ++i) if (word.text[i] == '.') dot = i;
+    if (dot <= 0 || dot + 1 == word.len) return nk_false;
+    owner->text = word.text;
+    owner->len = dot;
+    name->text = word.text + dot + 1;
+    name->len = word.len - dot - 1;
+    return nk_true;
+}
+
+/* A text of lines "owner.name value" between others: an old style, or what the
+ * context remembers. Known members are not among them. */
+struct nk_sheet_own_line {
+    const char *begin, *comments;   /* the ones above it, or its own begin */
+    struct nk_style_word owner, name, value;
+};
+NK_INTERN nk_bool
+nk_sheet_next_own(const char **at, const char *end, struct nk_sheet_own_line *line)
+{
+    const char *comments = 0;
+    while (*at < end) {
+        struct nk_style_value value;
+        struct nk_style_word word;
+        const char *begin = *at, *from, *line_end = *at;
+        while (line_end < end && *line_end != '\n') ++line_end;
+        from = begin;
+        word = nk_style_next_word(&from, line_end);
+        *at = line_end < end ? line_end + 1 : end;
+        if (!word.len) {
+            comments = 0; /* those above belong to something else */
+            continue;
+        }
+        if (word.text[0] == '#') {
+            if (!comments) comments = begin;
+            continue;
+        }
+        if (nk_sheet_split_own(word, &line->owner, &line->name) &&
+            nk_style_find_member(0, word.text, word.len, &value) < 0) {
+            line->begin = begin;
+            line->comments = comments ? comments : begin;
+            while (from < line_end && nk_is_blank(*from)) ++from;
+            while (line_end > from && nk_is_blank(line_end[-1])) --line_end;
+            line->value.text = from;
+            line->value.len = (int)(line_end - from);
+            if (line->value.len) return nk_true;
+        }
+        comments = 0;
+    }
+    return nk_false;
+}
+NK_INTERN void
+nk_sheet_write_comments(struct nk_text_writer *out, const char *at, const char *end, int indent)
+{
+    while (at < end) {
+        while (at < end && nk_is_blank(*at)) ++at;
+        while (at < end && *at == '#') ++at;
+        if (at == end) return;
+        nk_sheet_write_blanks(out, indent);
+        nk_write_text(out, "//");
+        while (at < end && *at != '\n') {
+            if (*at != '\r') nk_write_char(out, *at);
+            ++at;
+        }
+        nk_write_char(out, '\n');
+    }
+}
+NK_INTERN void
+nk_sheet_write_own(struct nk_sheet_writer *w, const struct nk_context *ctx,
+    const char *text, nk_size len)
+{
+    const char *at = text, *end = text + len;
+    struct nk_sheet_own_line first, line;
+    while (nk_sheet_next_own(&at, end, &first)) {
+        const char *before = text, *all = text;
+        const struct nk_style_own *own;
+        nk_bool is_module = nk_false, had = nk_false;
+        int column = 0, i;
+        while (nk_sheet_next_own(&before, end, &line) && line.begin < first.begin)
+            if (nk_sheet_same_word(line.owner, first.owner)) had = nk_true;
+        if (had) continue; /* its block is written already */
+        for (i = 0; ctx && (own = nk_style_get_own(ctx, i)) != 0; ++i)
+            if (nk_style_word_is(first.owner, own->name)) is_module = own->is_module;
+        while (nk_sheet_next_own(&all, end, &line))
+            if (nk_sheet_same_word(line.owner, first.owner))
+                column = NK_MAX(column, line.name.len + 2);
+        nk_sheet_open_own(w->out, first.owner, is_module);
+        all = text;
+        while (nk_sheet_next_own(&all, end, &line)) {
+            if (!nk_sheet_same_word(line.owner, first.owner)) continue;
+            if (line.comments < line.begin) {
+                if (line.begin != first.begin) nk_write_char(w->out, '\n');
+                nk_sheet_write_comments(w->out, line.comments, line.begin, 4);
+            }
+            nk_sheet_write_own_value(w, line.name, line.value, column);
+        }
+        nk_write_text(w->out, "}\n");
+    }
+}
+/* What is said about a program in the base, as it stands there. */
+NK_INTERN nk_bool
+nk_sheet_base_own(const struct nk_sheet *base, const struct nk_sheet_own_line *line,
+    struct nk_style_word *value)
+{
+    static const char *const blocks[] = {"program ", "module "};
+    char name[2 * NK_STYLE_NAME_SIZE];
+    struct nk_text_writer out;
+    int i, k;
+    for (i = 0; i < base->layer_count; ++i) for (k = 0; k < 2; ++k) {
+        nk_write_begin(&out, name, sizeof(name));
+        nk_write_text(&out, blocks[k]);
+        nk_sheet_write_word(&out, line->owner);
+        nk_write_char(&out, '.');
+        nk_sheet_write_word(&out, line->name);
+        if (nk_write_end(&out) < sizeof(name) && nk_style_sheet_get(base->layers[i].text,
+            base->layers[i].len, name, &value->text, &value->len)) return nk_true;
+    }
+    return nk_false;
+}
+NK_INTERN nk_bool
+nk_sheet_find_own(const char *text, nk_size len, const struct nk_sheet_own_line *wanted,
+    struct nk_sheet_own_line *line)
+{
+    const char *at = text;
+    while (nk_sheet_next_own(&at, text + len, line))
+        if (nk_sheet_same_word(line->owner, wanted->owner) &&
+            nk_sheet_same_word(line->name, wanted->name)) return nk_true;
+    return nk_false;
+}
+NK_INTERN void
+nk_sheet_add_own(struct nk_context *ctx, const struct nk_sheet_own_line *line)
+{
+    nk_style_add_own(ctx, line->owner, line->name, line->value);
+}
+/* The values of programs that the base does not give already. What the base has and
+ * the present style has not gets its standard value. */
+NK_INTERN void
+nk_sheet_write_own_changes(struct nk_sheet_writer *w, struct nk_context *ctx,
+    const char *base, const struct nk_style_bases *bases)
+{
+    const struct nk_str now = ctx->own.text;
+    struct nk_str below;
+    struct nk_sheet_own_line line, other;
+    struct nk_text_writer out;
+    struct nk_style unused;
+    const char *all = nk_str_get_const(&now), *at, *known;
+    const nk_size len = (nk_size)nk_str_len_char(&now);
+    nk_size known_len;
+    char head[128];
+
+    /* the context keeps one text at a time: first that of the base ... */
+    nk_str_init(&ctx->own.text, &now.buffer.pool, NK_STYLE_OWN_MEMORY);
+    nk_write_begin(&out, head, sizeof(head));
+    nk_sheet_write_head(&out, "", base);
+    nk_write_end(&out);
+    nk_sheet_load_all(&w->base, ctx, &unused, head, out.len, bases, 0);
+    below = ctx->own.text;
+    known = nk_str_get_const(&below);
+    known_len = (nk_size)nk_str_len_char(&below);
+
+    /* ... then the lines to write */
+    nk_str_init(&ctx->own.text, &now.buffer.pool, NK_STYLE_OWN_MEMORY);
+    for (at = all; all && nk_sheet_next_own(&at, all + len, &line);) {
+        struct nk_style_word value;
+        if (known && nk_sheet_find_own(known, known_len, &line, &other) &&
+            nk_sheet_same_word(line.value, other.value) &&
+            !(nk_sheet_base_own(&w->base, &line, &value) &&
+                nk_sheet_uses_member(&w->base, value))) continue;
+        nk_sheet_add_own(ctx, &line);
+    }
+    for (at = known; known && nk_sheet_next_own(&at, known + known_len, &line);) {
+        const struct nk_style_own_value *own = nk_style_find_own(ctx, line.owner, line.name);
+        if (!own || (all && nk_sheet_find_own(all, len, &line, &other))) continue;
+        line.value = nk_sheet_text_word(own->standard);
+        nk_sheet_add_own(ctx, &line);
+    }
+    all = nk_str_get_const(&ctx->own.text);
+    if (all) nk_sheet_write_own(w, ctx, all, (nk_size)nk_str_len_char(&ctx->own.text));
+    nk_str_free(&ctx->own.text);
+    nk_str_free(&below);
+    ctx->own.text = now;
+}
+NK_API nk_size
+nk_style_save_sheet(struct nk_context *ctx, const char *name, const char *base,
+    const struct nk_style_bases *bases, char *text, nk_size size)
+{
+    struct nk_sheet_writer w;
+    struct nk_text_writer out;
+    NK_ASSERT(ctx);
+    if (!ctx) return 0;
+    nk_write_begin(&out, text, size);
+    if (!nk_sheet_write_style(&w, &out, &ctx->style, name, base, bases)) return 0;
+    if (ctx->own.has_memory) nk_sheet_write_own_changes(&w, ctx, base, bases);
+    return nk_write_end(&out);
+}
+NK_API nk_size
+nk_style_convert(const char *old_text, nk_size len, const char *name, const char *base,
+    const struct nk_style_bases *bases, char *text, nk_size size)
+{
+    struct nk_sheet_writer w;
+    struct nk_text_writer out;
+    struct nk_style wanted;
+    const char *at = old_text, *end = old_text + len, *start;
+    int skipped;
+    if (!old_text) return 0;
+    nk_zero_struct(wanted);
+    nk_style_fill(&wanted, 0);
+    if (!nk_style_read_old(&wanted, old_text, end, 0)) return 0;
+    nk_style_is_old(&at, end, &skipped);
+    while (at < end && *at != '\n') ++at;
+    if (at < end) ++at;
+    nk_write_begin(&out, text, size);
+    for (start = at; at < end && *at == '#';) { /* what the file says about itself */
+        while (at < end && *at != '\n') ++at;
+        if (at < end) ++at;
+    }
+    nk_sheet_write_comments(&out, start, at, 0);
+    if (!nk_sheet_write_style(&w, &out, &wanted, name, base, bases)) return 0;
+    nk_sheet_write_own(&w, 0, at, (nk_size)(end - at));
+    return nk_write_end(&out);
+}
+/* What stands at the beginning of the styles that come with the library. */
+NK_GLOBAL const char nk_sheet_help[] =
+    "// A style has only what differs from its base; all of it is explained in\n"
+    "// resource/styles/README.md.\n"
+    "//\n"
+    "// background, text and selected are for all states at once. A single one is\n"
+    "// changed by normal, hover, active or text_normal, text_hover, text_active.\n"
+    "// Groups set several parts at once: scrollbars (both of them), buttons (all of\n"
+    "// a part), panels (popup, combo, contextual, menu, group and tooltip).\n";
+
+NK_API nk_size
+nk_style_classic_sheet(char *text, nk_size size)
+{
+    struct nk_text_writer out;
+    int i;
+    nk_write_begin(&out, text, size);
+    nk_write_text(&out, "// The look that is built into the library. Everything is painted with these\n"
+        "// colors: change one of them, and all of its places follow.\n//\n");
+    nk_write_text(&out, nk_sheet_help);
+    nk_sheet_write_head(&out, "Classic", 0);
+    nk_write_text(&out, "\ncolors {\n");
+    for (i = 0; i < NK_COLOR_COUNT; ++i) {
+        const enum nk_style_colors color = (enum nk_style_colors)i;
+        const char *name = nk_style_color_name(color);
+        nk_sheet_write_blanks(&out, 4);
+        nk_write_text(&out, name);
+        nk_sheet_write_blanks(&out, 24 - nk_strlen(name));
+        nk_style_write_color(&out, nk_style_table_color(color));
+        nk_write_char(&out, '\n');
+    }
+    nk_write_text(&out, "}\n");
+    return nk_write_end(&out);
+}
+
+
+/* ===============================================================
+ *
+ *                          VALUES OF PROGRAMS
+ *
+ * What the last sheet has said about them is kept as text, because a module may
+ * ask for its values long after that. Every line is "owner.name value", with
+ * colors as #rrggbb.
+ * ===============================================================*/
+NK_INTERN nk_bool
+nk_style_is_owner(struct nk_style_word line, struct nk_style_word owner)
+{
+    if (line.len <= owner.len || line.text[owner.len] != '.') return nk_false;
+    line.len = owner.len;
+    return nk_sheet_same_word(line, owner);
+}
+/* Takes the next line of the kept text apart. */
+NK_INTERN nk_bool
+nk_style_next_own(const struct nk_str *text, int *at, struct nk_style_word *name,
+    struct nk_style_word *value)
+{
+    const char *kept = nk_str_get_const(text);
+    const int len = nk_str_len_char(text);
+    if (!kept || *at >= len) return nk_false;
+    name->text = kept + *at;
+    for (name->len = 0; kept[*at] != ' '; ++*at) name->len++;
+    value->text = kept + ++*at;
+    for (value->len = 0; kept[*at] != '\n'; ++*at) value->len++;
+    ++*at;
+    return nk_true;
+}
+/* What was said first counts: the upper layers of a sheet come first. */
+NK_LIB void
+nk_style_add_own(struct nk_context *ctx, struct nk_style_word owner,
+    struct nk_style_word name, struct nk_style_word value)
+{
+    struct nk_str *text = &ctx->own.text;
+    struct nk_style_word old, unused;
+    int at = 0, before;
+    if (!ctx->own.has_memory) return;
+    while (nk_style_next_own(text, &at, &old, &unused)) {
+        if (!nk_style_is_owner(old, owner)) continue;
+        old.text += owner.len + 1;
+        old.len -= owner.len + 1;
+        if (nk_sheet_same_word(old, name)) return;
+    }
+    before = nk_str_len_char(text);
+    if (!nk_str_append_text_char(text, owner.text, owner.len) ||
+        !nk_str_append_text_char(text, ".", 1) ||
+        !nk_str_append_text_char(text, name.text, name.len) ||
+        !nk_str_append_text_char(text, " ", 1) ||
+        !nk_str_append_text_char(text, value.text, value.len) ||
+        !nk_str_append_text_char(text, "\n", 1)) /* no memory: no half lines */
+        nk_str_remove_chars(text, nk_str_len_char(text) - before);
+}
+NK_LIB void
+nk_style_forget_own(struct nk_context *ctx)
+{
+    if (ctx->own.has_memory) nk_str_clear(&ctx->own.text);
+}
+NK_LIB void
+nk_style_free_own(struct nk_context *ctx)
+{
+    if (ctx->own.has_memory) nk_str_free(&ctx->own.text);
+    nk_zero_struct(ctx->own);
+}
+NK_LIB const struct nk_style_own_value*
+nk_style_find_own(const struct nk_context *ctx, struct nk_style_word owner,
+    struct nk_style_word name)
+{
+    const struct nk_style_own_value *value;
+    int i;
+    if (!ctx) return 0;
+    for (i = 0; i < ctx->own.count; ++i) {
+        if (!nk_style_word_is(owner, ctx->own.known[i]->name)) continue;
+        for (value = ctx->own.known[i]->values; value->name; ++value)
+            if (nk_style_word_is(name, value->name)) return value;
+    }
+    return 0;
+}
+/* One value as it stands in a sheet; nk_false if it does not fit. */
+NK_LIB nk_bool
+nk_style_read_own(struct nk_sheet *sheet, struct nk_style *style,
+    enum nk_style_value_type type, struct nk_style_word text, void *data)
+{
+    const char *at = text.text, *end = text.text + text.len;
+    struct nk_style_value value;
+    struct nk_style_word word;
+    struct nk_vec2 pair;
+    if (type == NK_STYLE_VALUE_COLOR)
+        return nk_sheet_find_color(sheet, style, nk_sheet_next_value(&at, end), 0,
+            (struct nk_color*)data);
+    if (type == NK_STYLE_VALUE_PAIR) { /* one number stands for both */
+        if (!nk_style_read_number(nk_style_next_word(&at, end), &pair.x)) return nk_false;
+        pair.y = pair.x;
+        word = nk_style_next_word(&at, end);
+        if (word.len && !nk_style_read_number(word, &pair.y)) return nk_false;
+        *(struct nk_vec2*)data = pair;
+        return nk_true;
+    }
+    value.name[0] = 0;
+    value.type = type;
+    value.data = data;
+    return nk_style_read_value(&value, &at, end);
+}
+NK_INTERN void
+nk_style_know_own(struct nk_context *ctx, const struct nk_style_own *own)
+{
+    int i;
+    for (i = 0; i < ctx->own.count; ++i) if (ctx->own.known[i] == own) return;
+    NK_ASSERT(i < NK_STYLE_OWN_MAX);
+    if (i < NK_STYLE_OWN_MAX) ctx->own.known[ctx->own.count++] = own;
+}
+/* The standard value, then what the sheet says. */
+NK_INTERN void
+nk_style_present_own(struct nk_context *ctx, const struct nk_style_own *own,
+    const struct nk_style_own_value *value, void *data)
+{
+    const struct nk_style_word owner = nk_sheet_text_word(own->name);
+    struct nk_style_word name, text;
+    int at = 0;
+    const nk_bool fits = nk_style_read_own(0, &ctx->style, value->type,
+        nk_sheet_text_word(value->standard), data);
+    NK_ASSERT(fits); /* the standard value is written wrong */
+    NK_UNUSED(fits);
+    if (!ctx->own.has_memory) return;
+    while (nk_style_next_own(&ctx->own.text, &at, &name, &text)) {
+        if (!nk_style_is_owner(name, owner)) continue;
+        name.text += owner.len + 1;
+        name.len -= owner.len + 1;
+        if (!nk_style_word_is(name, value->name)) continue;
+        nk_style_read_own(0, &ctx->style, value->type, text, data);
+        return;
+    }
+}
+NK_API void
+nk_style_own(struct nk_context *ctx, const struct nk_style_own *own, void *values)
+{
+    const struct nk_style_own_value *value;
+    NK_ASSERT(ctx);
+    NK_ASSERT(own);
+    NK_ASSERT(values);
+    if (!ctx || !own || !values) return;
+    nk_style_know_own(ctx, own);
+    for (value = own->values; value->name; ++value)
+        nk_style_present_own(ctx, own, value, (nk_byte*)values + value->offset);
+}
+NK_API void
+nk_style_own_follow(struct nk_context *ctx, const struct nk_style_own *own,
+    void *values, void *last)
+{
+    const struct nk_style_own_value *value;
+    NK_ASSERT(ctx);
+    NK_ASSERT(own);
+    NK_ASSERT(values);
+    NK_ASSERT(last);
+    if (!ctx || !own || !values || !last) return;
+    nk_style_know_own(ctx, own);
+    for (value = own->values; value->name; ++value) {
+        nk_byte *present = (nk_byte*)values + value->offset;
+        nk_byte *before = (nk_byte*)last + value->offset;
+        const int size = value->type == NK_STYLE_VALUE_PAIR ? (int)sizeof(struct nk_vec2) :
+            value->type == NK_STYLE_VALUE_COLOR ? (int)sizeof(struct nk_color) : (int)sizeof(int);
+        int i;
+        for (i = 0; i < size && present[i] == before[i]; ++i);
+        nk_style_present_own(ctx, own, value, before);
+        if (i == size) NK_MEMCPY(present, before, (nk_size)size);
+    }
+}
+NK_API const struct nk_style_own*
+nk_style_get_own(const struct nk_context *ctx, int index)
+{
+    NK_ASSERT(ctx);
+    if (!ctx || index < 0 || index >= ctx->own.count) return 0;
+    return ctx->own.known[index];
+}
+/* Everything but the cursors and the font. */
+NK_LIB void
+nk_style_take_look(struct nk_style *style, const struct nk_style *look)
+{
+    const struct nk_style before = *style;
+    *style = *look;
+    style->font = before.font;
+    NK_MEMCPY((void*)style->cursors, before.cursors, sizeof(before.cursors));
+    style->cursor_active = before.cursor_active;
+    style->cursor_last = before.cursor_last;
+    style->cursor_visible = before.cursor_visible;
+}
+NK_API void
+nk_style_copy(struct nk_context *to, const struct nk_context *from)
+{
+    NK_ASSERT(to);
+    NK_ASSERT(from);
+    if (!to || !from || to == from) return;
+    nk_style_take_look(&to->style, &from->style);
+    to->style.font = from->style.font;
+    nk_style_forget_own(to);
+    if (to->own.has_memory && from->own.has_memory && nk_str_len_char(&from->own.text))
+        nk_str_append_text_char(&to->own.text, nk_str_get_const(&from->own.text),
+            nk_str_len_char(&from->own.text));
 }
 
 
@@ -22308,12 +25669,17 @@ NK_API void
 nk_style_load_all_cursors(struct nk_context *ctx, const struct nk_cursor *cursors)
 {
     int i = 0;
+    const struct nk_cursor *active;
     struct nk_style *style;
     NK_ASSERT(ctx);
     if (!ctx) return;
     style = &ctx->style;
-    for (i = 0; i < NK_CURSOR_COUNT; ++i)
+    active = style->cursor_active;
+    for (i = 0; i < NK_CURSOR_COUNT; ++i) {
+        /* the old ones may be gone after this: keep the shape, not the pointer */
+        if (active && active == style->cursors[i]) style->cursor_active = &cursors[i];
         style->cursors[i] = &cursors[i];
+    }
     style->cursor_visible = nk_true;
 }
 
@@ -22375,6 +25741,8 @@ nk_init_custom(struct nk_context *ctx, struct nk_buffer *cmds,
         /* create dynamic pool from buffer allocator */
         struct nk_allocator *alloc = &pool->pool;
         nk_pool_init(&ctx->pool, alloc, NK_POOL_DEFAULT_CAPACITY);
+        nk_str_init(&ctx->own.text, alloc, NK_STYLE_OWN_MEMORY);
+        ctx->own.has_memory = nk_true;
     }
     ctx->use_pool = nk_true;
     return 1;
@@ -22388,6 +25756,8 @@ nk_init(struct nk_context *ctx, const struct nk_allocator *alloc,
     nk_setup(ctx, font);
     nk_buffer_init(&ctx->memory, alloc, NK_DEFAULT_COMMAND_BUFFER_SIZE);
     nk_pool_init(&ctx->pool, alloc, NK_POOL_DEFAULT_CAPACITY);
+    nk_str_init(&ctx->own.text, alloc, NK_STYLE_OWN_MEMORY);
+    ctx->own.has_memory = nk_true;
     ctx->use_pool = nk_true;
     return 1;
 }
@@ -22430,6 +25800,7 @@ nk_free(struct nk_context *ctx)
     nk_buffer_free(&ctx->memory);
     if (ctx->use_pool)
         nk_pool_free(&ctx->pool);
+    nk_style_free_own(ctx);
 
     nk_zero(&ctx->input, sizeof(ctx->input));
     nk_zero(&ctx->style, sizeof(ctx->style));
@@ -23658,11 +27029,11 @@ NK_LIB nk_bool
 nk_focus_leaves(struct nk_context *ctx)
 {
     struct nk_focus *f = &ctx->focus;
-    if (!f->here) return nk_false;
-    if (f->cancel && f->shown) {
-        f->cancel = nk_false;
+    if (f->cancel && nk_focus_root(ctx->current) == ctx->active) {
+        f->cancel = nk_false; /* also if the mouse or the program has chosen it */
         return nk_true;
     }
+    if (!f->here) return nk_false;
     return f->move != NK_FOCUS_STAY;
 }
 /* Whether the menu of the right mouse button was asked for in this area. */
@@ -23769,6 +27140,40 @@ nk_hotkey_end(struct nk_context *ctx)
     NK_MEMCPY(f->old_hotkeys, f->hotkeys, sizeof(f->hotkeys));
     f->old_hotkey_count = f->hotkey_count;
     f->hotkey_count = 0;
+}
+
+
+/* ===============================================================
+ *
+ *                             CANCEL
+ *
+ * One press does one thing: whoever takes it clears the wish. Fields, lists and
+ * menus take it by themselves while they are built, everything else asks here.
+ * ===============================================================*/
+NK_INTERN nk_bool
+nk_cancel_is_covered(const struct nk_context *ctx, const struct nk_window *win)
+{
+    const struct nk_popup_state *popup = &win->popup;
+    if (win->focus.adjust) return nk_true;
+    return popup->win && popup->active && popup->type != NK_PANEL_TOOLTIP &&
+        popup->win->seq + 1 >= ctx->seq;
+}
+NK_API nk_bool
+nk_cancel(struct nk_context *ctx)
+{
+    const struct nk_window *win, *root;
+    NK_ASSERT(ctx);
+    if (!ctx || !ctx->focus.cancel) return nk_false;
+    if (ctx->is_typing) return nk_false; /* the field comes first */
+    win = ctx->current ? ctx->current : ctx->active;
+    if (win) {
+        for (root = win; root->parent;) root = root->parent;
+        if (root != ctx->active) return nk_false;
+        if (ctx->current && (win->flags | root->flags) & NK_WINDOW_NO_CANCEL) return nk_false;
+        if (nk_cancel_is_covered(ctx, win)) return nk_false;
+    }
+    ctx->focus.cancel = nk_false;
+    return nk_true;
 }
 
 
@@ -24119,7 +27524,8 @@ nk_panel_focus_header(struct nk_context *ctx, struct nk_window *win)
             nk_item_data(ctx, "#minimize", 9), layout->minimize_button, win->bounds);
     if (layout->close_button.w > 0)
         win->focus.close = nk_focus_fixed_item(ctx,
-            nk_item_data(ctx, "#close", 6), layout->close_button, win->bounds);
+            nk_item_data(ctx, "#close", 6), layout->close_button, win->bounds) ||
+            (layout->type == NK_PANEL_POPUP && nk_cancel(ctx));
 }
 /* What is typed into or open: is it still there? */
 NK_INTERN void
@@ -24640,7 +28046,7 @@ nk_begin_titled(struct nk_context *ctx, const char *name, const char *title,
             ctx->active = win;
     } else {
         /* update window */
-        win->flags &= ~(nk_flags)(NK_WINDOW_PRIVATE-1);
+        win->flags &= ~((nk_flags)(NK_WINDOW_PRIVATE-1) | NK_WINDOW_NO_CANCEL);
         win->flags |= flags;
         if (!(win->flags & (NK_WINDOW_MOVABLE | NK_WINDOW_SCALABLE)))
             win->bounds = bounds;
@@ -26194,6 +29600,23 @@ nk_layout_reset_min_row_height(struct nk_context *ctx)
     layout->row.min_height = ctx->style.font->height;
     layout->row.min_height += ctx->style.text.padding.y*2;
     layout->row.min_height += ctx->style.window.min_row_height_padding*2;
+}
+NK_API float
+nk_layout_free_height(const struct nk_context *ctx, int rows, float height)
+{
+    const struct nk_panel *layout;
+    float space, rest;
+    NK_ASSERT(ctx);
+    NK_ASSERT(ctx->current);
+    NK_ASSERT(ctx->current->layout);
+    if (!ctx || !ctx->current || !ctx->current->layout) return 0;
+
+    layout = ctx->current->layout;
+    space = ctx->style.window.spacing.y; /* each row has it under it */
+    if (height <= 0) height = layout->row.min_height;
+    rest = layout->bounds.y + layout->bounds.h - (layout->at_y + layout->row.height);
+    rest -= space + (float)NK_MAX(rows, 0) * (height + space);
+    return NK_MAX(rest, 0);
 }
 NK_LIB float
 nk_layout_row_calculate_usable_space(const struct nk_style *style, enum nk_panel_type type,
@@ -37058,7 +40481,8 @@ nk_dock_get_window(const struct nk_context *ctx, const struct nk_dock *dock,
     while ((i = nk_dock_next_float(dock, stack)) != NK_DOCK_NONE) {
         stack = dock->floats[i].stack;
         win = nk_dock_float_window(ctx, dock, i);
-        if (!win || win->seq != ctx->seq || index--) continue;
+        /* without a surface it was still built inside of the area */
+        if (!win || !win->surface || win->seq != ctx->seq || index--) continue;
         window->surface = win->surface;
         window->bounds = win->bounds;
         window->title = nk_dock_float_caption(dock, i);
@@ -38330,6 +41754,7 @@ nk_dock_begin(struct nk_context *ctx, struct nk_dock *dock, const char *name,
     dock->area.h = NK_MAX(area.h, 0);
     dock->current = NK_DOCK_NONE;
     dock->turns_text = ctx->turns_text;
+    if (!dock->windows) dock->put_aside = nk_false; /* it is shown inside of the area */
 #ifdef NK_INCLUDE_VERTEX_BUFFER_OUTPUT
     if (ctx->style.font && ctx->style.font->query) dock->turns_text = nk_true;
 #endif

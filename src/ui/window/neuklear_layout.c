@@ -40,6 +40,23 @@ nk_layout_reset_min_row_height(struct nk_context *ctx)
     layout->row.min_height += ctx->style.text.padding.y*2;
     layout->row.min_height += ctx->style.window.min_row_height_padding*2;
 }
+NK_API float
+nk_layout_free_height(const struct nk_context *ctx, int rows, float height)
+{
+    const struct nk_panel *layout;
+    float space, rest;
+    NK_ASSERT(ctx);
+    NK_ASSERT(ctx->current);
+    NK_ASSERT(ctx->current->layout);
+    if (!ctx || !ctx->current || !ctx->current->layout) return 0;
+
+    layout = ctx->current->layout;
+    space = ctx->style.window.spacing.y; /* each row has it under it */
+    if (height <= 0) height = layout->row.min_height;
+    rest = layout->bounds.y + layout->bounds.h - (layout->at_y + layout->row.height);
+    rest -= space + (float)NK_MAX(rows, 0) * (height + space);
+    return NK_MAX(rest, 0);
+}
 NK_LIB float
 nk_layout_row_calculate_usable_space(const struct nk_style *style, enum nk_panel_type type,
     float total_space, int columns)

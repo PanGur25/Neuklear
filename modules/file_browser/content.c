@@ -1,7 +1,4 @@
 /* The content of the folder: as a table or as big symbols. */
-#define NKFB_LIST_ROW 24
-#define NKFB_TILE_WIDTH 116.0f
-#define NKFB_TILE_HEIGHT 104
 #define NKFB_COLUMN_COUNT 4
 
 /* Where the columns begin; a column without width is not shown. */
@@ -32,7 +29,7 @@ nkfb_content_heading(struct nk_context *ctx, struct nk_file_browser *b,
     struct nk_command_buffer *out = nk_window_get_canvas(ctx);
     struct nkfb_folder *f = &b->folder;
     int i;
-    nk_fill_rect(out, nk_layout_space_rect_to_screen(ctx, place), 0, nkfb_look_window);
+    nk_fill_rect(out, nk_layout_space_rect_to_screen(ctx, place), 0, nkfb_look.window);
     for (i = 0; i < NKFB_COLUMN_COUNT; ++i) {
         struct nk_rect r;
         struct nkfb_touch t;
@@ -41,16 +38,16 @@ nkfb_content_heading(struct nk_context *ctx, struct nk_file_browser *b,
             columns->w[i], place.h));
         t = nkfb_touch_next(ctx, &r, titles[i]);
         if (!t.visible) continue;
-        if (t.hover) nk_fill_rect(out, r, 0, nkfb_look_hover);
+        if (t.hover) nk_fill_rect(out, r, 0, nkfb_look.hover);
         if (i) nk_stroke_line(out, r.x + 0.5f, r.y + 5, r.x + 0.5f,
-            r.y + r.h - 5, 1, nkfb_look_button);
+            r.y + r.h - 5, 1, nkfb_look.button);
         nkfb_draw_label(ctx, nk_rect(r.x + 10, r.y, r.w - 36, r.h), titles[i],
             i == NKFB_COLUMN_COUNT - 1 ? NK_TEXT_ALIGN_RIGHT : NK_TEXT_ALIGN_LEFT,
-            nkfb_look_text);
+            nkfb_look.text);
         if (f->order == orders[i]) {
             const float x = r.x + r.w - 15, y = r.y + r.h / 2;
             const float d = f->backwards ? 3.0f : -3.0f;
-            nk_fill_triangle(out, x - 5, y - d, x + 5, y - d, x, y + d, nkfb_look_dim);
+            nk_fill_triangle(out, x - 5, y - d, x + 5, y - d, x, y + d, nkfb_look.dim);
         }
         if (t.clicked) {
             f->backwards = f->order == orders[i] && !f->backwards;
@@ -77,26 +74,26 @@ nkfb_content_row(struct nk_context *ctx, struct nk_file_browser *b, int index,
 {
     struct nk_command_buffer *out = nk_window_get_canvas(ctx);
     const struct nkfb_entry *e = b->folder.shown[index];
-    const struct nkfb_file_kind_look *look = &nkfb_file_kinds[e->kind];
     const int chosen = index == b->selected;
-    const struct nk_color dim = chosen ? nkfb_look_text : nkfb_look_dim;
+    const struct nk_color dim = chosen ? nkfb_look.text : nkfb_look.dim;
     char text[64];
     struct nk_rect r, cell;
     struct nkfb_touch t;
-    nk_layout_row_dynamic(ctx, NKFB_LIST_ROW, 1);
+    nk_layout_row_dynamic(ctx, nkfb_look.row_height, 1);
     t = nkfb_touch_next(ctx, &r, e->name);
     if (!t.visible) return 0;
     cell = r;
-    if (chosen) nk_fill_rect(out, r, NKFB_LOOK_ROUND, nkfb_look_accent);
-    else if (t.hover) nk_fill_rect(out, r, 0, nkfb_look_hover);
-    nkfb_draw_icon(out, look->icon, nk_rect(r.x + 9, r.y + 3, 18, 18), look->color);
+    if (chosen) nk_fill_rect(out, r, nkfb_look.rounding, nkfb_look.accent);
+    else if (t.hover) nk_fill_rect(out, r, 0, nkfb_look.hover);
+    nkfb_draw_kind(out, e->kind, nk_rect(r.x + 9, r.y + 3, 18, 18));
     nkfb_draw_label(ctx, nk_rect(r.x + 34, r.y, columns->w[0] - 42, r.h), e->name,
-        NK_TEXT_ALIGN_LEFT, nkfb_look_text);
+        NK_TEXT_ALIGN_LEFT, nkfb_look.text);
     cell.x = r.x + columns->x[1] + 10; cell.w = columns->w[1] - 16;
     nkfb_entry_date_text(text, e);
     nkfb_draw_label(ctx, cell, text, NK_TEXT_ALIGN_LEFT, dim);
     cell.x = r.x + columns->x[2] + 10; cell.w = columns->w[2] - 16;
-    nkfb_entry_kind_text(text, sizeof(text), e);
+    if (e->kind) nk_file_kind_text(text, sizeof(text), e->kind, e->name);
+    else strcpy(text, "Folder");
     nkfb_draw_label(ctx, cell, text, NK_TEXT_ALIGN_LEFT, dim);
     cell.x = r.x + columns->x[3] + 10; cell.w = columns->w[3] - 20;
     nkfb_entry_size_text(text, e);
@@ -109,16 +106,15 @@ nkfb_content_tile(struct nk_context *ctx, struct nk_file_browser *b, int index)
 {
     struct nk_command_buffer *out = nk_window_get_canvas(ctx);
     const struct nkfb_entry *e = b->folder.shown[index];
-    const struct nkfb_file_kind_look *look = &nkfb_file_kinds[e->kind];
     struct nk_rect r;
     const struct nkfb_touch t = nkfb_touch_next(ctx, &r, e->name);
     if (!t.visible) return 0;
     r = nk_rect(r.x + 4, r.y + 4, r.w - 8, r.h - 8);
-    if (index == b->selected) nk_fill_rect(out, r, NKFB_LOOK_ROUND, nkfb_look_accent);
-    else if (t.hover) nk_fill_rect(out, r, NKFB_LOOK_ROUND, nkfb_look_hover);
-    nkfb_draw_icon(out, look->icon, nk_rect(r.x, r.y + 8, r.w, 52), look->color);
+    if (index == b->selected) nk_fill_rect(out, r, nkfb_look.rounding, nkfb_look.accent);
+    else if (t.hover) nk_fill_rect(out, r, nkfb_look.rounding, nkfb_look.hover);
+    nkfb_draw_kind(out, e->kind, nk_rect(r.x, r.y + 8, r.w, 52));
     nkfb_draw_label(ctx, nk_rect(r.x + 6, r.y + r.h - 28, r.w - 12, 22), e->name,
-        NK_TEXT_ALIGN_CENTERED, nkfb_look_text);
+        NK_TEXT_ALIGN_CENTERED, nkfb_look.text);
     return nkfb_content_touched(b, index, &t);
 }
 
@@ -143,7 +139,7 @@ nkfb_content_draw(struct nk_context *ctx, struct nk_file_browser *b, struct nk_r
     const struct nkfb_columns columns = nkfb_content_columns(width);
     /* every folder and view scrolls for itself */
     const char *id = b->tiles ? "Tiles" : "List";
-    const int row_height = b->tiles ? NKFB_TILE_HEIGHT : NKFB_LIST_ROW;
+    const int row_height = (int)(b->tiles ? nkfb_look.tile_size.y : nkfb_look.row_height);
     struct nk_list_view view;
     struct nk_rect area;
     int rows, i, k;
@@ -152,28 +148,28 @@ nkfb_content_draw(struct nk_context *ctx, struct nk_file_browser *b, struct nk_r
         nkfb_content_heading(ctx, b, nk_rect(place.x, place.y, place.w, 28), &columns);
         place.y += 28; place.h -= 28;
     }
-    b->columns = b->tiles ? NK_MAX((int)(width / NKFB_TILE_WIDTH), 1) : 1;
+    b->columns = b->tiles ? NK_MAX((int)(width / nkfb_look.tile_size.x), 1) : 1;
     rows = (b->folder.shown_count + b->columns - 1) / b->columns;
     if (b->show_selected && b->selected >= 0)
         nkfb_content_scroll(ctx, id, b->selected / b->columns, row_height, (int)place.h);
     b->show_selected = 0;
 
     nk_style_push_style_item(ctx, &ctx->style.window.fixed_background,
-        nk_style_item_color(nkfb_look_row));
+        nk_style_item_color(nkfb_look.row));
     area = nk_layout_space_rect_to_screen(ctx, place);
     nk_layout_space_push(ctx, place);
     if (nk_list_view_begin(ctx, &view, id, 0, row_height, rows)) {
         if (!b->tiles) /* the stripes go on below the last row */
-            for (i = 0; i * NKFB_LIST_ROW < place.h; ++i) if ((view.begin + i) & 1)
+            for (i = 0; i * nkfb_look.row_height < place.h; ++i) if ((view.begin + i) & 1)
                 nk_fill_rect(out, nk_rect(area.x, area.y +
-                    (float)(i * NKFB_LIST_ROW), width, NKFB_LIST_ROW), 0, nkfb_look_row_odd);
+                    (float)(i * nkfb_look.row_height), width, nkfb_look.row_height), 0, nkfb_look.row_odd);
         /* one more: the last one is seen in part */
         for (i = view.begin; i <= view.end && i < rows; ++i) {
             if (!b->tiles) {
                 if (nkfb_content_row(ctx, b, i, &columns)) break;
                 continue;
             }
-            nk_layout_row_dynamic(ctx, NKFB_TILE_HEIGHT, b->columns);
+            nk_layout_row_dynamic(ctx, nkfb_look.tile_size.y, b->columns);
             for (k = i * b->columns; k < (i + 1) * b->columns &&
                 k < b->folder.shown_count; ++k)
                 if (nkfb_content_tile(ctx, b, k)) goto finish;
@@ -184,5 +180,5 @@ finish:
     nk_style_pop_style_item(ctx);
     if (!b->folder.shown_count) nkfb_draw_label(ctx, area, b->folder.count ?
         "Nothing fits the search" : "This folder is empty",
-        NK_TEXT_ALIGN_CENTERED, nkfb_look_dim);
+        NK_TEXT_ALIGN_CENTERED, nkfb_look.dim);
 }

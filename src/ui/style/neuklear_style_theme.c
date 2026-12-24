@@ -341,6 +341,7 @@ nk_style_set_theme(struct nk_context *ctx, enum nk_theme theme)
     default: break;
     }
     nk_style_from_table(ctx, table);
+    if (ctx) nk_style_forget_own(ctx);
 }
 NK_API const char*
 nk_style_get_theme_name(enum nk_theme theme)

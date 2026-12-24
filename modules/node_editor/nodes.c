@@ -31,6 +31,26 @@ nkne_find_link(struct nk_node_editor *editor, int to_id, int to_slot)
     return 0;
 }
 
+#define NKNE_VALUE(type, name, standard) \
+    {#name, type, NK_OFFSETOF(struct nk_node_editor_style, name), standard}
+static const struct nk_style_own_value nkne_style_values[] = {
+    NKNE_VALUE(NK_STYLE_VALUE_COLOR, background, "darker(window.background, 11%)"),
+    NKNE_VALUE(NK_STYLE_VALUE_COLOR, grid, "#0000003c"),
+    NKNE_VALUE(NK_STYLE_VALUE_COLOR, selected_node_border, "#ff821e"),
+    NKNE_VALUE(NK_STYLE_VALUE_COLOR, node_border, "#64646400"),
+    NKNE_VALUE(NK_STYLE_VALUE_COLOR, selection, "#ff202040"),
+    NKNE_VALUE(NK_STYLE_VALUE_COLOR, selection_border, "#ff2020"),
+    NKNE_VALUE(NK_STYLE_VALUE_COLOR, slot, "#808080"),
+    NKNE_VALUE(NK_STYLE_VALUE_COLOR, focus_border, "#4080ff"),
+    NKNE_VALUE(NK_STYLE_VALUE_NUMBER, line_thickness, "5"),
+    NKNE_VALUE(NK_STYLE_VALUE_NUMBER, rounding, "3"),
+    NKNE_VALUE(NK_STYLE_VALUE_NUMBER, selected_border_thickness, "6"),
+    NKNE_VALUE(NK_STYLE_VALUE_NUMBER, border_thickness, "6"),
+    NKNE_VALUE(NK_STYLE_VALUE_NUMBER, slot_radius, "8"),
+    {0, NK_STYLE_VALUE_NONE, 0, 0}
+};
+static const struct nk_style_own nkne_style_own = {"node_editor", nk_true, nkne_style_values};
+
 NK_API void
 nk_node_editor_init(struct nk_node_editor *editor)
 {
@@ -63,6 +83,7 @@ nk_node_editor_init(struct nk_node_editor *editor)
     style->allow_box = nk_true;
     style->show_minimap = nk_true;
     style->names_on_hover = nk_true;
+    editor->last_style = *style;
 }
 
 NK_API void

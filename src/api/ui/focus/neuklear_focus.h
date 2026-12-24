@@ -16,7 +16,7 @@
  * arrows               | cross, left stick | the nearest neighbour on that side
  * left, right          | the same          | change a slider, knob, number; open a tree
  * Enter, Space         | lower button      | press, open, start typing
- * Escape               | right button      | close a list or menu, stop typing
+ * Escape               | right button      | one step back, see \ref nk_cancel
  * Shift+F10            | left button       | the menu of the right mouse button
  * Ctrl+Tab             | shoulders         | another window
  *
@@ -90,6 +90,37 @@ NK_API nk_bool nk_focus_adjust(struct nk_context*, nk_bool pressed, int *x, int 
  *                has the focus; if there is no such element, nothing has.
  */
 NK_API void nk_focus_set(struct nk_context*, nk_hash id);
+
+/* ===============================================================
+ *
+ *                             CANCEL
+ *
+ * ===============================================================*/
+/**
+ * \brief Whether Escape or the right button of the gamepad is meant for this place
+ *
+ * \details
+ * One press does one thing and ends only what is on top: first typing or changing a value,
+ * then a list, a menu or a popup, then the window. The first ones do it by themselves, and
+ * a popup with `NK_WINDOW_CLOSABLE` closes as with the button in its title. Ask here for
+ * your own answers "Cancel" and "Close":
+ *
+ * ```c
+ * if (nk_popup_begin(ctx, NK_POPUP_STATIC, "Delete?", 0, bounds)) {
+ *     if (nk_button_label(ctx, "Cancel") || nk_cancel(ctx)) nk_popup_close(ctx);
+ *     nk_popup_end(ctx);
+ * }
+ * ```
+ *
+ * Between `nk_begin` and `nk_end` it works only while that window is the active one,
+ * and not while a popup of it is open. After all windows it tells whether nobody else
+ * has wanted the key. Whoever gets `nk_true` has used up the press, all others get
+ * `nk_false`. Windows are never closed without being asked.
+ *
+ * A window with the flag `NK_WINDOW_NO_CANCEL` never gets it, also not the module inside
+ * of it; fields and lists still do. After `nk_focus_enable(ctx, nk_false)` nobody does.
+ */
+NK_API nk_bool nk_cancel(struct nk_context*);
 
 /* ===============================================================
  *

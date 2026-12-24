@@ -77,6 +77,15 @@ nksq_change_bar(struct nk_sequencer *s, struct nk_sequence_item *item, int part,
     return item->start != old_start || item->end != old_end;
 }
 
+/* A style changes them in a block "module sequencer". */
+struct nksq_look {struct nk_color point, frame;};
+static const struct nk_style_own_value nksq_look_values[] = {
+    {"point", NK_STYLE_VALUE_COLOR, NK_OFFSETOF(struct nksq_look, point), "#23232d"},
+    {"frame", NK_STYLE_VALUE_COLOR, NK_OFFSETOF(struct nksq_look, frame), "#dc3c32"},
+    {0, NK_STYLE_VALUE_NONE, 0, 0}
+};
+static const struct nk_style_own nksq_look_own = {"sequencer", nk_true, nksq_look_values};
+
 static void
 nksq_draw_bar(struct nk_context *ctx, const struct nksq_time *t, struct nk_rect r,
     const struct nk_sequence_item *item, nk_bool bright)
@@ -85,7 +94,9 @@ nksq_draw_bar(struct nk_context *ctx, const struct nksq_time *t, struct nk_rect 
     const float from = nksq_x(t, (float)item->start), to = nksq_x(t, (float)item->end);
     const struct nk_rect bar = nk_rect(from, r.y + 2, NK_MAX(to - from, 2), r.h - 4);
     struct nk_color color = item->color;
+    struct nksq_look look;
     int i, k;
+    nk_style_own(ctx, &nksq_look_own, &look);
     if (bright) {
         color.r = (nk_byte)NK_MIN(color.r + 25, 255);
         color.g = (nk_byte)NK_MIN(color.g + 25, 255);
@@ -98,7 +109,7 @@ nksq_draw_bar(struct nk_context *ctx, const struct nksq_time *t, struct nk_rect 
         if (item->curves[i].hidden || frame < (float)item->start || frame > (float)item->end)
             continue;
         nk_fill_rect(canvas, nk_rect(NK_CLAMP(bar.x, x - 2, bar.x + bar.w - 4), bar.y + 3, 4,
-            bar.h - 6), 0, nk_rgb(35, 35, 45));
+            bar.h - 6), 0, look.point);
     }
 }
 

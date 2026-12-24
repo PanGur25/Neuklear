@@ -7,6 +7,11 @@
 #define NK_FILE_BROWSER_IMPLEMENTATION
 #include "../../modules/file_browser/nk_file_browser.h"
 
+/* Beside sounds, pictures and the others that the browser knows. */
+static const struct nk_file_kind kinds[] = {
+    {"style", "Styles", "nks", NK_FILE_SYMBOL_TEXT, {120, 200, 190, 255}, NULL}
+};
+
 int main(int argc, char *argv[])
 {
     const int save = argc > 1 && !strcmp(argv[1], "--save");
@@ -19,6 +24,7 @@ int main(int argc, char *argv[])
     struct nk_file_browser *files = nk_file_browser_create(
         save ? NK_FILE_BROWSER_SAVE : NK_FILE_BROWSER_OPEN, folder, places);
     if (!files) die("out of memory");
+    nk_file_browser_set_kinds(files, kinds, (int)LEN(kinds));
     if (save) nk_file_browser_set_name(files, "untitled.txt");
     if (!nk_system_set_font(window, font, 15))
         fprintf(stderr, "no font at %s, the built-in one is used\n", font);

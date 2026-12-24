@@ -179,6 +179,8 @@ struct nk_dock {
     struct nk_rect screen;  /**< where these may be */
     struct nk_rect display; /**< display bounds of the context, during a panel */
     nk_bool in_window;      /**< the current panel has changed them */
+    nk_bool put_aside;      /**< the platform layer shows another dock meanwhile */
+    struct nk_vec2 corner;  /**< where the main window was on the screen at that time */
     int mouse_surface;      /**< surface under the mouse, it stays while a button is held */
 };
 

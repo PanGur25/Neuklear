@@ -104,18 +104,31 @@ nkce_draw_curve(struct nk_command_buffer *canvas, const struct nkce_field *f,
     nkce_pen_end(&pen);
 }
 
+/* A style changes them in a block "module curve_editor". */
+struct nkce_look {struct nk_color point, point_border, chosen_point, chosen_border;};
+#define NKCE_COLOR(name, standard) \
+    {#name, NK_STYLE_VALUE_COLOR, NK_OFFSETOF(struct nkce_look, name), standard}
+static const struct nk_style_own_value nkce_look_values[] = {
+    NKCE_COLOR(point, "#141414"),
+    NKCE_COLOR(point_border, "#ff8c14"),
+    NKCE_COLOR(chosen_point, "#ff8c14"),
+    NKCE_COLOR(chosen_border, "#ffffff"),
+    {0, NK_STYLE_VALUE_NONE, 0, 0}
+};
+static const struct nk_style_own nkce_look_own = {"curve_editor", nk_true, nkce_look_values};
+
 static void
-nkce_draw_point(struct nk_command_buffer *canvas, struct nk_vec2 at, nk_bool chosen,
-    nk_bool hovered)
+nkce_draw_point(struct nk_command_buffer *canvas, const struct nkce_look *look,
+    struct nk_vec2 at, nk_bool chosen, nk_bool hovered)
 {
     const float r = hovered ? 6.0f : 5.0f;
-    const struct nk_color border = chosen ? nk_rgb(255, 255, 255) : nk_rgb(255, 140, 20);
+    const struct nk_color border = chosen ? look->chosen_border : look->point_border;
     float p[8];
     p[0] = at.x;     p[1] = at.y - r;
     p[2] = at.x + r; p[3] = at.y;
     p[4] = at.x;     p[5] = at.y + r;
     p[6] = at.x - r; p[7] = at.y;
-    nk_fill_polygon(canvas, p, 4, chosen ? nk_rgb(255, 140, 20) : nk_rgb(20, 20, 20));
+    nk_fill_polygon(canvas, p, 4, chosen ? look->chosen_point : look->point);
     nk_stroke_polygon(canvas, p, 4, 2, border);
 }
 
@@ -157,7 +170,9 @@ nkce_draw(struct nk_context *ctx, const struct nk_curve_editor *e,
     const struct nk_rect clip = canvas->clip;
     struct nk_color grid = ctx->style.text.color, bright = grid;
     struct nk_color back = ctx->style.window.background;
+    struct nkce_look look;
     int i, k;
+    nk_style_own(ctx, &nkce_look_own, &look);
     grid.a = 20;
     bright.a = 30;
     back.a = 255;
@@ -173,7 +188,7 @@ nkce_draw(struct nk_context *ctx, const struct nk_curve_editor *e,
     for (i = 0; i < count; ++i)
         if (!curves[i].hidden) nkce_draw_curve(canvas, f, &curves[i]);
     for (i = 0; i < count; ++i) for (k = 0; k < curves[i].count && !curves[i].hidden; ++k)
-        nkce_draw_point(canvas, nkce_to_screen(f, curves[i].points[k]),
+        nkce_draw_point(canvas, &look, nkce_to_screen(f, curves[i].points[k]),
             nkce_find(e, i, k) >= 0, hovered->curve == i && hovered->point == k);
     if (e->held == NKCE_BOX) {
         const struct nk_vec2 a = e->box_from, b = ctx->input.mouse.pos;

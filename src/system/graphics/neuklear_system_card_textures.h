@@ -7,6 +7,7 @@
 struct nkp_texture {
     struct nkp_texture *next;
     const struct rfb_picture *picture; /* 0: it was released */
+    unsigned number; /* of the picture when it was copied */
     nk_handle name; /* its pointer is 0 if the card cannot hold it */
 };
 
@@ -40,6 +41,10 @@ nkp_add_picture(struct nkp_card *card, const struct rfb_picture *p)
     if (!rgba) return name;
     for (i = 0; i < size; i += 4) {
         const unsigned opacity = p->pixels[i+3];
+        if (opacity == 255) { /* often all of them */
+            memcpy(rgba + i, p->pixels + i, 4);
+            continue;
+        }
         rgba[i] = (nk_byte)rfb_mix(p->pixels[i], 0, opacity);
         rgba[i+1] = (nk_byte)rfb_mix(p->pixels[i+1], 0, opacity);
         rgba[i+2] = (nk_byte)rfb_mix(p->pixels[i+2], 0, opacity);
@@ -95,21 +100,27 @@ static nk_handle
 nkp_find_texture(struct nkp_card *card, const struct nk_software_context *gui,
     nk_handle image, int *straight)
 {
-    const struct rfb_picture *p = gui->pictures;
-    struct nkp_texture *t;
+    const struct rfb_picture *p;
+    struct nkp_texture *t, *old;
     *straight = 0;
     if (!image.ptr) return card->letters;
-    while (p && p != image.ptr) p = p->next;
+    p = rfb_find_picture(gui, image.ptr);
     if (!p) {
         *straight = 1;
         return card->call->find_texture(card, image);
     }
-    for (t = card->textures; t; t = t->next)
-        if (t->picture == p) return t->name;
+    for (old = card->textures; old && old->picture != p;) old = old->next;
+    if (old && old->number == p->number) return old->name;
     t = (struct nkp_texture*)calloc(1, sizeof(*t));
-    if (!t) return nk_handle_ptr(0);
+    if (!t) return old ? old->name : nk_handle_ptr(0);
     t->picture = p;
+    t->number = p->number;
     t->name = nkp_add_picture(card, p);
+    if (old && !t->name.ptr) { /* the old view stays, once more in the next frame */
+        free(t);
+        return old->name;
+    }
+    if (old) old->picture = 0; /* the card may still draw with it */
     t->next = card->textures;
     card->textures = t;
     return t->name;

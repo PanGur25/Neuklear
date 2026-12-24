@@ -192,7 +192,9 @@ nk_font_atlas_add(struct nk_font_atlas *atlas, const struct nk_font_config *conf
     } else {
         /* extend previously added font */
         struct nk_font *f = atlas->fonts;
-        struct nk_font_config *c = f->config;
+        struct nk_font_config *c;
+        while (f->next) f = f->next;
+        c = f->config;
         cfg->font = &f->info;
 
         cfg->n = c;

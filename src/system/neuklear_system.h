@@ -58,12 +58,92 @@ NK_API struct nk_context *nk_system_context(struct nk_system *p);
 
 NK_API void nk_system_set_title(struct nk_system *p, const char *title);
 
+/* Opens a window that belongs to another one: a question, a choice of files,
+ * settings. It stays above its owner, is minimised together with it and starts in
+ * the middle of it with the same style, values of the program and fonts. The
+ * processor draws it, whatever draws the owner. With "blocks" the owner takes
+ * neither the mouse nor the keys until this window is closed; then it gets the
+ * keyboard back. A window that is owned can own others.
+ *
+ * It has a context of its own. Go on with the frames of all windows in one loop,
+ * they do not slow down each other:
+ *
+ *     while (nk_system_begin_frame(p)) {
+ *         ... if (nk_button_label(ctx, "Settings") && !settings)
+ *             settings = nk_system_open_owned(p, "Settings", 400, 300, nk_true);
+ *         nk_system_end_frame(p, background);
+ *         if (settings) {
+ *             int open = nk_system_begin_frame(settings);
+ *             ... the interface with nk_system_context(settings) ...
+ *             nk_system_end_frame(settings, background);
+ *             if (!open) {
+ *                 nk_system_close(settings);
+ *                 settings = 0;
+ *             }
+ *         }
+ *     }
+ *
+ * Pictures from nk_system_add_image(owner, ...), also those of the style, are shown in
+ * it too, as long as they exist. Textures of the graphics card are not.
+ *
+ * Close it before its owner; one that is left over goes on as a window of its
+ * own. Returns NULL on failure. */
+NK_API struct nk_system *nk_system_open_owned(struct nk_system *owner,
+    const char *title, int width, int height, nk_bool blocks);
+
+/* Gives a window the style, the values of the program and the fonts of another
+ * one, for example after they have changed. Call it between two frames of both.
+ * Returns 0 on failure. */
+NK_API int nk_system_copy_look(struct nk_system *to,
+    const struct nk_system *from);
+
 /* Changes the font of the interface to a TTF or OTF file, NULL stands for the
  * built-in font. The height is in pixels. Call it between two frames, after
  * nk_system_end_frame(). Returns 0 and keeps the old font on failure, see
  * nk_software_set_font(). */
 NK_API int nk_system_set_font(struct nk_system *p, const char *path,
     float height);
+
+/* One of several fonts, from a file or from memory. Fill it with zeros first,
+ * only the height is always needed. */
+struct nk_system_font {
+    const char *path;     /* a TTF or OTF file, or */
+    const void *ttf;      /* its content, for example inside of the program; */
+    nk_size size;         /* NULL for both stands for the built-in font */
+    float height;         /* in pixels */
+    const nk_rune *range; /* the letters: first and last of each group, 0 at the
+                           * end; NULL for the usual ones */
+    nk_bool joins;        /* belongs to the font before it in the list, so that
+                           * its symbols can stand in the same text */
+    float down;           /* moves its letters down, up if it is less than 0 */
+};
+
+/* Changes all fonts at once. The first one is for the whole interface, another
+ * one for a part of it:
+ *
+ *     static const nk_rune symbols[] = {0xE000, 0xE0FF, 0};
+ *     struct nk_system_font fonts[3];
+ *     memset(fonts, 0, sizeof(fonts));
+ *     fonts[0].path = "text.ttf"; fonts[0].height = 16;
+ *     fonts[1].path = "icons.ttf"; fonts[1].height = 16;
+ *     fonts[1].range = symbols; fonts[1].joins = nk_true;
+ *     fonts[2].path = "mono.ttf"; fonts[2].height = 15;
+ *     nk_system_set_fonts(p, fonts, 3);
+ *     ...
+ *     if (nk_style_push_font(ctx, nk_system_get_font(p, 2))) {
+ *         ... code ...
+ *         nk_style_pop_font(ctx);
+ *     }
+ *
+ * Call it between two frames. Returns 0 and keeps the old fonts if one of them
+ * cannot be used, see nk_software_set_fonts(). */
+NK_API int nk_system_set_fonts(struct nk_system *p,
+    const struct nk_system_font *fonts, int count);
+
+/* A font by its place in the list, NULL if there is none. Ask again after the
+ * fonts have changed: the old pointers are invalid then. */
+NK_API const struct nk_user_font *nk_system_get_font(const struct nk_system *p,
+    int place);
 
 /* Makes a picture for the interface out of red, green, blue and opacity, one
  * byte each, and releases it; nk_system_close() releases the rest. See
@@ -73,15 +153,28 @@ NK_API struct nk_image nk_system_add_image(struct nk_system *p,
 NK_API void nk_system_remove_image(struct nk_system *p,
     struct nk_image image);
 
+/* Puts other pixels into a picture or a part of it, as often as in every frame; its
+ * struct nk_image stays valid. The size cannot change. Returns 0 on failure, then the
+ * picture is as before. See nk_software_update_image(). */
+NK_API int nk_system_update_image(struct nk_system *p, struct nk_image image,
+    const void *rgba, int x, int y, int width, int height);
+
 /* Size of the inside of the window in pixels. */
 NK_API void nk_system_get_size(const struct nk_system *p, int *width,
     int *height);
 
 /* Shows the floating windows of a dock as windows of the system, which can
- * leave the main one. Call it once, before the first frame that builds the
- * dock, and with NULL before nk_dock_free(). If the main window is moved they
- * stay where they are; on macOS they move along, as is usual there. Returns 0
- * on failure: then they stay inside of the main window. */
+ * leave the main one. Call it before the dock is built: once, or in every frame,
+ * for the same dock again changes nothing. If the main window is moved they
+ * stay where they are; on macOS they move along, as is usual there.
+ *
+ * A program with several docks, one for each workspace, calls it with the one it
+ * builds. The windows of the dock before are hidden, and when that one is used
+ * again they are back where they were.
+ *
+ * NULL puts the windows back into the main one. That is also needed before
+ * nk_dock_free() of the dock in use. Returns 0 on failure: then they stay inside
+ * of the main window, until it is called with NULL or another dock. */
 NK_API int nk_system_use_dock(struct nk_system *p, struct nk_dock *dock);
 
 /* ----------------------------------------------------------------- frame */
@@ -206,12 +299,15 @@ nkp_start_frame(struct nk_context *ctx, double *frame_start)
     *frame_start = now;
 }
 
+/* Each window has its own time for the next frame. In a loop with several of them
+ * the first one waits and the others are due by then. */
 static void
-nkp_wait_for_next_frame(double frame_start)
+nkp_wait_for_next_frame(double *next_frame)
 {
-    const double left = frame_start + 1.0 / NK_SYSTEM_FPS -
-        nk_system_time();
-    if (left > 0) nk_system_sleep(left);
+    const double step = 1.0 / NK_SYSTEM_FPS, now = nk_system_time();
+    const double late = now - *next_frame;
+    if (late < 0 && late > -2 * step) nk_system_sleep(-late);
+    *next_frame = (late > -2 * step && late < step ? *next_frame : now) + step;
 }
 
 /* The keys whose name depends on the layout. */
@@ -382,20 +478,32 @@ nk_system_list_folders(const char *folder)
 
 #include "graphics/neuklear_system_graphics.h"
 
+#include "portable/neuklear_system_fonts.h"
+
 NK_API int
-nk_system_set_font(struct nk_system *p, const char *path, float height)
+nk_system_copy_look(struct nk_system *to, const struct nk_system *from)
 {
-    void *ttf;
-    nk_size size;
-    int ok;
+    if (!to || !from || !nk_software_share_fonts(to->gui, from->gui)) return 0;
+    nk_style_copy(&to->gui->ctx, &from->gui->ctx);
+    return 1;
+}
+
+NK_API struct nk_system*
+nk_system_open_owned(struct nk_system *owner, const char *title, int width,
+    int height, nk_bool blocks)
+{
+    struct nkp_wish wish;
+    struct nk_system *p;
+    if (!owner) return 0;
+    memset(&wish, 0, sizeof(wish));
+    wish.open = nkp_processor_open;
+    wish.owner = owner;
+    wish.blocks = blocks;
+    p = nkp_open(title, width, height, &wish);
     if (!p) return 0;
-    if (!path) return p->renderer->call->set_font(p->renderer, p->gui, 0, 0,
-        height);
-    ttf = nk_system_read_file(path, &size);
-    if (!ttf) return 0;
-    ok = p->renderer->call->set_font(p->renderer, p->gui, ttf, size, height);
-    nk_system_free(ttf);
-    return ok;
+    if (nk_software_share_images(p->gui, owner->gui)) nkp_family(p)->gui = p->gui;
+    nk_system_copy_look(p, owner);
+    return p;
 }
 
 NK_API struct nk_image
@@ -405,6 +513,14 @@ nk_system_add_image(struct nk_system *p, const void *rgba, int width,
     if (!p) return nk_image_id(0);
     return p->renderer->call->add_image(p->renderer, p->gui, rgba, width,
         height);
+}
+
+/* The renderers with a card see by the number of the picture that it has changed. */
+NK_API int
+nk_system_update_image(struct nk_system *p, struct nk_image image, const void *rgba,
+    int x, int y, int width, int height)
+{
+    return p ? nk_software_update_image(p->gui, image, rgba, x, y, width, height) : 0;
 }
 
 NK_API void

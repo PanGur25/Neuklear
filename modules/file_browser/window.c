@@ -1,17 +1,22 @@
 /* The parts put together, and what the program calls. */
-#define NKFB_GAP 8.0f
-#define NKFB_BAR_HEIGHT 28.0f
+
+static const char*
+nkfb_filter_name(const struct nk_file_kind *kind)
+{
+    if (!kind) return "All files";
+    return kind->filter ? kind->filter : kind->name;
+}
 
 /* Navigation, path, search, view and filter. */
 static void
 nkfb_draw_toolbar(struct nk_context *ctx, struct nk_file_browser *b, float width)
 {
     struct nkfb_folder *f = &b->folder;
-    const float y = NKFB_GAP, h = NKFB_BAR_HEIGHT, right = width - NKFB_GAP;
+    const float y = nkfb_look.gap, h = nkfb_look.bar_height, right = width - nkfb_look.gap;
     const float search = width < 900 ? 130.0f : 200.0f;
-    const float views = right - 110 - NKFB_GAP - 60, find = views - NKFB_GAP - search;
+    const float views = right - 110 - nkfb_look.gap - 60, find = views - nkfb_look.gap - search;
     char parent[NKFB_PATH_SIZE], old_search[sizeof(f->search)];
-    float x = NKFB_GAP;
+    float x = nkfb_look.gap;
     nk_flags state;
     int i;
 
@@ -30,9 +35,9 @@ nkfb_draw_toolbar(struct nk_context *ctx, struct nk_file_browser *b, float width
         b->naming = 1;
         strcpy(b->new_name, "New folder");
     }
-    x += 161 + NKFB_GAP;
+    x += 161 + nkfb_look.gap;
 
-    state = nkfb_draw_field(ctx, nk_rect(x, y, NK_MAX(find - NKFB_GAP - x, 60), h),
+    state = nkfb_draw_field(ctx, nk_rect(x, y, NK_MAX(find - nkfb_look.gap - x, 60), h),
         b->path_text, NKFB_PATH_SIZE, -1, "");
     b->typed |= (state & NK_EDIT_ACTIVE) != 0;
     if (state & NK_EDIT_COMMITTED) nkfb_browser_go(b, b->path_text);
@@ -53,13 +58,12 @@ nkfb_draw_toolbar(struct nk_context *ctx, struct nk_file_browser *b, float width
         b->tiles ? NKFB_BUTTON_CHOSEN : NKFB_BUTTON_PLAIN, "Big symbols")) b->tiles = 1;
 
     nk_layout_space_push(ctx, nk_rect(right - 110, y, 110, h));
-    if (nk_combo_begin_label(ctx, nkfb_file_kinds[f->filter].filter,
-        nk_vec2(140, 260))) {
+    if (nk_combo_begin_label(ctx, nkfb_filter_name(f->filter), nk_vec2(140, 260))) {
+        const struct nk_file_kind *kind = 0;
         nk_layout_row_dynamic(ctx, 26, 1);
-        for (i = 0; i < NKFB_KIND_MAX; ++i)
-            if (nkfb_file_kinds[i].filter && nk_combo_item_label(ctx,
-                nkfb_file_kinds[i].filter, NK_TEXT_LEFT)) {
-                f->filter = (enum nkfb_file_kind)i;
+        for (i = -1; i < 0 || (kind = nkfb_folder_kind(f, i)) != 0; ++i)
+            if (nk_combo_item_label(ctx, nkfb_filter_name(kind), NK_TEXT_LEFT)) {
+                f->filter = kind;
                 nkfb_browser_arrange(b);
             }
         nk_combo_end(ctx);
@@ -70,18 +74,18 @@ nkfb_draw_toolbar(struct nk_context *ctx, struct nk_file_browser *b, float width
 static void
 nkfb_draw_footer(struct nk_context *ctx, struct nk_file_browser *b, struct nk_rect place)
 {
-    const float y = place.y + NKFB_GAP, x = place.x + place.w;
+    const float y = place.y + nkfb_look.gap, x = place.x + place.w;
     const nk_flags state = nkfb_draw_field(ctx, nk_rect(place.x, y,
-        place.w - 2 * (120 + NKFB_GAP), NKFB_BAR_HEIGHT), b->name_text, NKFB_PATH_SIZE, -1,
+        place.w - 2 * (120 + nkfb_look.gap), nkfb_look.bar_height), b->name_text, NKFB_PATH_SIZE, -1,
         "File name");
     b->typed |= (state & NK_EDIT_ACTIVE) != 0;
     if (state & NK_EDIT_COMMITTED) nkfb_browser_open_named(b);
-    if (nkfb_draw_button(ctx, nk_rect(x - 240 - NKFB_GAP, y, 120, NKFB_BAR_HEIGHT), -1,
+    if (nkfb_draw_button(ctx, nk_rect(x - 240 - nkfb_look.gap, y, 120, nkfb_look.bar_height), -1,
         b->saving ? "Save" : "Open",
         b->name_text[0] ? NKFB_BUTTON_CHOSEN : NKFB_BUTTON_OFF, 0))
         nkfb_browser_open_named(b);
-    if (nkfb_draw_button(ctx, nk_rect(x - 120, y, 120, NKFB_BAR_HEIGHT), -1, "Cancel",
-        NKFB_BUTTON_PLAIN, 0)) b->answer = NK_FILE_BROWSER_CANCELLED;
+    if (nkfb_draw_button(ctx, nk_rect(x - 120, y, 120, nkfb_look.bar_height), -1, "Cancel",
+        NKFB_BUTTON_PLAIN, 0) || nk_cancel(ctx)) b->answer = NK_FILE_BROWSER_CANCELLED;
 }
 
 static void
@@ -94,7 +98,7 @@ nkfb_draw_status(struct nk_context *ctx, const struct nk_file_browser *b,
     if (b->folder.shown_count == b->folder.count)
         sprintf(text, "%d items", b->folder.count);
     nkfb_draw_label(ctx, r, b->message[0] ? b->message : text, NK_TEXT_ALIGN_LEFT,
-        b->message[0] ? nkfb_look_error : nkfb_look_dim);
+        b->message[0] ? nkfb_look.error : nkfb_look.dim);
 }
 
 /* Asks for the name of a new folder. */
@@ -109,13 +113,13 @@ nkfb_draw_naming(struct nk_context *ctx, struct nk_file_browser *b, float width)
     {
         nk_layout_space_begin(ctx, NK_STATIC, 100, 5);
         nkfb_draw_label(ctx, nk_layout_space_rect_to_screen(ctx, nk_rect(0,0,300,22)),
-            "Name of the new folder", NK_TEXT_ALIGN_LEFT, nkfb_look_text);
-        if (nkfb_draw_field(ctx, nk_rect(0, 28, 314, NKFB_BAR_HEIGHT), b->new_name,
+            "Name of the new folder", NK_TEXT_ALIGN_LEFT, nkfb_look.text);
+        if (nkfb_draw_field(ctx, nk_rect(0, 28, 314, nkfb_look.bar_height), b->new_name,
             sizeof(b->new_name), -1, "") & NK_EDIT_COMMITTED) answer = 1;
-        if (nkfb_draw_button(ctx, nk_rect(98, 68, 104, NKFB_BAR_HEIGHT), -1, "Create",
+        if (nkfb_draw_button(ctx, nk_rect(98, 68, 104, nkfb_look.bar_height), -1, "Create",
             NKFB_BUTTON_CHOSEN, 0)) answer = 1;
-        if (nkfb_draw_button(ctx, nk_rect(210, 68, 104, NKFB_BAR_HEIGHT), -1, "Cancel",
-            NKFB_BUTTON_PLAIN, 0)) answer = 2;
+        if (nkfb_draw_button(ctx, nk_rect(210, 68, 104, nkfb_look.bar_height), -1, "Cancel",
+            NKFB_BUTTON_PLAIN, 0) || nk_cancel(ctx)) answer = 2;
         nk_layout_space_end(ctx);
         if (answer) {
             b->naming = 0;
@@ -141,13 +145,13 @@ nkfb_draw_replacing(struct nk_context *ctx, struct nk_file_browser *b, float wid
         nk_layout_space_begin(ctx, NK_STATIC, 100, 4);
         nkfb_draw_label(ctx, nk_layout_space_rect_to_screen(ctx,
             nk_rect(0, 0, 314, 22)), "This file exists already:",
-            NK_TEXT_ALIGN_LEFT, nkfb_look_text);
+            NK_TEXT_ALIGN_LEFT, nkfb_look.text);
         nkfb_draw_label(ctx, nk_layout_space_rect_to_screen(ctx,
-            nk_rect(0, 26, 314, 22)), name, NK_TEXT_ALIGN_LEFT, nkfb_look_dim);
-        if (nkfb_draw_button(ctx, nk_rect(98, 68, 104, NKFB_BAR_HEIGHT), -1,
+            nk_rect(0, 26, 314, 22)), name, NK_TEXT_ALIGN_LEFT, nkfb_look.dim);
+        if (nkfb_draw_button(ctx, nk_rect(98, 68, 104, nkfb_look.bar_height), -1,
             "Replace", NKFB_BUTTON_CHOSEN, 0)) answer = 1;
-        if (nkfb_draw_button(ctx, nk_rect(210, 68, 104, NKFB_BAR_HEIGHT), -1,
-            "Cancel", NKFB_BUTTON_PLAIN, 0)) answer = 2;
+        if (nkfb_draw_button(ctx, nk_rect(210, 68, 104, nkfb_look.bar_height), -1,
+            "Cancel", NKFB_BUTTON_PLAIN, 0) || nk_cancel(ctx)) answer = 2;
         nk_layout_space_end(ctx);
         if (answer) {
             b->replacing = 0;
@@ -167,31 +171,32 @@ nk_file_browser_show(struct nk_context *ctx, struct nk_file_browser *b)
     struct nk_rect area;
     float width, height, top, body, x;
     if (!ctx || !b) return NK_FILE_BROWSER_BUSY;
+    nkfb_read_look(ctx); /* before the style is changed below */
     area = nk_window_get_content_region(ctx);
     width = area.w;
     height = area.h;
-    top = NKFB_BAR_HEIGHT + 2 * NKFB_GAP;
+    top = nkfb_look.bar_height + 2 * nkfb_look.gap;
     body = height - 2 * top;
 
     before = ctx->style;
-    nkfb_look_apply(ctx);
+    nkfb_apply_look(ctx);
     /* typing in another window is not meant for this one */
     if (nk_window_has_focus(ctx)) nkfb_browser_keys(b, ctx);
     b->typed = 0;
 
-    nk_fill_rect(nk_window_get_canvas(ctx), area, 0, nkfb_look_window);
+    nk_fill_rect(nk_window_get_canvas(ctx), area, 0, nkfb_look.window);
     nk_layout_space_begin(ctx, NK_STATIC, height, 32);
     nkfb_draw_toolbar(ctx, b, width);
-    nkfb_side_draw(ctx, b, nk_rect(NKFB_GAP, top, b->side_width,
-        height - top - NKFB_GAP));
-    nkfb_side_splitter(ctx, b, nk_rect(NKFB_GAP + b->side_width, top, NKFB_GAP,
-        height - top - NKFB_GAP), width / 2);
-    x = 2 * NKFB_GAP + b->side_width;
-    nkfb_content_draw(ctx, b, nk_rect(x, top, width - x - NKFB_GAP, body - 24));
+    nkfb_side_draw(ctx, b, nk_rect(nkfb_look.gap, top, b->side_width,
+        height - top - nkfb_look.gap));
+    nkfb_side_splitter(ctx, b, nk_rect(nkfb_look.gap + b->side_width, top, nkfb_look.gap,
+        height - top - nkfb_look.gap), width / 2);
+    x = 2 * nkfb_look.gap + b->side_width;
+    nkfb_content_draw(ctx, b, nk_rect(x, top, width - x - nkfb_look.gap, body - 24));
     nkfb_draw_status(ctx, b, nk_rect(x + 2, top + body - 24,
-        width - x - NKFB_GAP, 24));
-    nkfb_draw_footer(ctx, b, nk_rect(x, top + body - NKFB_GAP / 2,
-        width - x - NKFB_GAP, top));
+        width - x - nkfb_look.gap, 24));
+    nkfb_draw_footer(ctx, b, nk_rect(x, top + body - nkfb_look.gap / 2,
+        width - x - nkfb_look.gap, top));
     nkfb_draw_naming(ctx, b, width);
     nkfb_draw_replacing(ctx, b, width);
     nk_layout_space_end(ctx);
@@ -244,4 +249,34 @@ nk_file_browser_set_name(struct nk_file_browser *b, const char *name)
     if (!b) return;
     b->name_text[0] = 0;
     if (name) nkfb_path_append(b->name_text, name);
+}
+
+NK_API void
+nk_file_browser_set_kinds(struct nk_file_browser *b, const struct nk_file_kind *kinds,
+    int count)
+{
+    struct nkfb_folder *f;
+    int i;
+    if (!b) return;
+    f = &b->folder;
+    f->own_kinds = kinds;
+    f->own_kind_count = kinds && count > 0 ? count : 0;
+    f->filter = 0; /* it may be one of the old kinds */
+    for (i = 0; i < f->count; ++i)
+        if (f->all[i].kind) nkfb_entry_find_kind(f, &f->all[i]);
+    nkfb_browser_arrange(b);
+}
+
+NK_API nk_bool
+nk_file_browser_choose_kind(struct nk_file_browser *b, const char *name)
+{
+    const struct nk_file_kind *kind = 0;
+    int i;
+    if (!b) return nk_false;
+    for (i = 0; name && (kind = nkfb_folder_kind(&b->folder, i)) != 0; ++i)
+        if (nkfb_text_is(kind->name, name, strlen(name))) break;
+    if (name && !kind) return nk_false;
+    b->folder.filter = kind;
+    nkfb_browser_arrange(b);
+    return nk_true;
 }

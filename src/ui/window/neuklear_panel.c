@@ -348,7 +348,8 @@ nk_panel_focus_header(struct nk_context *ctx, struct nk_window *win)
             nk_item_data(ctx, "#minimize", 9), layout->minimize_button, win->bounds);
     if (layout->close_button.w > 0)
         win->focus.close = nk_focus_fixed_item(ctx,
-            nk_item_data(ctx, "#close", 6), layout->close_button, win->bounds);
+            nk_item_data(ctx, "#close", 6), layout->close_button, win->bounds) ||
+            (layout->type == NK_PANEL_POPUP && nk_cancel(ctx));
 }
 /* What is typed into or open: is it still there? */
 NK_INTERN void

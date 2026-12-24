@@ -21,6 +21,7 @@ struct nkp_child {
 
 struct nkp_children {
     struct nk_dock *dock; /* its floating windows are the children */
+    struct nk_dock *failed; /* windows could not be made for it */
     struct nkp_child *first; /* the highest one */
     int x, y; /* corner of the main window on the screen */
 };
@@ -151,10 +152,46 @@ nkp_locate_dock(struct nkp_children *all, int x, int y, struct nk_rect screen)
     nk_dock_use_windows(all->dock, screen);
 }
 
-/* Puts the windows of the dock before back into the main one. */
-static void
-nkp_use_dock(struct nkp_children *all, struct nk_dock *dock)
+/* Puts the windows of the dock before back into the main one and shows those of
+ * another dock. If "stays", they are where they were on the screen when that dock
+ * was last used, even if the main window has been moved since. The place is as in
+ * nkp_locate_dock(). */
+static int
+nkp_use_dock(struct nkp_children *all, struct nk_dock *dock, int x, int y,
+    struct nk_rect screen, int stays)
 {
-    if (all->dock) nk_dock_use_windows(all->dock, nk_rect(0, 0, 0, 0));
+    struct nk_dock *before = all->dock;
+    struct nkp_child *child;
+    if (dock && dock == all->failed) return 0;
+    all->failed = 0;
+    if (dock == before) return 1;
+    if (before) {
+        nk_dock_use_windows(before, nk_rect(0, 0, 0, 0));
+        before->put_aside = dock != 0;
+        before->corner = nk_vec2((float)all->x, (float)all->y);
+    }
+    /* the numbers of the surfaces are the same in every dock; the old windows
+     * are closed once the new ones are there */
+    for (child = all->first; child; child = child->next) child->surface = -1;
     all->dock = dock;
+    all->x = x;
+    all->y = y;
+    if (!dock) return 1;
+    if (dock->put_aside && stays) {
+        all->x = (int)dock->corner.x;
+        all->y = (int)dock->corner.y;
+    }
+    dock->put_aside = nk_false;
+    nkp_locate_dock(all, x, y, screen);
+    return 1;
+}
+
+/* A window could not be made: the panels go back into the main one. The dock is
+ * remembered, for the program may ask for it again in every frame. */
+static void
+nkp_give_up_dock(struct nk_system *p, struct nkp_children *all)
+{
+    struct nk_dock *dock = all->dock;
+    nk_system_use_dock(p, 0);
+    all->failed = dock;
 }

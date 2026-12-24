@@ -1,0 +1,47 @@
+// The look that is built into the library. Everything is painted with these
+// colors: change one of them, and all of its places follow.
+//
+// A style has only what differs from its base; all of it is explained in
+// resource/styles/README.md.
+//
+// background, text and selected are for all states at once. A single one is
+// changed by normal, hover, active or text_normal, text_hover, text_active.
+// Groups set several parts at once: scrollbars (both of them), buttons (all of
+// a part), panels (popup, combo, contextual, menu, group and tooltip).
+style "Classic"
+base  classic
+
+colors {
+    text                     #afafaf
+    window                   #2d2d2d
+    header                   #282828
+    border                   #414141
+    button                   #323232
+    button_hover             #282828
+    button_active            #232323
+    toggle                   #646464
+    toggle_hover             #787878
+    toggle_mark              #2d2d2d
+    select                   #2d2d2d
+    selected                 #232323
+    slider                   #262626
+    slider_handle            #646464
+    slider_handle_hover      #787878
+    slider_handle_active     #969696
+    property                 #262626
+    edit                     #262626
+    caret                    #afafaf
+    combo                    #2d2d2d
+    chart                    #787878
+    chart_color              #2d2d2d
+    chart_selected           #ff0000
+    scrollbar                #282828
+    scrollbar_handle         #646464
+    scrollbar_handle_hover   #787878
+    scrollbar_handle_active  #969696
+    tree                     #282828
+    knob                     #262626
+    knob_mark                #646464
+    knob_mark_hover          #787878
+    knob_mark_active         #969696
+}

@@ -299,7 +299,8 @@ nk_dock_get_window(const struct nk_context *ctx, const struct nk_dock *dock,
     while ((i = nk_dock_next_float(dock, stack)) != NK_DOCK_NONE) {
         stack = dock->floats[i].stack;
         win = nk_dock_float_window(ctx, dock, i);
-        if (!win || win->seq != ctx->seq || index--) continue;
+        /* without a surface it was still built inside of the area */
+        if (!win || !win->surface || win->seq != ctx->seq || index--) continue;
         window->surface = win->surface;
         window->bounds = win->bounds;
         window->title = nk_dock_float_caption(dock, i);
