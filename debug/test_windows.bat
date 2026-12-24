@@ -6,15 +6,20 @@ setlocal enabledelayedexpansion
 cd /d "%~dp0.."
 if not exist debug\bin mkdir debug\bin
 set "names=%*"
-if not defined names set "names=test_values test_memory test_text test_undo test_popup test_layout test_input test_keys test_focus test_focus_random test_software test_fonts test_dock test_style test_sheet test_modules test_editors test_font test_font_cyrillic test_pad test_gdi test_gdi_multi test_gdip test_window_keys test_window_size test_window_owned test_window_dock"
+if not defined names set "names=test_values test_memory test_text test_undo test_popup test_layout test_input test_keys test_focus test_focus_random test_software test_fonts test_dock test_style test_sheet test_modules test_editors test_font test_font_cyrillic test_pad test_gdi test_gdi_multi test_gdip test_opengl_probe test_window_keys test_window_size test_window_owned test_window_dock"
 set "libs=user32.lib gdi32.lib msimg32.lib gdiplus.lib shlwapi.lib"
 set failed=
+set skipped=
 for %%t in (%names%) do call :one %%t
+if defined skipped (
+    echo skipped in part:%skipped%
+    for %%t in (%skipped%) do findstr /b /c:"SKIPPED" debug\bin\%%t.log
+)
 if defined failed (
     echo FAILED:%failed%
     exit /b 1
 )
-echo all passed
+if defined skipped (echo passed, but not all was tested, see above) else echo all passed
 exit /b 0
 
 :one
@@ -27,8 +32,17 @@ cl /nologo /W3 /wd4996 /wd4244 /Zi /O1 /utf-8 /fsanitize=address %switch% debug\
 if errorlevel 1 (
     type debug\bin\%1.txt
     set "failed=!failed! %1"
+    if defined GITHUB_ACTIONS echo ::error title=%1::does not compile
     exit /b
 )
-debug\bin\%1.exe
-if errorlevel 1 set "failed=!failed! %1"
+debug\bin\%1.exe >debug\bin\%1.log 2>&1
+set code=!errorlevel!
+type debug\bin\%1.log
+if not !code!==0 set "failed=!failed! %1"
+findstr /b /c:"SKIPPED" debug\bin\%1.log >nul && set "skipped=!skipped! %1"
+rem GitHub shows these lines beside the result
+if defined GITHUB_ACTIONS (
+    if not !code!==0 echo ::error title=%1::failed with code !code!
+    for /f "delims=" %%l in ('findstr /b /c:"SKIPPED" /c:"  FAILED" /c:"no window" /c:"it is not clear" /c:"OpenGL 3.3" debug\bin\%1.log') do echo ::notice title=%1::%%l
+)
 exit /b

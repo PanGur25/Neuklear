@@ -25,6 +25,7 @@
 #include "../neuklear.h"
 #include "../src/system/neuklear_system.h"
 #include "hidden_desktop.h"
+#include "backends/opengl_probe.h"
 
 static int failures, checks;
 #define CHECK(e) do { ++checks; if (!(e)) { ++failures; \
@@ -146,6 +147,17 @@ int main(void)
     setvbuf(stdout, 0, _IONBF, 0);
     if (!is_hidden()) return run_hidden();
     for (gl = 0; gl < 2; ++gl) {
+        if (gl) { /* Windows is asked, not Neuklear: its mistakes must stay failures */
+            char reason[256];
+            const enum gl_probe answer = gl_probe(3, 3, reason, sizeof(reason));
+            if (answer == GL_PROBE_MISSING) {
+                printf("SKIPPED: OpenGL 3.3 Core unavailable \xE2\x80\x94 %s\n", reason);
+                continue;
+            }
+            CHECK(answer == GL_PROBE_AVAILABLE);
+            if (answer != GL_PROBE_AVAILABLE)
+                printf("it is not clear whether there is OpenGL 3.3 Core: %s\n", reason);
+        }
         p = gl ? nk_system_open_gl("size", 300, 200, 3, 3) :
             nk_system_open("size", 300, 200);
         if (!p) {

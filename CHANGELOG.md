@@ -6,6 +6,12 @@ All notable changes of Neuklear. The form follows
 
 ## [Unreleased]
 
+### Fixed
+
+- The tests on Windows go on where the computer has no OpenGL 3.3 Core, as on GitHub: only
+  the part with OpenGL is left out, and the end of the run names it. Windows itself is asked;
+  a mistake of Neuklear stays a failure.
+
 ## [5.4.2] - 2026-12-24
 
 **Break me like porcelain**
