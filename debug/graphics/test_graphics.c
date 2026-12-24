@@ -517,7 +517,7 @@ test_resize(void)
 
 static const struct way *const ways[] = {
     &way_gl,
-#ifdef _WIN32
+#if defined(_WIN32) && !defined(NK_TEST_ONLY_OPENGL)
     &way_d3d9, &way_d3d11, &way_d3d12,
 #endif
 #ifdef TEST_VULKAN
@@ -549,6 +549,7 @@ test_way(void)
 
 #ifdef _WIN32
 #include "../hidden_desktop.h"
+#include "../backends/opengl_probe.h"
 #endif
 
 int
@@ -561,6 +562,13 @@ main(int argc, char **argv)
 #endif
     for (i = 0; ways[i]; ++i) {
         way = ways[i];
+#ifdef _WIN32
+        if (way == &way_gl) { /* Windows is asked, not Neuklear */
+            const enum gl_probe answer = gl_probe(3, 2);
+            if (answer == GL_PROBE_MISSING) continue;
+            CHECK(answer == GL_PROBE_AVAILABLE);
+        }
+#endif
         test_way();
     }
     printf("%d checks, %d failed\n", checks, failures);

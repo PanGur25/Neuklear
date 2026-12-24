@@ -6,6 +6,14 @@ All notable changes of Neuklear. The form follows
 
 ## [Unreleased]
 
+### Added
+
+- The tests with OpenGL also run on GitHub in a real window, drawn by the processor with
+  Mesa: `debug/test_windows.bat` takes another `opengl32.dll` through `NEUKLEAR_OPENGL`. The
+  run without a driver stays beside it and has to get OpenGL 1.1 of Windows itself.
+- `test_windows.bat` compares the pictures of OpenGL with those of the processor too
+  (`test_graphics_gl`).
+
 ### Fixed
 
 - The tests on Windows go on where the computer has no OpenGL 3.3 Core, as on GitHub: only

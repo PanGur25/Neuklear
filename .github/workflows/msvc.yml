@@ -3,6 +3,8 @@ name: MSVC CI
 on: [push, pull_request]
 
 jobs:
+  # The computers of GitHub have no graphics driver: Windows gives its own OpenGL 1.1 and the
+  # parts with OpenGL are left out. That is a case of its own and is asked for by name here.
   tests:
 
     runs-on: windows-2025
@@ -16,7 +18,15 @@ jobs:
 
     - name: test
       shell: cmd
+      env:
+        NEUKLEAR_TEST_OPENGL: GDI Generic
       run: debug\test_windows.bat
+    - name: keep the output
+      if: always()
+      uses: actions/upload-artifact@v4
+      with:
+        name: tests-without-driver
+        path: debug/bin/*.log
     - name: build software native
       working-directory: example/platforms/software/native
       run: ./build.bat
@@ -26,6 +36,53 @@ jobs:
     - name: build features
       working-directory: example/features
       run: ./build.bat
+
+  # The parts with OpenGL in a real window, drawn by the processor with Mesa. Its files lie
+  # only beside the programs of this run.
+  opengl:
+
+    runs-on: windows-2025
+    env:
+      MESA: 26.3.3
+      MESA_SHA256: 13e1eac06eae95235d9fc539479e76249aae620073db2a9f3724c25a4d92f48c
+
+    steps:
+
+    - uses: actions/checkout@v4
+    - uses: ilammy/msvc-dev-cmd@v1
+      with:
+        arch: x64
+
+    - name: get Mesa
+      shell: pwsh
+      run: |
+        $file = "$env:RUNNER_TEMP\mesa.7z"
+        curl.exe -sSfL --retry 3 -o $file "https://github.com/pal1000/mesa-dist-win/releases/download/$env:MESA/mesa3d-$env:MESA-release-msvc.7z"
+        if ($LASTEXITCODE) { exit 1 }
+        if ((Get-FileHash $file -Algorithm SHA256).Hash -ne $env:MESA_SHA256) { throw "not the expected file" }
+        7z e $file "-o$env:RUNNER_TEMP\mesa" x64/opengl32.dll x64/libgallium_wgl.dll
+        if ($LASTEXITCODE) { exit 1 }
+        Get-ChildItem "$env:RUNNER_TEMP\mesa"
+    - name: test with Mesa
+      shell: cmd
+      env:
+        NEUKLEAR_OPENGL: ${{ runner.temp }}\mesa
+        NEUKLEAR_TEST_OPENGL: llvmpipe
+        GALLIUM_DRIVER: llvmpipe
+      run: debug\test_windows.bat test_opengl_probe test_window_size test_graphics_gl
+    - name: the system is untouched
+      shell: cmd
+      env:
+        NEUKLEAR_TEST_OPENGL: GDI Generic
+      run: debug\test_windows.bat test_opengl_probe
+    - name: keep the output
+      if: always()
+      uses: actions/upload-artifact@v4
+      with:
+        name: tests-with-mesa
+        path: |
+          debug/bin/opengl/*.log
+          debug/bin/opengl/*.ppm
 
   build:
 

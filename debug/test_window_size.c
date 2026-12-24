@@ -140,6 +140,24 @@ test_close(struct nk_system *p)
     CHECK(!(state() & GUI_INMENUMODE) && !nkp_pump.depth);
 }
 
+/* What the window of Neuklear really got. */
+static void
+test_context(void)
+{
+    typedef void (NKP_GL_CALL *integer_type)(unsigned, int*);
+    typedef const unsigned char *(NKP_GL_CALL *string_type)(unsigned);
+    const integer_type integer = (integer_type)nk_system_gl_function("glGetIntegerv");
+    const string_type string = (string_type)nk_system_gl_function("glGetString");
+    int major = 0, minor = 0, profile = 0;
+    integer(0x821B, &major);
+    integer(0x821C, &minor);
+    integer(0x9126, &profile);
+    printf("OpenGL of the window: %s, version %d.%d, profile %d\n",
+        (const char*)string(0x1F01), major, minor, profile);
+    CHECK(major > 3 || (major == 3 && minor >= 3));
+    CHECK(profile & GL_CORE);
+}
+
 int main(void)
 {
     struct nk_system *p, *other;
@@ -148,15 +166,9 @@ int main(void)
     if (!is_hidden()) return run_hidden();
     for (gl = 0; gl < 2; ++gl) {
         if (gl) { /* Windows is asked, not Neuklear: its mistakes must stay failures */
-            char reason[256];
-            const enum gl_probe answer = gl_probe(3, 3, reason, sizeof(reason));
-            if (answer == GL_PROBE_MISSING) {
-                printf("SKIPPED: OpenGL 3.3 Core unavailable \xE2\x80\x94 %s\n", reason);
-                continue;
-            }
+            const enum gl_probe answer = gl_probe(3, 3);
+            if (answer == GL_PROBE_MISSING) continue;
             CHECK(answer == GL_PROBE_AVAILABLE);
-            if (answer != GL_PROBE_AVAILABLE)
-                printf("it is not clear whether there is OpenGL 3.3 Core: %s\n", reason);
         }
         p = gl ? nk_system_open_gl("size", 300, 200, 3, 3) :
             nk_system_open("size", 300, 200);
@@ -167,6 +179,7 @@ int main(void)
         }
         printf("%s\n", gl ? "OpenGL" : "software");
         frame(p);
+        if (gl) test_context();
         test_size(p);
         test_size(p);
 

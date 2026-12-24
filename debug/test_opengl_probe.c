@@ -21,6 +21,7 @@ judge(const struct gl_facts *f)
     return gl_judge(f, reason, sizeof(reason) - 1);
 }
 
+/* Made up answers, for what no computer at hand gives. */
 static struct gl_facts
 good(void)
 {
@@ -29,6 +30,7 @@ good(void)
     strcpy(f.version, "4.6.0");
     strcpy(f.renderer, "A card");
     f.want_major = f.want_minor = 3;
+    f.want_profile = GL_CORE;
     f.driver = f.can_ask = f.made = f.core_profile = 1;
     f.major = f.core_major = 4;
     f.minor = f.core_minor = 6;
@@ -94,41 +96,70 @@ test_unclear(void)
     CHECK(judge(&f) == GL_PROBE_UNCLEAR && strstr(reason, "without the Core Profile"));
 }
 
-/* The OpenGL that every Windows has without a driver: version 1.1. */
+/* From here on the real OpenGL of this computer answers. */
+static void
+test_real(const char *what, int major, int minor, int profile)
+{
+    struct gl_facts f;
+    enum gl_probe answer;
+    gl_probe_facts(&f, major, minor, profile, 0);
+    answer = judge(&f);
+    printf("real, %s: %s\n", what, reason);
+    CHECK(answer == GL_PROBE_MISSING);
+    /* without a driver the version alone decides, a driver has to refuse by name */
+    if (f.can_ask && f.major >= major)
+        CHECK((f.error & 0xffff) == (DWORD)(profile == GL_CORE ? 0x2095 : 0x2096));
+}
+
+/* The OpenGL that every Windows has beside that of the driver: version 1.1. Only that
+ * there is no driver is made up here; the run on GitHub without Mesa has really none. */
 static void
 test_without_driver(void)
 {
     struct gl_facts f;
-    gl_probe_facts(&f, 3, 3, 1);
+    gl_probe_facts(&f, 3, 3, GL_CORE, 1);
+    if (!f.is_of_windows) {
+        printf("made up, no driver: left out, this opengl32.dll is not that of Windows\n");
+        return;
+    }
     CHECK(!f.broken && f.generic);
-    f.driver = 0; /* as on a computer that has none */
+    f.driver = 0;
     CHECK(judge(&f) == GL_PROBE_MISSING);
-    printf("without a driver: %s\n", reason);
+    printf("made up, no driver: %s\n", reason);
 }
 
-/* No computer has this version: the real question must find it missing. */
+/* A run that is meant for a certain OpenGL must not quietly get another one:
+ * NEUKLEAR_TEST_OPENGL is a part of its name, "GDI Generic" is that without a driver. */
 static void
-test_no_such_version(void)
+test_expected(void)
 {
-    memset(reason, 0, sizeof(reason));
-    CHECK(gl_probe(9, 9, reason, sizeof(reason)) == GL_PROBE_MISSING);
-    printf("OpenGL 9.9: %s\n", reason);
+    const char *const name = getenv("NEUKLEAR_TEST_OPENGL");
+    struct gl_facts f;
+    const enum gl_probe here = gl_probe(3, 3);
+    CHECK(here != GL_PROBE_UNCLEAR);
+    if (!name) return;
+    gl_probe_facts(&f, 3, 3, GL_CORE, 0);
+    printf("expected: %s\n", name);
+    CHECK(strstr(f.renderer, name) != 0);
+    if (!strcmp(name, "GDI Generic")) {
+        CHECK(here == GL_PROBE_MISSING && f.is_of_windows && !f.driver);
+        CHECK(f.major == 1 && f.minor == 1);
+    } else {
+        CHECK(here == GL_PROBE_AVAILABLE);
+    }
 }
 
 int main(void)
 {
-    static const char *const answer[] = {"available", "missing", "UNCLEAR"};
-    enum gl_probe here;
     setvbuf(stdout, 0, _IONBF, 0);
     if (!is_hidden()) return run_hidden();
     test_available();
     test_missing();
     test_unclear();
     test_without_driver();
-    test_no_such_version();
-    here = gl_probe(3, 3, reason, sizeof(reason));
-    printf("OpenGL 3.3 Core here: %s %s\n", answer[here], reason);
-    CHECK(here != GL_PROBE_UNCLEAR);
+    test_real("a version that nobody has, 9.9", 9, 9, GL_CORE);
+    test_real("a profile that nobody has", 3, 3, 0x10);
+    test_expected();
     printf("%d checks, %d failed\n", checks, failures);
     return failures ? EXIT_FAILURE : EXIT_SUCCESS;
 }

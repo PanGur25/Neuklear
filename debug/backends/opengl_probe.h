@@ -10,11 +10,14 @@
 #include <stdio.h>
 #include <string.h>
 
+enum { GL_CORE = 1 }; /* WGL_CONTEXT_CORE_PROFILE_BIT_ARB */
 enum gl_probe { GL_PROBE_AVAILABLE, GL_PROBE_MISSING, GL_PROBE_UNCLEAR };
 
 /* What was seen. The judgement is made apart, so that it can be tested alone. */
 struct gl_facts {
-    int want_major, want_minor;
+    int want_major, want_minor, want_profile;
+    char library[MAX_PATH]; /* the opengl32.dll that was asked */
+    int is_of_windows;      /* it is the one of Windows, not one beside the program */
     const char *broken;     /* the step that failed although every OpenGL can do it */
     DWORD error;            /* GetLastError() of the step that failed */
     int generic;            /* the plain context is that of Windows itself, without a driver */
@@ -54,13 +57,13 @@ gl_judge(const struct gl_facts *f, char *reason, size_t size)
         return GL_PROBE_UNCLEAR;
     }
     if (f->can_ask && error == 0x2095) { /* ERROR_INVALID_VERSION_ARB */
-        _snprintf(reason, size, "%s, version %s, refuses version %d.%d", f->renderer,
-            f->version, f->want_major, f->want_minor);
+        _snprintf(reason, size, "%s, version %s, refuses version %d.%d, error 0x%lx",
+            f->renderer, f->version, f->want_major, f->want_minor, f->error);
         return GL_PROBE_MISSING;
     }
     if (f->can_ask && error == 0x2096) { /* ERROR_INVALID_PROFILE_ARB */
-        _snprintf(reason, size, "%s, version %s, refuses the Core Profile", f->renderer,
-            f->version);
+        _snprintf(reason, size, "%s, version %s, refuses the %s, error 0x%lx", f->renderer,
+            f->version, f->want_profile == GL_CORE ? "Core Profile" : "profile", f->error);
         return GL_PROBE_MISSING;
     }
     if (old) {
@@ -110,7 +113,7 @@ gl_probe_look(HDC dc, HMODULE library, int generic, struct gl_facts *f)
     typedef void (WINAPI *integer_type)(unsigned int, int*);
     typedef HGLRC (WINAPI *attribs_type)(HDC, HGLRC, const int*);
     /* major, minor, profile mask: core */
-    int wish[] = {0x2091, 0, 0x2092, 0, 0x9126, 1, 0};
+    int wish[] = {0x2091, 0, 0x2092, 0, 0x9126, 0, 0};
 
     const create_type create = (create_type)GetProcAddress(library, "wglCreateContext");
     const delete_type remove = (delete_type)GetProcAddress(library, "wglDeleteContext");
@@ -151,6 +154,7 @@ gl_probe_look(HDC dc, HMODULE library, int generic, struct gl_facts *f)
     if (!f->broken && attribs) {
         wish[1] = f->want_major;
         wish[3] = f->want_minor;
+        wish[5] = f->want_profile;
         SetLastError(0);
         core = attribs(dc, 0, wish);
         f->error = core ? 0 : GetLastError();
@@ -161,7 +165,7 @@ gl_probe_look(HDC dc, HMODULE library, int generic, struct gl_facts *f)
                 integer(0x821B, &f->core_major);
                 integer(0x821C, &f->core_minor);
                 integer(0x9126, &profile);
-                f->core_profile = profile & 1;
+                f->core_profile = profile & GL_CORE;
             } else {
                 f->error = GetLastError();
                 f->broken = "wglMakeCurrent with the Core context";
@@ -177,7 +181,7 @@ gl_probe_look(HDC dc, HMODULE library, int generic, struct gl_facts *f)
 
 /* "generic" looks at the OpenGL of Windows itself, as if there were no driver. */
 static void
-gl_probe_facts(struct gl_facts *f, int major, int minor, int generic)
+gl_probe_facts(struct gl_facts *f, int major, int minor, int profile, int generic)
 {
     HMODULE library = LoadLibraryA("opengl32.dll");
     HWND window;
@@ -185,11 +189,16 @@ gl_probe_facts(struct gl_facts *f, int major, int minor, int generic)
     memset(f, 0, sizeof(*f));
     f->want_major = major;
     f->want_minor = minor;
+    f->want_profile = profile;
     if (!library) {
         f->error = GetLastError();
         f->broken = "LoadLibrary of opengl32.dll";
         return;
     }
+    {   char system[MAX_PATH] = "";
+        const UINT length = GetSystemDirectoryA(system, sizeof(system));
+        GetModuleFileNameA(library, f->library, sizeof(f->library) - 1);
+        f->is_of_windows = length && !_strnicmp(f->library, system, length); }
     window = CreateWindowExA(0, "STATIC", "", WS_POPUP, 0, 0, 16, 16, 0, 0,
         GetModuleHandleA(0), 0);
     dc = window ? GetDC(window) : 0;
@@ -204,11 +213,22 @@ gl_probe_facts(struct gl_facts *f, int major, int minor, int generic)
     FreeLibrary(library);
 }
 
+/* Asks for a Core context and says what was found. A test may be left out only after
+ * GL_PROBE_MISSING, after GL_PROBE_UNCLEAR it has to fail. */
 static enum gl_probe
-gl_probe(int major, int minor, char *reason, size_t size)
+gl_probe(int major, int minor)
 {
+    char reason[256];
     struct gl_facts facts;
-    gl_probe_facts(&facts, major, minor, 0);
-    memset(reason, 0, size);
-    return gl_judge(&facts, reason, size - 1);
+    enum gl_probe answer;
+    gl_probe_facts(&facts, major, minor, GL_CORE, 0);
+    memset(reason, 0, sizeof(reason));
+    answer = gl_judge(&facts, reason, sizeof(reason) - 1);
+    printf("OpenGL of this computer: %s, version %s, from %s\n", facts.renderer,
+        facts.version, facts.library);
+    if (answer == GL_PROBE_MISSING)
+        printf("SKIPPED: OpenGL %d.%d Core unavailable \xE2\x80\x94 %s\n", major, minor, reason);
+    if (answer == GL_PROBE_UNCLEAR)
+        printf("it is not clear whether there is OpenGL %d.%d Core: %s\n", major, minor, reason);
+    return answer;
 }

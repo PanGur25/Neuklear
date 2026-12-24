@@ -255,6 +255,19 @@ operates a program on a hidden desktop, away from the mouse of the user.
 `debug/graphics/test_graphics.c` compares what the processor and the graphics card
 draw, with every renderer of the system; how to build it is written at its top.
 
+Without OpenGL 3.3 Core `test_windows.bat` leaves out only the parts with OpenGL and names
+them at the end as `SKIPPED`; Windows is asked for it, not Neuklear. `NEUKLEAR_OPENGL` takes
+a folder with another `opengl32.dll`, for example [Mesa](https://mesa3d.org), which draws
+with the processor. The files are copied only beside the test programs. With
+`NEUKLEAR_TEST_OPENGL` set to a part of its name the run fails when it gets another OpenGL.
+GitHub runs both: with Mesa and without any driver.
+
+```bat
+set NEUKLEAR_OPENGL=C:\mesa\x64
+set NEUKLEAR_TEST_OPENGL=llvmpipe
+debug\test_windows.bat test_opengl_probe test_window_size test_graphics_gl
+```
+
 ```sh
 python debug/live.py example/platforms/software/native/bin/demo.exe click:60,390 shot:picture.png
 ```

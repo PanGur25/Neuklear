@@ -262,6 +262,19 @@ nk_end(ctx);
 `debug/graphics/test_graphics.c` порівнює, що малюють процесор і відеокарта,
 кожним рендерером цієї системи; як його зібрати, написано на його початку.
 
+Де немає OpenGL 3.3 Core, `test_windows.bat` пропускає лише частини з OpenGL і називає їх
+наприкінці як `SKIPPED`; про це питають Windows, а не Neuklear. `NEUKLEAR_OPENGL` приймає
+папку з іншою `opengl32.dll`, наприклад [Mesa](https://mesa3d.org), яка малює процесором.
+Файли копіюються лише до тестових програм. Якщо `NEUKLEAR_TEST_OPENGL` містить частину
+назви, запуск з іншим OpenGL завершиться збоєм. GitHub робить обидва запуски: з Mesa і
+зовсім без драйвера.
+
+```bat
+set NEUKLEAR_OPENGL=C:\mesa\x64
+set NEUKLEAR_TEST_OPENGL=llvmpipe
+debug\test_windows.bat test_opengl_probe test_window_size test_graphics_gl
+```
+
 ```sh
 python debug/live.py example/platforms/software/native/bin/demo.exe click:60,390 shot:picture.png
 ```
