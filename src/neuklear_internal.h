@@ -257,6 +257,7 @@ NK_LIB void *nk_create_window(struct nk_context *ctx);
 NK_LIB void nk_remove_window(struct nk_context*, struct nk_window*);
 NK_LIB void nk_input_end_hold(struct nk_context*);
 NK_LIB nk_bool nk_window_is_under_mouse(const struct nk_context *ctx, const struct nk_window *win);
+NK_LIB nk_bool nk_is_behind_popup(const struct nk_context*, const struct nk_window*);
 NK_LIB nk_bool nk_popup_is_open(const struct nk_context*, const struct nk_window*);
 NK_LIB nk_bool nk_popup_is_under_mouse(const struct nk_context*, const struct nk_window*);
 NK_LIB void nk_free_window(struct nk_context *ctx, struct nk_window *win);

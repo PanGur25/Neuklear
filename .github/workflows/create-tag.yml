@@ -1,8 +1,8 @@
 name: Create Tag
 
-# A new version in clib.json gets its tag and a release, whose text is the part of
-# CHANGELOG.md about it; a line in bold right at its start is the name. A
-# tag that was pushed by hand is taken as it is.
+# A new version in clib.json gets its tag. A release is made only for a large version:
+# one with a name, which is a line in bold right at the start of its part of CHANGELOG.md.
+# That part is the text of the release. A tag that was pushed by hand is taken as it is.
 on:
   push:
     branches: [ main ]
@@ -16,20 +16,34 @@ jobs:
     steps:
     - uses: actions/checkout@v4
 
-    - name: tag and release
+    - name: tag
       env:
         GH_TOKEN: ${{ github.token }}
       run: |
         version=$(jq -r .version clib.json)
-        if gh release view "v$version" >/dev/null 2>&1; then
-          echo "v$version is released already"
+        if git ls-remote --exit-code --tags origin "refs/tags/v$version"; then
+          echo "v$version has its tag already"
           exit 0
         fi
+        gh api "repos/$GITHUB_REPOSITORY/git/refs" -f ref="refs/tags/v$version" -f sha="$GITHUB_SHA"
+
+    - name: release of a version with a name
+      env:
+        GH_TOKEN: ${{ github.token }}
+      run: |
+        version=$(jq -r .version clib.json)
         awk -v head="## [$version]" '
           index($0, head) == 1 { found = 1; next }
           /^## / || /^\[[^]]*\]: / { found = 0 }
           found' CHANGELOG.md > notes.md
         test -s notes.md
-        name=$(grep -m1 . notes.md | sed -n 's/^\*\*\(.*\)\*\*$/: \1/p')
-        gh release create "v$version" --target "$GITHUB_SHA" \
-          --title "Neuklear $version$name" --notes-file notes.md
+        name=$(grep -m1 . notes.md | sed -n 's/^\*\*\(.*\)\*\*$/\1/p')
+        if [ -z "$name" ]; then
+          echo "v$version has no name: only the tag"
+          exit 0
+        fi
+        if gh release view "v$version" >/dev/null 2>&1; then
+          echo "v$version is released already"
+          exit 0
+        fi
+        gh release create "v$version" --title "Neuklear $version: $name" --notes-file notes.md

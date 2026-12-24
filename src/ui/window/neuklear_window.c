@@ -135,7 +135,7 @@ nk_remove_window(struct nk_context *ctx, struct nk_window *win)
 /* Popups lie above all windows. This goes by the start of the frame: a chosen item
  * closes its list before the window behind it is built, and that window must not get
  * the same click. */
-NK_INTERN nk_bool
+NK_LIB nk_bool
 nk_is_behind_popup(const struct nk_context *ctx, const struct nk_window *win)
 {
     const struct nk_window *iter;

@@ -45,6 +45,7 @@ static int failures, checks;
 #include "dock/floating.h"
 #include "dock/groups.h"
 #include "dock/input.h"
+#include "dock/menu.h"
 #include "dock/text.h"
 #include "dock/random.h"
 
@@ -67,6 +68,7 @@ int main(void)
     run("tabs", test_tabs);
     run("auto-hide", test_hide);
     run("input", test_input);
+    run("menu", test_menu);
     run("keyboard", test_keyboard);
     run("text", test_text);
     run("memory", test_memory);

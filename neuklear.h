@@ -3,7 +3,7 @@
  * Single-header ANSI C immediate mode cross-platform GUI library.
  *
  * VERSION:
- *     v5.6.0
+ *     v5.6.1
  *
  * HOMEPAGE:
  *     https://github.com/PanGur25/Neuklear
@@ -7730,6 +7730,7 @@ NK_LIB void *nk_create_window(struct nk_context *ctx);
 NK_LIB void nk_remove_window(struct nk_context*, struct nk_window*);
 NK_LIB void nk_input_end_hold(struct nk_context*);
 NK_LIB nk_bool nk_window_is_under_mouse(const struct nk_context *ctx, const struct nk_window *win);
+NK_LIB nk_bool nk_is_behind_popup(const struct nk_context*, const struct nk_window*);
 NK_LIB nk_bool nk_popup_is_open(const struct nk_context*, const struct nk_window*);
 NK_LIB nk_bool nk_popup_is_under_mouse(const struct nk_context*, const struct nk_window*);
 NK_LIB void nk_free_window(struct nk_context *ctx, struct nk_window *win);
@@ -28328,7 +28329,7 @@ nk_remove_window(struct nk_context *ctx, struct nk_window *win)
 /* Popups lie above all windows. This goes by the start of the frame: a chosen item
  * closes its list before the window behind it is built, and that window must not get
  * the same click. */
-NK_INTERN nk_bool
+NK_LIB nk_bool
 nk_is_behind_popup(const struct nk_context *ctx, const struct nk_window *win)
 {
     const struct nk_window *iter;
@@ -41970,6 +41971,8 @@ nk_dock_window_at(const struct nk_context *ctx, struct nk_vec2 pos,
             if ((win->flags & NK_WINDOW_NO_INPUT) && !(win->flags & NK_WINDOW_DOCKED))
                 continue;
             if (popups) {
+                /* a menu that is built before the dock has already closed */
+                if (win->popup.under_mouse) return win;
                 if (!nk_dock_has_popup(ctx, win)) continue;
                 r = win->popup.win->bounds;
                 if (win->surface) r.h = win->popup.drawn_h;
@@ -42454,6 +42457,9 @@ nk_dock_panel_begin(struct nk_context *ctx, struct nk_dock *dock,
             (!dock->mouse_down || mouse->buttons[NK_BUTTON_LEFT].clicked) &&
             NK_INBOX(mouse->pos.x, mouse->pos.y, bounds.x, bounds.y, bounds.w, bounds.h)))
             blocked = nk_true;
+        /* the button went down on a menu above the panel: it is not for the panel, even
+         * if the menu has closed since */
+        if (win && dock->mouse_down && nk_is_behind_popup(ctx, win)) blocked = nk_true;
     }
     if (win) {
         const nk_bool raise = index == dock->flyout && dock->raise;

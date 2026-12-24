@@ -16,6 +16,12 @@ static struct nk_rect button[PANELS];
 static nk_uint scroll[PANELS];
 static nk_bool extra_window, extra_pressed, reset_inside;
 static float wheel;
+/* a bar above the area with a menu that hangs into it; less than 0: none */
+enum { MENU_ITEMS = 5 };
+static float menu_x = -1, slider_value = 50;
+static int menu_chosen;
+static nk_bool dock_first, hovered_button[PANELS];
+static struct nk_rect menu_button, menu_items[MENU_ITEMS];
 
 static float text_width(nk_handle h, float height, const char *s, int len)
 {
@@ -26,6 +32,26 @@ static int combo_in, chosen;
 static nk_bool own_windows;
 static nk_bool key_frame; /* the keys of this frame are there already */
 static int scene_presses;
+static void build_menu(void)
+{
+    int i;
+    memset(menu_items, 0, sizeof(menu_items));
+    if (menu_x < 0) return;
+    if (nk_begin(&ctx, "Bar", nk_rect(menu_x, -40, 300, 40),
+        NK_WINDOW_BACKGROUND | NK_WINDOW_NO_SCROLLBAR)) {
+        nk_layout_row_static(&ctx, 25, 100, 1);
+        menu_button = nk_widget_bounds(&ctx);
+        if (nk_menu_begin_label(&ctx, "Edit", NK_TEXT_LEFT, nk_vec2(150, 300))) {
+            nk_layout_row_dynamic(&ctx, 20, 1);
+            for (i = 0; i < MENU_ITEMS; ++i) {
+                menu_items[i] = nk_widget_bounds(&ctx);
+                if (nk_menu_item_label(&ctx, "Item", NK_TEXT_LEFT)) menu_chosen = i;
+            }
+            nk_menu_end(&ctx);
+        }
+    }
+    nk_end(&ctx);
+}
 static void frame(float x, float y, nk_bool down)
 {
     int i, row;
@@ -41,15 +67,18 @@ static void frame(float x, float y, nk_bool down)
 
     if (own_windows)
         nk_dock_use_windows(&dock, nk_rect(-2000, -1000, 5000, 3000));
+    if (!dock_first) build_menu();
     nk_dock_begin(&ctx, &dock, "Host", nk_rect(0, 0, area_w, area_h));
     for (i = 0; i < PANELS; ++i) {
-        shown[i] = pressed_button[i] = nk_false;
+        shown[i] = pressed_button[i] = hovered_button[i] = nk_false;
         if (!built[i]) continue;
         shown[i] = nk_dock_panel_begin(&ctx, &dock, names[i], 0);
         if (shown[i]) {
             nk_layout_row_dynamic(&ctx, 30, 1);
             button[i] = nk_widget_bounds(&ctx);
             pressed_button[i] = nk_button_label(&ctx, "Button");
+            hovered_button[i] = nk_item_is_hovered(&ctx);
+            if (menu_x >= 0) nk_slider_float(&ctx, 0, &slider_value, 100, 1);
             if (i == SCENE) scene_presses += pressed_button[i];
             if (i == combo_in && nk_combo_begin_label(&ctx, "Choice", nk_vec2(150, 400))) {
                 nk_layout_row_dynamic(&ctx, 25, 1);
@@ -65,6 +94,7 @@ static void frame(float x, float y, nk_bool down)
         nk_dock_panel_end(&ctx, &dock);
     }
     nk_dock_end(&ctx, &dock);
+    if (dock_first) build_menu();
     extra_pressed = nk_false;
     if (extra_window) {
         if (nk_begin(&ctx, "Extra", nk_rect(400, 200, 200, 150), NK_WINDOW_BORDER)) {

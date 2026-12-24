@@ -6,6 +6,19 @@ All notable changes of Neuklear. The form follows
 
 ## [Unreleased]
 
+## [5.6.1] - 2026-12-24
+
+### Changed
+
+- Every version gets its tag on GitHub, a release is made only for a large one with a name.
+
+### Fixed
+
+- A click into a menu or list also reached the docked panel below it when the window of the
+  menu is built before the dock: a tab, a border, a button or a slider there reacted too. Now
+  the click is for the menu only, also while the button stays down, and
+  `nk_item_is_hovered()` is false in the panel meanwhile.
+
 ## [5.6.0] - 2026-12-24
 
 ### Added
