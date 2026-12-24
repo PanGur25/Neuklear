@@ -34,7 +34,8 @@ nkp_d3d11_close(struct nkp_card *card)
     NKP_RELEASE(d->no_depth);
     NKP_RELEASE(d->raster);
     NKP_RELEASE(d->blending);
-    NKP_RELEASE(d->sampler);
+    NKP_RELEASE(d->samplers[0]);
+    NKP_RELEASE(d->samplers[1]);
     NKP_RELEASE(d->pixels[0]);
     NKP_RELEASE(d->pixels[1]);
     NKP_RELEASE(d->vertices);
@@ -185,9 +186,12 @@ nkp_d3d11_add_states(struct nkp_d3d11 *d)
     depth.BackFace = depth.FrontFace;
 
     d->place = nkp_d3d11_add_buffer(d, 16, D3D11_BIND_CONSTANT_BUFFER);
+    if (FAILED(NKP_COM(d->device, CreateSamplerState, &sampler,
+        &d->samplers[0]))) return 0;
+    sampler.Filter = D3D11_FILTER_MIN_LINEAR_MAG_POINT_MIP_LINEAR;
     return d->place &&
         SUCCEEDED(NKP_COM(d->device, CreateSamplerState, &sampler,
-            &d->sampler)) &&
+            &d->samplers[1])) &&
         SUCCEEDED(NKP_COM(d->device, CreateBlendState, &blending,
             &d->blending)) &&
         SUCCEEDED(NKP_COM(d->device, CreateRasterizerState, &raster,

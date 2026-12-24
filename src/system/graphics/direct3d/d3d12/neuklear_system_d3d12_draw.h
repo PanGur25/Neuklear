@@ -37,6 +37,7 @@ nkp_d3d12_start_view(struct nkp_card *card, const struct nkp_view *view,
     ID3D12GraphicsCommandList *list = is_in_memory ? d->aside_list : d->list;
     D3D12_VERTEX_BUFFER_VIEW corners;
     D3D12_INDEX_BUFFER_VIEW order;
+    ID3D12DescriptorHeap *heaps[2];
     float place[4];
     if (!is_in_memory && !d->is_open) return 0;
     if (!nkp_d3d12_make_room(d, &to->corners, mesh->corners_size, 0) ||
@@ -64,7 +65,9 @@ nkp_d3d12_start_view(struct nkp_card *card, const struct nkp_view *view,
     order.Format = sizeof(nk_draw_index) == 2 ? DXGI_FORMAT_R16_UINT :
         DXGI_FORMAT_R32_UINT;
     nkp_get_place(view, 0, place);
-    NKP_COM(list, SetDescriptorHeaps, 1, &d->views);
+    heaps[0] = d->views;
+    heaps[1] = d->samplers;
+    NKP_COM(list, SetDescriptorHeaps, 2, heaps);
     NKP_COM(list, SetGraphicsRootSignature, d->root);
     NKP_COM(list, SetGraphicsRoot32BitConstants, 0, 4, place, 0);
     NKP_COM(list, IASetPrimitiveTopology,
@@ -111,6 +114,8 @@ nkp_d3d12_draw(struct nkp_card *card, const struct nkp_part *part)
         d->pipelines[d->is_in_memory][part->straight]);
     NKP_COM(d->current, SetGraphicsRootDescriptorTable, 1,
         nkp_d3d12_card_slot(d->views, d->view_step, index));
+    NKP_COM(d->current, SetGraphicsRootDescriptorTable, 2,
+        nkp_d3d12_card_slot(d->samplers, d->sampler_step, (UINT)part->sharp));
     NKP_COM(d->current, DrawIndexedInstanced, part->count, 1, part->first, 0,
         0);
 }

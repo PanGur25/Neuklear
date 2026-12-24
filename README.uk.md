@@ -498,6 +498,13 @@ if (!nk_wants_mouse(ctx)) turn_camera(in->mouse.delta);
 /* між nk_begin() і nk_end() лише для цього вікна, поза ними для всіх */
 if (nk_hotkey(ctx, NK_MOD_CTRL, NK_SCAN_S)) save();
 
+/* Enter натискає цю кнопку й без Tab перед тим */
+nk_focus_default(ctx, nk_id(ctx, "Save"));
+
+/* один раз на все перетягування: один крок для скасування */
+nk_slider_float(ctx, 0, &volume, 1, 0.01f);
+if (nk_widget_edit_finished(ctx)) add_undo_step();
+
 /* однакові рядки: кожен має власні номери */
 nk_id_push_int(ctx, row);
 if (nk_button_label(ctx, "Delete")) remove_row(row);

@@ -48,6 +48,15 @@ nk_software_update_image(struct nk_software_context *software, struct nk_image i
     return 1;
 }
 
+NK_API void
+nk_software_sharpen_image(struct nk_software_context *software, struct nk_image image,
+    nk_bool sharp)
+{
+    struct rfb_picture *p = software ? software->pictures : 0;
+    while (p && p != image.handle.ptr) p = p->next;
+    if (p) p->sharp = sharp != 0;
+}
+
 NK_API int
 nk_software_share_images(struct nk_software_context *to,
     const struct nk_software_context *from)

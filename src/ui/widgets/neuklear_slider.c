@@ -210,7 +210,7 @@ nk_slider_float(struct nk_context *ctx, float min_value, float *value, float max
     const struct nk_style *style;
 
     int ret = 0;
-    float old_value;
+    float old_value, allowed;
     struct nk_rect bounds;
     enum nk_widget_layout_states state;
 
@@ -227,13 +227,18 @@ nk_slider_float(struct nk_context *ctx, float min_value, float *value, float max
 
     state = nk_widget(&bounds, ctx);
     nk_focus_item(ctx, nk_item_address(ctx, value), bounds, state);
-    if (!state) return ret;
+    if (!state) {
+        nk_edit_watch_mouse(ctx, nk_false, bounds);
+        return ret;
+    }
     in = (/*state == NK_WIDGET_ROM || */ state == NK_WIDGET_DISABLED || layout->flags & NK_WINDOW_ROM) ? 0 : &ctx->input;
 
     old_value = *value;
     *value = nk_focus_step_value(ctx, min_value, *value, max_value, value_step);
     *value = nk_do_slider(&ctx->last_widget_state, &win->buffer, bounds, min_value,
                 *value, max_value, value_step, &style->slider, in, style->font);
+    allowed = NK_CLAMP(NK_MIN(min_value, max_value), old_value, NK_MAX(min_value, max_value));
+    nk_edit_watch_mouse(ctx, allowed > *value || allowed < *value, bounds);
     return (old_value > *value || old_value < *value);
 }
 NK_API float

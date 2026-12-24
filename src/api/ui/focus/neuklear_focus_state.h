@@ -35,6 +35,7 @@ struct nk_window_focus {
     struct nk_item item;
     struct nk_rect bounds; /**< stays when the element is gone */
     nk_hash panel;         /**< the window or group it is in */
+    nk_hash enter;         /**< Enter presses it without a frame, 0: none */
     nk_bool reveal;        /**< has to be scrolled into view */
     nk_bool begin;         /**< came with Tab: a field starts typing */
     nk_bool adjust;        /**< arrows change its value until Enter or Escape */
@@ -59,6 +60,7 @@ struct nk_focus {
     /* wishes, valid until somebody fulfils them or the frame ends */
     enum nk_focus_move move;
     nk_bool press, cancel, menu;
+    nk_bool confirm;   /**< Enter that no element with the frame gets */
     /* keys that are held */
     nk_bool enter_held, escape_held, menu_held;
     enum nk_focus_move held;

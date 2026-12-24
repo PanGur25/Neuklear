@@ -128,6 +128,14 @@ Each window has a context of its own, and all of them go on in one loop. Only on
 the next frame, so five windows are as fast as one. The program
 `example/features/several_windows.c` shows a window of each kind.
 
+For a question or a message there is a finished window. It waits for the answer and returns
+the number of the button; Enter presses the first one, Escape and closing mean the last one:
+
+```c
+static const char *const buttons[] = {"Save", "Don't save", "Cancel"};
+if (nk_system_ask(p, "Editor", "Save the changes?", buttons, 3) == 0) save();
+```
+
 On Linux the window manager keeps the order of the windows; one that ignores the usual hints
 may do it differently, but the owner does not take the input there either. On macOS the
 window also moves along with its owner, as is usual there.
@@ -143,6 +151,10 @@ views of files or the frame of a game. The `struct nk_image` stays valid, no new
 needed, and it can be done in every frame: 1280 x 720 pixels take 4 to 8 ms with a
 graphics card. The size of a picture never changes; for another one add a new picture and
 remove the old one. If the call fails, the old picture stays.
+
+Enlarged pictures are smooth. For the frame of an old game or a tile of a map
+`nk_system_sharpen_image(p, image, nk_true)` shows the pixels as sharp squares, for this
+picture only and until it is called with `nk_false`.
 
 ### Files
 

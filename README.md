@@ -494,6 +494,13 @@ if (nk_hotkey(ctx, NK_MOD_CTRL, NK_SCAN_S)) save();
 /* Escape: typing, a list or a question ends first, then it comes here */
 if (nk_button_label(ctx, "Cancel") || nk_cancel(ctx)) close_it();
 
+/* Enter presses this button, also without a Tab before */
+nk_focus_default(ctx, nk_id(ctx, "Save"));
+
+/* once for the whole drag: one step for undo */
+nk_slider_float(ctx, 0, &volume, 1, 0.01f);
+if (nk_widget_edit_finished(ctx)) add_undo_step();
+
 /* equal rows: each has numbers of its own */
 nk_id_push_int(ctx, row);
 if (nk_button_label(ctx, "Delete")) remove_row(row);

@@ -110,13 +110,15 @@ nkp_vk_add_layout(struct nkp_vk *v)
     sampler.addressModeU = sampler.addressModeV = sampler.addressModeW =
         VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
     sampler.maxLod = 1000;
-    if (v->call.CreateSampler(v->device, &sampler, 0, &v->sampler) !=
+    if (v->call.CreateSampler(v->device, &sampler, 0, &v->samplers[0]) !=
+        VK_SUCCESS) return 0;
+    sampler.magFilter = VK_FILTER_NEAREST;
+    if (v->call.CreateSampler(v->device, &sampler, 0, &v->samplers[1]) !=
         VK_SUCCESS) return 0;
     memset(&texture, 0, sizeof(texture));
     texture.descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
     texture.descriptorCount = 1;
     texture.stageFlags = VK_SHADER_STAGE_FRAGMENT_BIT;
-    texture.pImmutableSamplers = &v->sampler;
     memset(&set, 0, sizeof(set));
     set.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO;
     set.bindingCount = 1;

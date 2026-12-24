@@ -157,7 +157,7 @@ NK_LIB int nk_property_text(char *string, double value);
 #define NK_DTOA_NEEDED
 NK_LIB char *nk_dtoa(char *s, double n);
 #endif
-NK_LIB int nk_text_clamp(const struct nk_user_font *font, const char *text, int text_len, float space, int *glyphs, float *text_width, nk_rune *sep_list, int sep_count);
+NK_LIB int nk_text_clamp(const struct nk_user_font *font, const char *text, int text_len, float space);
 NK_LIB struct nk_vec2 nk_text_calculate_text_bounds(const struct nk_user_font *font, const char *begin, int byte_len, float row_height, const char **remaining, struct nk_vec2 *out_offset, int *glyphs, int op);
 #ifdef NK_INCLUDE_STANDARD_VARARGS
 NK_LIB int nk_strfmt(char *buf, int buf_size, const char *fmt, va_list args);
@@ -270,9 +270,15 @@ NK_LIB nk_bool nk_item_find(struct nk_item *item, nk_hash id);
 NK_LIB void nk_item_pick(struct nk_item *item, nk_hash id, unsigned int order, nk_bool named);
 NK_LIB nk_bool nk_item_end(struct nk_item *item);
 
+/* the end of a change, see nk_widget_edit_finished */
+NK_LIB void nk_edit_watch(struct nk_context *ctx, nk_bool changed, nk_bool goes_on);
+NK_LIB void nk_edit_watch_mouse(struct nk_context *ctx, nk_bool changed, struct nk_rect bounds);
+
 /* focus */
 NK_LIB void nk_focus_read_input(struct nk_context *ctx);
 NK_LIB void nk_focus_forget(struct nk_context *ctx);
+NK_LIB const struct nk_window *nk_focus_root(const struct nk_window *win);
+NK_LIB nk_bool nk_focus_is_covered(const struct nk_context *ctx, const struct nk_window *win);
 NK_LIB void nk_focus_consider(struct nk_context *ctx, struct nk_window *win, const struct nk_focus_target *item, nk_bool visible, nk_bool usable, nk_bool mine);
 NK_LIB void nk_focus_finish_move(struct nk_context *ctx, struct nk_window *win);
 NK_LIB void nk_focus_reveal(struct nk_panel *layout, struct nk_rect bounds);

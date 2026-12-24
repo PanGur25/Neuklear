@@ -193,6 +193,7 @@ struct nk_window {
     struct nk_popup_state popup;
     struct nk_edit_state edit;
     struct nk_window_focus focus;
+    struct nk_item edited[2]; /**< changed, but not finished: one can begin before the other ends */
     unsigned int scrolled;
     nk_bool widgets_disabled;
 
@@ -399,12 +400,15 @@ struct nk_context {
     nk_bool caret_found; /**< in the current one */
     nk_bool is_typing, typing_found; /**< the same for any field in use */
     nk_bool keeps_tab, keeps_tab_found; /**< the field takes Tab for itself */
+    nk_bool keeps_enter, keeps_enter_found; /**< the same for Enter */
     nk_bool wants_mouse, mouse_held;
     nk_bool keep_text; /**< nobody could take it yet */
 
     /** the element built last, the name for the next one and the parts */
     nk_hash item_id, next_id;
     nk_bool item_named;
+    struct nk_item *item_edited; /**< its place in `edited` of the window, if it has one */
+    nk_bool edit_finished;       /**< see nk_widget_edit_finished */
     const void *item_address; /**< of a value that is passed on as a copy */
     nk_hash scopes[NK_ID_STACK_SIZE];
     int scope_count;

@@ -69,8 +69,7 @@ nkp_d3d9_set_state(struct nkp_d3d9 *d, int is_in_memory)
     static const struct {D3DSAMPLERSTATETYPE what; DWORD value;} samplers[] = {
         {D3DSAMP_ADDRESSU, D3DTADDRESS_CLAMP},
         {D3DSAMP_ADDRESSV, D3DTADDRESS_CLAMP},
-        {D3DSAMP_MINFILTER, D3DTEXF_LINEAR}, {D3DSAMP_MAGFILTER, D3DTEXF_LINEAR},
-        {D3DSAMP_MIPFILTER, D3DTEXF_LINEAR}, {D3DSAMP_MIPMAPLODBIAS, 0},
+        {D3DSAMP_MINFILTER, D3DTEXF_LINEAR}, {D3DSAMP_MIPFILTER, D3DTEXF_LINEAR}, {D3DSAMP_MIPMAPLODBIAS, 0},
         {D3DSAMP_MAXMIPLEVEL, 0}, {D3DSAMP_SRGBTEXTURE, FALSE}
     };
     D3DVIEWPORT9 all;
@@ -140,6 +139,8 @@ nkp_d3d9_draw(struct nkp_card *card, const struct nkp_part *part)
     NKP_COM(d->device, SetPixelShader, d->pixels[part->straight]);
     NKP_COM(d->device, SetTexture, 0,
         (IDirect3DBaseTexture9*)part->texture.ptr);
+    NKP_COM(d->device, SetSamplerState, 0, D3DSAMP_MAGFILTER,
+        part->sharp ? D3DTEXF_POINT : D3DTEXF_LINEAR);
     NKP_COM(d->device, DrawIndexedPrimitive, D3DPT_TRIANGLELIST, 0, 0,
         d->corner_count, part->first, part->count / 3);
 }

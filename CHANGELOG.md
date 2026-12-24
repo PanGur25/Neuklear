@@ -6,8 +6,21 @@ All notable changes of Neuklear. The form follows
 
 ## [Unreleased]
 
+## [5.5.0] - 2026-12-24
+
 ### Added
 
+- `nk_focus_default()` names the main button of a window: Enter presses it without a Tab
+  before. A field where Enter makes a new line or is asked for keeps it.
+- `nk_widget_edit_finished()` tells once when the user has finished changing the last
+  element: one signal for the whole drag of a slider or for everything typed into a field,
+  so one step for undo.
+- `nk_system_ask()`: a finished window with a question or a message and buttons. It waits
+  for the answer; Enter means the first button, Escape and closing mean the last one.
+- `nk_system_sharpen_image()` and `nk_software_sharpen_image()`: an enlarged picture shows
+  its pixels as sharp squares instead of blurring them, chosen for every picture, on the
+  processor, OpenGL, Direct3D and Vulkan.
+- `nk_text_wrap_height()`: the height a row needs for all lines of `nk_text_wrap()`.
 - The tests with OpenGL also run on GitHub in a real window, drawn by the processor with
   Mesa: `debug/test_windows.bat` takes another `opengl32.dll` through `NEUKLEAR_OPENGL`. The
   run without a driver stays beside it and has to get OpenGL 1.1 of Windows itself.
@@ -16,6 +29,8 @@ All notable changes of Neuklear. The form follows
 
 ### Fixed
 
+- `nk_text_wrap()` cut off the right edge of a word longer than the line, such as the path
+  of a file. It goes on in the next line now, and no line is wider than its place.
 - The tests on Windows go on where the computer has no OpenGL 3.3 Core, as on GitHub: only
   the part with OpenGL is left out, and the end of the run names it. Windows itself is asked;
   a mistake of Neuklear stays a failure.

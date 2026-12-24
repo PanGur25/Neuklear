@@ -58,18 +58,35 @@ nk_widget_text(struct nk_command_buffer *o, struct nk_rect b,
 
     nk_draw_text(o, label, (const char*)string, len, f, t->background, t->text);
 }
+/* How many bytes go into a line. It ends behind a space, the space itself may stick
+ * out; a word that is longer than a line is divided. */
+NK_INTERN int
+nk_text_line(const struct nk_user_font *f, const char *text, int len, float width)
+{
+    int used = 0, words = 0;
+    while (used < len) {
+        nk_rune letter = 0;
+        const int bytes = nk_utf_decode(text + used, &letter, len - used);
+        const int end = used + bytes;
+        if (!bytes) break;
+        if (f->width(f->userdata, f->height, text, end) > width) {
+            if (letter == ' ') return end;
+            if (words) return words;
+            return used ? used : end;
+        }
+        used = end;
+        if (letter == ' ') words = used;
+    }
+    return used;
+}
 NK_LIB void
 nk_widget_text_wrap(struct nk_command_buffer *o, struct nk_rect b,
     const char *string, int len, const struct nk_text *t,
     const struct nk_user_font *f)
 {
-    float width;
-    int glyphs = 0;
-    int fitting = 0;
     int done = 0;
     struct nk_rect line;
     struct nk_text text;
-    NK_INTERN nk_rune seperator[] = {' '};
 
     NK_ASSERT(o);
     NK_ASSERT(t);
@@ -88,14 +105,34 @@ nk_widget_text_wrap(struct nk_command_buffer *o, struct nk_rect b,
     line.w = b.w - 2 * t->padding.x;
     line.h = 2 * t->padding.y + f->height;
 
-    fitting = nk_text_clamp(f, string, len, line.w, &glyphs, &width, seperator,NK_LEN(seperator));
-    while (done < len) {
-        if (!fitting || line.y + line.h >= (b.y + b.h)) break;
+    while (done < len && line.y + line.h < b.y + b.h) {
+        const int fitting = nk_text_line(f, &string[done], len - done, line.w);
+        if (!fitting) break;
         nk_widget_text(o, line, &string[done], fitting, &text, NK_TEXT_LEFT, f);
         done += fitting;
-        line.y += f->height + 2 * t->padding.y;
-        fitting = nk_text_clamp(f, &string[done], len - done, line.w, &glyphs, &width, seperator,NK_LEN(seperator));
+        line.y += line.h;
     }
+}
+NK_API float
+nk_text_wrap_height(const struct nk_context *ctx, const char *text, int len, float width)
+{
+    const struct nk_user_font *f;
+    struct nk_vec2 padding;
+    int done = 0, lines = 0;
+    NK_ASSERT(ctx);
+    NK_ASSERT(text);
+    if (!ctx || !text || len <= 0) return 0;
+    f = ctx->style.font;
+    padding = ctx->style.text.padding;
+    width -= 2 * padding.x;
+    while (done < len) {
+        const int fitting = nk_text_line(f, &text[done], len - done, width);
+        if (!fitting) break;
+        done += fitting;
+        ++lines;
+    }
+    /* the last line ends above the edge */
+    return (float)lines * (f->height + 2 * padding.y) + 3 * padding.y + 1;
 }
 NK_API void
 nk_text_colored(struct nk_context *ctx, const char *str, int len,

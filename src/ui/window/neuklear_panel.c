@@ -371,13 +371,13 @@ nk_panel_end_items(struct nk_context *ctx, struct nk_window *window)
     struct nk_popup_state *popup = &window->popup;
 
     if (!nk_item_end(&property->item) && property->state == NK_PROPERTY_EDIT)
-        ctx->typing_found = ctx->keep_text = nk_true;
+        ctx->typing_found = ctx->keeps_enter_found = ctx->keep_text = nk_true;
     nk_item_end(&property->prev_item);
     if (!property->item.id) property->active = property->state = 0;
     if (!property->prev_item.id) property->prev_state = 0;
 
     if (!nk_item_end(&edit->item) && edit->active)
-        ctx->typing_found = ctx->keep_text = nk_true;
+        ctx->typing_found = ctx->keeps_enter_found = ctx->keep_text = nk_true;
     if (!edit->item.id) edit->active = 0;
     edit->focus_next = nk_false;
 

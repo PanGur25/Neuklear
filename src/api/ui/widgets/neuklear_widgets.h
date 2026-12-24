@@ -29,6 +29,24 @@ NK_API float nk_widget_height(const struct nk_context*);
 NK_API nk_bool nk_widget_is_hovered(const struct nk_context*);
 NK_API nk_bool nk_widget_is_mouse_clicked(const struct nk_context*, enum nk_buttons);
 NK_API nk_bool nk_widget_has_mouse_click_down(const struct nk_context*, enum nk_buttons, nk_bool down);
+/**
+ * \brief Whether the user has just finished changing the value of the last element
+ *
+ * \details
+ * True in one frame for the whole drag of a slider or everything that was typed into a
+ * field: the right moment to save the value or to add one step for undo.
+ *
+ * ```c
+ * nk_slider_float(ctx, 0, &volume, 1, 0.01f);
+ * if (nk_widget_edit_finished(ctx)) add_undo_step();
+ * ```
+ *
+ * A drag ends when the mouse button goes up. Typing ends with Enter, except where it makes
+ * a new line, or when the field or its window is left. Everything else is finished at once:
+ * a step with the arrows, a checkbox, a choice in `nk_combo`. Changes made by the program
+ * do not count. An element that is not built any more cannot tell that it was changed.
+ */
+NK_API nk_bool nk_widget_edit_finished(const struct nk_context*);
 NK_API void nk_spacing(struct nk_context*, int cols);
 NK_API void nk_widget_disable_begin(struct nk_context* ctx);
 NK_API void nk_widget_disable_end(struct nk_context* ctx);
@@ -54,6 +72,9 @@ NK_API void nk_text(struct nk_context*, const char*, int, nk_flags);
 NK_API void nk_text_colored(struct nk_context*, const char*, int, nk_flags, struct nk_color);
 NK_API void nk_text_wrap(struct nk_context*, const char*, int);
 NK_API void nk_text_wrap_colored(struct nk_context*, const char*, int, struct nk_color);
+/** The height a row needs, so that nk_text_wrap() has room for all lines in this width:
+ * nk_layout_row_dynamic(ctx, nk_text_wrap_height(ctx, text, len, width), 1) */
+NK_API float nk_text_wrap_height(const struct nk_context*, const char*, int, float width);
 NK_API void nk_label(struct nk_context*, const char*, nk_flags align);
 NK_API void nk_label_colored(struct nk_context*, const char*, nk_flags align, struct nk_color);
 NK_API void nk_label_wrap(struct nk_context*, const char*);

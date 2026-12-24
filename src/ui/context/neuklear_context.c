@@ -152,6 +152,8 @@ nk_clear(struct nk_context *ctx)
     ctx->typing_found = nk_false;
     ctx->keeps_tab = ctx->keeps_tab_found;
     ctx->keeps_tab_found = nk_false;
+    ctx->keeps_enter = ctx->keeps_enter_found;
+    ctx->keeps_enter_found = nk_false;
     ctx->next_id = 0;
     ctx->item_address = 0;
     ctx->scope_count = 0;

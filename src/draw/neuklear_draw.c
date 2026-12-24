@@ -547,11 +547,8 @@ nk_draw_text_turned(struct nk_command_buffer *b, struct nk_rect r,
 
     /* make sure text fits inside bounds */
     text_width = font->width(font->userdata, font->height, string, length);
-    if (text_width > room){
-        int glyphs = 0;
-        float txt_width = (float)text_width;
-        length = nk_text_clamp(font, string, length, room, &glyphs, &txt_width, 0,0);
-    }
+    if (text_width > room)
+        length = nk_text_clamp(font, string, length, room);
 
     if (!length) return;
     cmd = (struct nk_command_text*)

@@ -91,14 +91,15 @@ nkp_vk_start_view(struct nkp_card *card, const struct nkp_view *view,
 /* What tells the shader about the texture; it is made if it is new in this
  * view. */
 static VkDescriptorSet
-nkp_vk_find_set(const struct nkp_vk *v, VkImageView texture)
+nkp_vk_find_set(const struct nkp_vk *v, VkImageView texture, int sharp)
 {
     struct nkp_vk_place *place = v->place;
     VkDescriptorSetAllocateInfo form;
     VkDescriptorImageInfo image;
     VkWriteDescriptorSet write;
     int i = place->texture_count;
-    while (i > 0 && place->textures[i-1] != texture) --i;
+    while (i > 0 && (place->textures[i-1] != texture ||
+        place->sharp[i-1] != sharp)) --i;
     if (i > 0) return place->sets[i-1];
     i = place->texture_count;
     if (i == NKP_VK_TEXTURES) return VK_NULL_HANDLE;
@@ -110,6 +111,7 @@ nkp_vk_find_set(const struct nkp_vk *v, VkImageView texture)
     if (v->call.AllocateDescriptorSets(v->device, &form, &place->sets[i]) !=
         VK_SUCCESS) return VK_NULL_HANDLE;
     memset(&image, 0, sizeof(image));
+    image.sampler = v->samplers[sharp];
     image.imageView = texture;
     image.imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
     memset(&write, 0, sizeof(write));
@@ -120,6 +122,7 @@ nkp_vk_find_set(const struct nkp_vk *v, VkImageView texture)
     write.pImageInfo = &image;
     v->call.UpdateDescriptorSets(v->device, 1, &write, 0, 0);
     place->textures[i] = texture;
+    place->sharp[i] = sharp;
     place->texture_count = i + 1;
     return place->sets[i];
 }
@@ -135,7 +138,7 @@ nkp_vk_draw(struct nkp_card *card, const struct nkp_part *part)
     if (rfb_is_empty(b)) return;
     set = nkp_vk_find_set(v, part->straight ?
         (VkImageView)(nk_size)part->texture.ptr :
-        ((const struct nkp_vk_image*)part->texture.ptr)->view);
+        ((const struct nkp_vk_image*)part->texture.ptr)->view, part->sharp);
     if (!set) return;
     box.offset.x = b.x0;
     box.offset.y = b.y0;

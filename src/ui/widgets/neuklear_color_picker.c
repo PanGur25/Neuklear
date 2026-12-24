@@ -228,6 +228,7 @@ nk_color_pick(struct nk_context * ctx, struct nk_colorf *color,
 
     enum nk_widget_layout_states state;
     struct nk_rect bounds;
+    struct nk_colorf old;
     nk_bool changed;
 
     NK_ASSERT(ctx);
@@ -241,11 +242,18 @@ nk_color_pick(struct nk_context * ctx, struct nk_colorf *color,
     config = &ctx->style;
     layout = win->layout;
     state = nk_widget(&bounds, ctx);
+    old = *color;
     changed = nk_color_picker_focus(ctx, color, fmt, bounds, state);
-    if (!state) return changed;
+    if (!state) {
+        nk_edit_watch_mouse(ctx, changed, bounds);
+        return changed;
+    }
     in = (state == NK_WIDGET_ROM || state == NK_WIDGET_DISABLED || layout->flags & NK_WINDOW_ROM) ? 0 : &ctx->input;
-    return nk_do_color_picker(&ctx->last_widget_state, &win->buffer, color, fmt, bounds,
-                nk_vec2(0,0), in, config->font) || changed;
+    if (nk_do_color_picker(&ctx->last_widget_state, &win->buffer, color, fmt, bounds,
+            nk_vec2(0,0), in, config->font)) changed = nk_true;
+    nk_edit_watch_mouse(ctx, changed && (old.r != color->r || old.g != color->g ||
+        old.b != color->b || old.a != color->a), bounds);
+    return changed;
 }
 NK_API struct nk_colorf
 nk_color_picker(struct nk_context *ctx, struct nk_colorf color,

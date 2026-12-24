@@ -1,7 +1,7 @@
 /*
  * Test of windows that belong to another one, see nk_system_open_owned(): they stay
  * above it and are minimised together with it, a question keeps the input from its
- * owner, the keyboard comes back, and several windows are as fast as one.
+ * owner, the keyboard comes back, nk_system_ask() gets its answer, and several windows are as fast as one.
  *
  *     cl /Zi /fsanitize=address debug\test_window_owned.c
  *     cc -g -fsanitize=address,undefined debug/test_window_owned.c \
@@ -44,11 +44,14 @@ post_click(struct nk_system *p, int x, int y, int down)
     PostMessageW(p->window, down ? WM_LBUTTONDOWN : WM_LBUTTONUP, 0, MAKELPARAM(x, y));
 }
 static void
-post_letter(struct nk_system *p)
+post_key(struct nk_system *p, int key, int down)
 {
-    PostMessageW(p->window, WM_KEYDOWN, 'A', 0x1E0001);
-    PostMessageW(p->window, WM_KEYUP, 'A', (LPARAM)0xC01E0001);
+    const LPARAM scan = (LPARAM)MapVirtualKeyW((UINT)key, MAPVK_VK_TO_VSC) << 16 | 1;
+    PostMessageW(p->window, down ? WM_KEYDOWN : WM_KEYUP, (WPARAM)key,
+        down ? scan : scan | (LPARAM)0xC0000000);
 }
+static void post_letter(struct nk_system *p) { post_key(p, 'A', 1); post_key(p, 'A', 0); }
+enum { ENTER = VK_RETURN, ESCAPE = VK_ESCAPE, TAB = VK_TAB };
 static void post_close(struct nk_system *p) { PostMessageW(p->window, WM_CLOSE, 0, 0); }
 static int has_keyboard(struct nk_system *p) { return GetFocus() == p->window; }
 static int is_shown(struct nk_system *p)
@@ -109,11 +112,13 @@ post_click(struct nk_system *p, int x, int y, int down)
         x, y, Button1);
 }
 static void
-post_letter(struct nk_system *p)
+post_key(struct nk_system *p, int key, int down)
 {
-    post(p, KeyPress, KeyPressMask, 0, 0, 38);
-    post(p, KeyRelease, KeyReleaseMask, 0, 0, 38);
+    post(p, down ? KeyPress : KeyRelease, down ? KeyPressMask : KeyReleaseMask, 0, 0,
+        (unsigned)key);
 }
+static void post_letter(struct nk_system *p) { post_key(p, 38, 1); post_key(p, 38, 0); }
+enum { ENTER = 36, ESCAPE = 9, TAB = 23 }; /* as on every PC */
 static void
 post_close(struct nk_system *p)
 {
@@ -404,6 +409,181 @@ test_look(void)
     windows[1] = 0;
 }
 
+/* ------------------------------------------------------------- nk_system_ask() */
+
+static const char *const answers[] = {"Save", "Don't save", "Cancel"};
+static struct nkp_question asked;
+
+/* What nk_system_ask() does, but step by step. */
+static struct nk_system*
+ask(const char *text, int count)
+{
+    memset(&asked, 0, sizeof(asked));
+    asked.text = text;
+    asked.buttons = answers;
+    asked.count = count;
+    return nkp_ask_open(windows[0], "question", &asked);
+}
+
+/* Some frames; the first answer, -1 without one. */
+static int
+answer(struct nk_system *p, int count)
+{
+    int first = -1;
+    for (; count > 0; --count) {
+        const int now = nkp_ask_show(p, &asked);
+        if (first < 0) first = now;
+    }
+    return first;
+}
+
+static int
+answer_key(struct nk_system *p, int key)
+{
+    int first;
+    post_key(p, key, 1);
+    first = answer(p, 3);
+    post_key(p, key, 0);
+    answer(p, 3);
+    return first;
+}
+
+/* Everything of the interface has to be inside of the window. */
+static void
+check_inside(struct nk_system *p)
+{
+    const struct nk_window *w = nk_window_find(nk_system_context(p), "Question");
+    int width, height;
+    nk_system_get_size(p, &width, &height);
+    CHECK(w && w->focus.bounds.x >= 0 && w->focus.bounds.y >= 0 &&
+        w->focus.bounds.x + w->focus.bounds.w <= (float)width &&
+        w->focus.bounds.y + w->focus.bounds.h <= (float)height);
+}
+
+static void
+test_ask(void)
+{
+    static char large[4000];
+    struct nk_context *ctx = nk_system_context(windows[0]);
+    const struct nk_color text = ctx->style.text.color;
+    struct nk_system *p;
+    int i, width, height, wide, high;
+
+    CHECK(nk_system_ask(0, "a", "b", answers, 3) == -1);
+    CHECK(nk_system_ask(windows[0], "a", "b", answers, 0) == -1);
+
+    /* the colours of a moment stay with the owner */
+    nk_style_push_color(ctx, &ctx->style.text.color, nk_rgb(1, 2, 3));
+    nk_style_push_color(ctx, &ctx->style.text.color, nk_rgb(4, 5, 6));
+    p = ask("Save the changes?", 3);
+    nk_style_pop_color(ctx);
+    nk_style_pop_color(ctx);
+    CHECK(p != 0);
+    if (!p) return;
+    CHECK(!memcmp(&p->gui->ctx.style.text.color, &text, sizeof(text)));
+    CHECK(answer(p, 10) == -1);
+    CHECK(answer_key(p, ENTER) == 0);
+    CHECK(answer_key(p, ESCAPE) == 2);
+    CHECK(answer_key(p, TAB) == -1); /* on the first button */
+    CHECK(answer_key(p, TAB) == -1);
+    check_inside(p);
+    CHECK(answer_key(p, ENTER) == 1);
+    CHECK(answer_key(p, TAB) == -1);
+    check_inside(p);
+    post_close(p);
+    CHECK(answer(p, 3) == 2);
+    nk_system_get_size(p, &width, &height);
+    /* the last button, seen from the corner */
+    post_click(p, width - (int)asked.button_width, height - (int)asked.button_height, 1);
+    CHECK(answer(p, 3) == 2);
+    post_click(p, width - (int)asked.button_width, height - (int)asked.button_height, 0);
+    answer(p, 3);
+    nk_system_close(p);
+
+    /* a longer text is higher, but no window is higher than the screen */
+    p = ask("Not found:\nC:/a/very/long/path/that/does/not/fit/into/a/single/line/of/this/"
+        "window/because/nobody/thought/of/spaces/when/they/gave/it/a/name.txt\n\nGo on?", 1);
+    CHECK(p != 0);
+    if (!p) return;
+    answer(p, 5);
+    nk_system_get_size(p, &wide, &high);
+    CHECK(wide > width && high > height && wide < 600);
+    CHECK(!p->gui->ctx.begin->scrollbar.y);
+    CHECK(answer_key(p, ESCAPE) == 0); /* the only button */
+    nk_system_close(p);
+    for (i = 0; i < (int)sizeof(large) - 1; ++i) large[i] = i % 8 == 7 ? '\n' : 'x';
+    p = ask(large, 2);
+    CHECK(p != 0);
+    if (!p) return;
+    answer(p, 5);
+    nk_system_get_size(p, &wide, &high);
+    CHECK(high < 500);
+    answer_key(p, TAB);
+    check_inside(p);
+    nk_system_close(p);
+
+    /* the key that has asked is still down and repeats: no answer */
+    frames(3);
+    CHECK(until(has_keyboard, windows[0], 1));
+    post_key(windows[0], ENTER, 1);
+    frames(2);
+    p = ask("Delete?", 2);
+    CHECK(p != 0);
+    if (!p) return;
+    for (i = 0; i < 20; ++i) {
+        post_key(p, ENTER, 1);
+        CHECK(answer(p, 2) == -1);
+    }
+    post_key(p, ENTER, 0);
+    CHECK(answer(p, 2) == -1);
+    CHECK(answer_key(p, ENTER) == 0); /* a new press is one */
+    nk_system_close(p);
+    frames(3);
+}
+
+#ifdef _WIN32
+static DWORD WINAPI
+answer_later(LPVOID unused)
+{
+    int i;
+    (void)unused;
+    for (i = 0; i < 300; ++i) {
+        const HWND w = FindWindowW(0, L"whole question");
+        if (w && IsWindowVisible(w)) {
+            Sleep(200);
+            PostMessageW(w, WM_KEYDOWN, VK_RETURN, 0x1C0001);
+            PostMessageW(w, WM_KEYUP, VK_RETURN, (LPARAM)0xC01C0001);
+            return 1;
+        }
+        Sleep(20);
+    }
+    return 0;
+}
+
+/* The function itself, in the middle of a frame of the owner. */
+static void
+test_whole_ask(void)
+{
+    struct nk_context *ctx = nk_system_context(windows[0]);
+    HANDLE thread = CreateThread(0, 0, answer_later, 0, 0, 0);
+    nk_system_begin_frame(windows[0]);
+    if (nk_begin(ctx, "All", nk_rect(0, 0, 400, 300), 0)) {
+        nk_layout_row_dynamic(ctx, 60, 2);
+        nk_button_label(ctx, "before");
+        CHECK(nk_system_ask(windows[0], "whole question", "Really?", answers, 3) == 0);
+        nk_button_label(ctx, "after");
+    }
+    nk_end(ctx);
+    nk_system_end_frame(windows[0], nk_rgb(0, 0, 0));
+    WaitForSingleObject(thread, INFINITE);
+    CloseHandle(thread);
+    CHECK(until(has_keyboard, windows[0], 1));
+    forget();
+    click(0);
+    CHECK(clicks[0] == 1);
+}
+#endif
+
 /* The same number of frames in the same time, however many windows there are. */
 static void
 test_speed(void)
@@ -451,6 +631,10 @@ int main(void)
     frames(10);
     printf("place\n"); test_place();
     printf("question\n"); test_question();
+    printf("ask\n"); test_ask();
+#ifdef _WIN32
+    printf("the whole question\n"); test_whole_ask();
+#endif
     printf("look\n"); test_look();
     printf("speed\n"); test_speed();
     printf("%d checks, %d failed\n", checks, failures);

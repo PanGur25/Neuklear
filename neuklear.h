@@ -3,7 +3,7 @@
  * Single-header ANSI C immediate mode cross-platform GUI library.
  *
  * VERSION:
- *     v5.4.2
+ *     v5.5.0
  *
  * HOMEPAGE:
  *     https://github.com/PanGur25/Neuklear
@@ -23,7 +23,7 @@
  *     - Graphical user interface toolkit
  *     - Single header library
  *     - Written in C89 (a.k.a. ANSI C or ISO C90)
- *     - Small codebase (~34kLOC)
+ *     - Small codebase (~35kLOC)
  *     - Focus on portability, efficiency and simplicity
  *     - No dependencies (not even the standard library if not wanted)
  *     - Fully skinnable and customizable
@@ -3679,6 +3679,24 @@ NK_API float nk_widget_height(const struct nk_context*);
 NK_API nk_bool nk_widget_is_hovered(const struct nk_context*);
 NK_API nk_bool nk_widget_is_mouse_clicked(const struct nk_context*, enum nk_buttons);
 NK_API nk_bool nk_widget_has_mouse_click_down(const struct nk_context*, enum nk_buttons, nk_bool down);
+/**
+ * \brief Whether the user has just finished changing the value of the last element
+ *
+ * \details
+ * True in one frame for the whole drag of a slider or everything that was typed into a
+ * field: the right moment to save the value or to add one step for undo.
+ *
+ * ```c
+ * nk_slider_float(ctx, 0, &volume, 1, 0.01f);
+ * if (nk_widget_edit_finished(ctx)) add_undo_step();
+ * ```
+ *
+ * A drag ends when the mouse button goes up. Typing ends with Enter, except where it makes
+ * a new line, or when the field or its window is left. Everything else is finished at once:
+ * a step with the arrows, a checkbox, a choice in `nk_combo`. Changes made by the program
+ * do not count. An element that is not built any more cannot tell that it was changed.
+ */
+NK_API nk_bool nk_widget_edit_finished(const struct nk_context*);
 NK_API void nk_spacing(struct nk_context*, int cols);
 NK_API void nk_widget_disable_begin(struct nk_context* ctx);
 NK_API void nk_widget_disable_end(struct nk_context* ctx);
@@ -3704,6 +3722,9 @@ NK_API void nk_text(struct nk_context*, const char*, int, nk_flags);
 NK_API void nk_text_colored(struct nk_context*, const char*, int, nk_flags, struct nk_color);
 NK_API void nk_text_wrap(struct nk_context*, const char*, int);
 NK_API void nk_text_wrap_colored(struct nk_context*, const char*, int, struct nk_color);
+/** The height a row needs, so that nk_text_wrap() has room for all lines in this width:
+ * nk_layout_row_dynamic(ctx, nk_text_wrap_height(ctx, text, len, width), 1) */
+NK_API float nk_text_wrap_height(const struct nk_context*, const char*, int, float width);
 NK_API void nk_label(struct nk_context*, const char*, nk_flags align);
 NK_API void nk_label_colored(struct nk_context*, const char*, nk_flags align, struct nk_color);
 NK_API void nk_label_wrap(struct nk_context*, const char*);
@@ -3863,7 +3884,7 @@ NK_API void nk_triangle_from_direction(struct nk_vec2 *result, struct nk_rect r,
  * One element of the active window has the focus: the keyboard and the gamepad work
  * with it. A frame shows which one, but only after they were used: a click with the
  * mouse hides it. While it is hidden only Tab and the gamepad do something, so arrows,
- * Enter and Space are free for the program.
+ * Enter and Space are free for the program; \ref nk_focus_default takes Enter for a button.
  *
  * Keyboard             | Gamepad           | Meaning
  * ---------------------|-------------------|------------------------------------------
@@ -3945,6 +3966,28 @@ NK_API nk_bool nk_focus_adjust(struct nk_context*, nk_bool pressed, int *x, int 
  *                has the focus; if there is no such element, nothing has.
  */
 NK_API void nk_focus_set(struct nk_context*, nk_hash id);
+
+/**
+ * \brief Makes Enter press a button of the current window without a frame around it
+ *
+ * \details
+ * The main answer of a question or a form. Call it in every frame before the button:
+ *
+ * ```c
+ * nk_focus_default(ctx, nk_id(ctx, "Save"));
+ * // [...]
+ * if (nk_button_label(ctx, "Save")) save();
+ * ```
+ *
+ * It works while the window is the active one, also when the mouse has chosen something
+ * else in it and while somebody types into a field with one line. Whoever has a use for
+ * Enter comes first: the element with the frame, an open list, menu or popup, a number, a
+ * field with several lines or with `NK_EDIT_SIG_ENTER`. If the button is scrolled away,
+ * Enter shows it first. A popup can have a button of its own.
+ *
+ * \param[in] id  The number of the button, see \ref nk_id
+ */
+NK_API void nk_focus_default(struct nk_context*, nk_hash id);
 
 /* ===============================================================
  *
@@ -6555,6 +6598,7 @@ struct nk_window_focus {
     struct nk_item item;
     struct nk_rect bounds; /**< stays when the element is gone */
     nk_hash panel;         /**< the window or group it is in */
+    nk_hash enter;         /**< Enter presses it without a frame, 0: none */
     nk_bool reveal;        /**< has to be scrolled into view */
     nk_bool begin;         /**< came with Tab: a field starts typing */
     nk_bool adjust;        /**< arrows change its value until Enter or Escape */
@@ -6579,6 +6623,7 @@ struct nk_focus {
     /* wishes, valid until somebody fulfils them or the frame ends */
     enum nk_focus_move move;
     nk_bool press, cancel, menu;
+    nk_bool confirm;   /**< Enter that no element with the frame gets */
     /* keys that are held */
     nk_bool enter_held, escape_held, menu_held;
     enum nk_focus_move held;
@@ -6792,6 +6837,7 @@ struct nk_window {
     struct nk_popup_state popup;
     struct nk_edit_state edit;
     struct nk_window_focus focus;
+    struct nk_item edited[2]; /**< changed, but not finished: one can begin before the other ends */
     unsigned int scrolled;
     nk_bool widgets_disabled;
 
@@ -6998,12 +7044,15 @@ struct nk_context {
     nk_bool caret_found; /**< in the current one */
     nk_bool is_typing, typing_found; /**< the same for any field in use */
     nk_bool keeps_tab, keeps_tab_found; /**< the field takes Tab for itself */
+    nk_bool keeps_enter, keeps_enter_found; /**< the same for Enter */
     nk_bool wants_mouse, mouse_held;
     nk_bool keep_text; /**< nobody could take it yet */
 
     /** the element built last, the name for the next one and the parts */
     nk_hash item_id, next_id;
     nk_bool item_named;
+    struct nk_item *item_edited; /**< its place in `edited` of the window, if it has one */
+    nk_bool edit_finished;       /**< see nk_widget_edit_finished */
     const void *item_address; /**< of a value that is passed on as a copy */
     nk_hash scopes[NK_ID_STACK_SIZE];
     int scope_count;
@@ -7520,7 +7569,7 @@ NK_LIB int nk_property_text(char *string, double value);
 #define NK_DTOA_NEEDED
 NK_LIB char *nk_dtoa(char *s, double n);
 #endif
-NK_LIB int nk_text_clamp(const struct nk_user_font *font, const char *text, int text_len, float space, int *glyphs, float *text_width, nk_rune *sep_list, int sep_count);
+NK_LIB int nk_text_clamp(const struct nk_user_font *font, const char *text, int text_len, float space);
 NK_LIB struct nk_vec2 nk_text_calculate_text_bounds(const struct nk_user_font *font, const char *begin, int byte_len, float row_height, const char **remaining, struct nk_vec2 *out_offset, int *glyphs, int op);
 #ifdef NK_INCLUDE_STANDARD_VARARGS
 NK_LIB int nk_strfmt(char *buf, int buf_size, const char *fmt, va_list args);
@@ -7633,9 +7682,15 @@ NK_LIB nk_bool nk_item_find(struct nk_item *item, nk_hash id);
 NK_LIB void nk_item_pick(struct nk_item *item, nk_hash id, unsigned int order, nk_bool named);
 NK_LIB nk_bool nk_item_end(struct nk_item *item);
 
+/* the end of a change, see nk_widget_edit_finished */
+NK_LIB void nk_edit_watch(struct nk_context *ctx, nk_bool changed, nk_bool goes_on);
+NK_LIB void nk_edit_watch_mouse(struct nk_context *ctx, nk_bool changed, struct nk_rect bounds);
+
 /* focus */
 NK_LIB void nk_focus_read_input(struct nk_context *ctx);
 NK_LIB void nk_focus_forget(struct nk_context *ctx);
+NK_LIB const struct nk_window *nk_focus_root(const struct nk_window *win);
+NK_LIB nk_bool nk_focus_is_covered(const struct nk_context *ctx, const struct nk_window *win);
 NK_LIB void nk_focus_consider(struct nk_context *ctx, struct nk_window *win, const struct nk_focus_target *item, nk_bool visible, nk_bool usable, nk_bool mine);
 NK_LIB void nk_focus_finish_move(struct nk_context *ctx, struct nk_window *win);
 NK_LIB void nk_focus_reveal(struct nk_panel *layout, struct nk_rect bounds);
@@ -8891,53 +8946,21 @@ nk_murmur_hash(const void * key, int len, nk_hash seed)
     #undef NK_ROTL
     return h1;
 }
+/* How many bytes can be seen in this width, also those of the last letter that is
+ * cut off. */
 NK_LIB int
-nk_text_clamp(const struct nk_user_font *font, const char *text,
-    int text_len, float space, int *glyphs, float *text_width,
-    nk_rune *sep_list, int sep_count)
+nk_text_clamp(const struct nk_user_font *font, const char *text, int text_len, float space)
 {
-    int i = 0;
-    int glyph_len = 0;
-    float last_width = 0;
-    nk_rune unicode = 0;
     float width = 0;
     int len = 0;
-    int g = 0;
-    float s;
-
-    int sep_len = 0;
-    int sep_g = 0;
-    float sep_width = 0;
-    sep_count = NK_MAX(sep_count,0);
-
-    glyph_len = nk_utf_decode(text, &unicode, text_len);
-    while (glyph_len && (width < space) && (len < text_len)) {
+    while (width < space && len < text_len) {
+        nk_rune unicode;
+        const int glyph_len = nk_utf_decode(&text[len], &unicode, text_len - len);
+        if (!glyph_len) break;
         len += glyph_len;
-        s = font->width(font->userdata, font->height, text, len);
-        for (i = 0; i < sep_count; ++i) {
-            if (unicode != sep_list[i]) continue;
-            sep_width = last_width = width;
-            sep_g = g+1;
-            sep_len = len;
-            break;
-        }
-        if (i == sep_count){
-            last_width = sep_width = width;
-            sep_g = g+1;
-        }
-        width = s;
-        glyph_len = nk_utf_decode(&text[len], &unicode, text_len - len);
-        g++;
+        width = font->width(font->userdata, font->height, text, len);
     }
-    if (len >= text_len) {
-        *glyphs = g;
-        *text_width = last_width;
-        return len;
-    } else {
-        *glyphs = sep_g;
-        *text_width = sep_width;
-        return (!sep_len) ? len: sep_len;
-    }
+    return len;
 }
 NK_LIB void
 nk_write_begin(struct nk_text_writer *out, char *text, nk_size size)
@@ -11311,11 +11334,8 @@ nk_draw_text_turned(struct nk_command_buffer *b, struct nk_rect r,
 
     /* make sure text fits inside bounds */
     text_width = font->width(font->userdata, font->height, string, length);
-    if (text_width > room){
-        int glyphs = 0;
-        float txt_width = (float)text_width;
-        length = nk_text_clamp(font, string, length, room, &glyphs, &txt_width, 0,0);
-    }
+    if (text_width > room)
+        length = nk_text_clamp(font, string, length, room);
 
     if (!length) return;
     cmd = (struct nk_command_text*)
@@ -26002,6 +26022,8 @@ nk_clear(struct nk_context *ctx)
     ctx->typing_found = nk_false;
     ctx->keeps_tab = ctx->keeps_tab_found;
     ctx->keeps_tab_found = nk_false;
+    ctx->keeps_enter = ctx->keeps_enter_found;
+    ctx->keeps_enter_found = nk_false;
     ctx->next_id = 0;
     ctx->item_address = 0;
     ctx->scope_count = 0;
@@ -26505,6 +26527,14 @@ nk_item_data(struct nk_context *ctx, const void *data, int len)
     ctx->item_id = ctx->item_named ? ctx->next_id :
         nk_id_hash(data, len, nk_id_scope(ctx));
     ctx->next_id = 0;
+    ctx->item_edited = 0;
+    ctx->edit_finished = nk_false;
+    if (ctx->current) {
+        struct nk_item *edited = ctx->current->edited;
+        const nk_bool first = nk_item_find(&edited[0], ctx->item_id);
+        const nk_bool second = nk_item_find(&edited[1], ctx->item_id);
+        if (first || second) ctx->item_edited = &edited[first ? 0 : 1];
+    }
     return ctx->item_id;
 }
 NK_LIB nk_hash
@@ -26782,6 +26812,9 @@ nk_focus_read_input(struct nk_context *ctx)
         if (enter || nk_input_is_scan_pressed(in, NK_SCAN_SPACE))
             f->press = nk_true;
     }
+    /* a field with one line has no use for Enter */
+    if (enter && !ctrl && !alt && (typing ? !ctx->keeps_enter : !f->shown))
+        f->confirm = nk_true;
     if (escape || nk_input_is_scan_pressed(in, NK_SCAN_ESCAPE))
         f->cancel = nk_true;
     if (shift && f->shown && (menu || nk_input_is_scan_pressed(in, NK_SCAN_F10)))
@@ -26817,7 +26850,7 @@ nk_focus_forget(struct nk_context *ctx)
 {
     struct nk_focus *f = &ctx->focus;
     f->move = NK_FOCUS_STAY;
-    f->press = f->cancel = f->menu = f->here = f->entered = nk_false;
+    f->press = f->confirm = f->cancel = f->menu = f->here = f->entered = nk_false;
     f->searching = 0;
     f->list_offset = 0;
 }
@@ -27026,6 +27059,14 @@ nk_focus_set(struct nk_context *ctx, nk_hash id)
     w->reveal = nk_true;
     w->adjust = nk_false;
 }
+NK_API void
+nk_focus_default(struct nk_context *ctx, nk_hash id)
+{
+    NK_ASSERT(ctx);
+    NK_ASSERT(ctx->current);
+    if (!ctx || !ctx->current) return;
+    ctx->current->focus.enter = id;
+}
 NK_API nk_bool
 nk_focus_widget(struct nk_context *ctx, const char *name, struct nk_rect bounds,
     enum nk_widget_layout_states state)
@@ -27038,11 +27079,33 @@ nk_focus_widget(struct nk_context *ctx, const char *name, struct nk_rect bounds,
     return nk_focus_item(ctx, nk_item_data(ctx, name, nk_strlen(name)), bounds, state);
 }
 /* The window that can become the active one, also for its popup. */
-NK_INTERN const struct nk_window*
+NK_LIB const struct nk_window*
 nk_focus_root(const struct nk_window *win)
 {
     while (win->parent) win = win->parent;
     return win;
+}
+/* Whether a value that is being changed or an open popup comes before the window. */
+NK_LIB nk_bool
+nk_focus_is_covered(const struct nk_context *ctx, const struct nk_window *win)
+{
+    const struct nk_popup_state *popup = &win->popup;
+    if (win->focus.adjust) return nk_true;
+    return popup->win && popup->active && popup->type != NK_PANEL_TOOLTIP &&
+        popup->win->seq + 1 >= ctx->seq;
+}
+/* Whether Enter without a frame is meant for this element. */
+NK_INTERN nk_bool
+nk_focus_confirms(struct nk_context *ctx, nk_hash id, struct nk_rect bounds,
+    enum nk_widget_layout_states state)
+{
+    const struct nk_window *win = ctx->current;
+    if (!ctx->focus.confirm || !id || id != win->focus.enter ||
+        state == NK_WIDGET_DISABLED || nk_focus_is_covered(ctx, win)) return nk_false;
+    ctx->focus.confirm = nk_false;
+    if (state != NK_WIDGET_INVALID) return nk_true;
+    nk_focus_reveal(win->layout, bounds); /* nobody should press what they do not see */
+    return nk_false;
 }
 /* Every element that can be used without a mouse passes here once per frame, also
  * those that are scrolled away. Returns true if it is pressed. */
@@ -27057,7 +27120,7 @@ nk_focus_item(struct nk_context *ctx, nk_hash id, struct nk_rect bounds,
     struct nk_focus_target item;
     const nk_bool usable = state != NK_WIDGET_DISABLED;
     const nk_bool visible = state != NK_WIDGET_INVALID;
-    nk_bool mine;
+    nk_bool mine, confirmed;
 
     item.id = id;
     item.order = w->item.count;
@@ -27068,6 +27131,7 @@ nk_focus_item(struct nk_context *ctx, nk_hash id, struct nk_rect bounds,
     f->here = nk_false;
     if ((layout->flags & (nk_flags)NK_WINDOW_NOT_INTERACTIVE && !f->anyway) ||
         nk_focus_root(win) != ctx->active) return nk_false;
+    confirmed = nk_focus_confirms(ctx, id, bounds, state);
 
     if ((state == NK_WIDGET_VALID &&
         nk_input_is_mouse_pressed(&ctx->input, NK_BUTTON_LEFT)) ||
@@ -27081,7 +27145,7 @@ nk_focus_item(struct nk_context *ctx, nk_hash id, struct nk_rect bounds,
         mine = nk_true;
     }
     nk_focus_consider(ctx, win, &item, visible, usable, mine);
-    if (!mine) return nk_false;
+    if (!mine) return confirmed;
 
     f->here = nk_true;
     w->bounds = bounds;
@@ -27105,7 +27169,7 @@ nk_focus_item(struct nk_context *ctx, nk_hash id, struct nk_rect bounds,
         w->inside = f->fixed;
         w->clip = layout->clip;
     }
-    if (!f->press || !usable) return nk_false;
+    if (!f->press || !usable) return confirmed;
     f->press = nk_false;
     return nk_true;
 }
@@ -27230,8 +27294,11 @@ nk_focus_end(struct nk_context *ctx, struct nk_window *win)
         nk_push_scissor(&win->buffer, old_clip);
     }
     w->draw = nk_false;
+    w->enter = 0;
     nk_focus_finish_move(ctx, win);
     nk_item_end(&w->item);
+    nk_item_end(&win->edited[0]);
+    nk_item_end(&win->edited[1]);
     if (!w->item.id) w->adjust = nk_false;
 }
 
@@ -27317,14 +27384,6 @@ nk_hotkey_end(struct nk_context *ctx)
  * One press does one thing: whoever takes it clears the wish. Fields, lists and
  * menus take it by themselves while they are built, everything else asks here.
  * ===============================================================*/
-NK_INTERN nk_bool
-nk_cancel_is_covered(const struct nk_context *ctx, const struct nk_window *win)
-{
-    const struct nk_popup_state *popup = &win->popup;
-    if (win->focus.adjust) return nk_true;
-    return popup->win && popup->active && popup->type != NK_PANEL_TOOLTIP &&
-        popup->win->seq + 1 >= ctx->seq;
-}
 NK_API nk_bool
 nk_cancel(struct nk_context *ctx)
 {
@@ -27337,7 +27396,7 @@ nk_cancel(struct nk_context *ctx)
         for (root = win; root->parent;) root = root->parent;
         if (root != ctx->active) return nk_false;
         if (ctx->current && (win->flags | root->flags) & NK_WINDOW_NO_CANCEL) return nk_false;
-        if (nk_cancel_is_covered(ctx, win)) return nk_false;
+        if (nk_focus_is_covered(ctx, win)) return nk_false;
     }
     ctx->focus.cancel = nk_false;
     return nk_true;
@@ -27714,13 +27773,13 @@ nk_panel_end_items(struct nk_context *ctx, struct nk_window *window)
     struct nk_popup_state *popup = &window->popup;
 
     if (!nk_item_end(&property->item) && property->state == NK_PROPERTY_EDIT)
-        ctx->typing_found = ctx->keep_text = nk_true;
+        ctx->typing_found = ctx->keeps_enter_found = ctx->keep_text = nk_true;
     nk_item_end(&property->prev_item);
     if (!property->item.id) property->active = property->state = 0;
     if (!property->prev_item.id) property->prev_state = 0;
 
     if (!nk_item_end(&edit->item) && edit->active)
-        ctx->typing_found = ctx->keep_text = nk_true;
+        ctx->typing_found = ctx->keeps_enter_found = ctx->keep_text = nk_true;
     if (!edit->item.id) edit->active = 0;
     edit->focus_next = nk_false;
 
@@ -31426,6 +31485,38 @@ nk_widget_has_mouse_click_down(const struct nk_context *ctx, enum nk_buttons btn
         return 0;
     return nk_input_has_mouse_click_down_in_rect(&ctx->input, btn, bounds, down);
 }
+NK_API nk_bool
+nk_widget_edit_finished(const struct nk_context *ctx)
+{
+    NK_ASSERT(ctx);
+    return ctx ? ctx->edit_finished : nk_false;
+}
+/* Every element with a value calls this once per frame, also while it is scrolled away.
+ * As long as the change goes on it is remembered, in the end it is told once. */
+NK_LIB void
+nk_edit_watch(struct nk_context *ctx, nk_bool changed, nk_bool goes_on)
+{
+    struct nk_item *edited = ctx->current->edited;
+    struct nk_item *mine = ctx->item_edited;
+    if (!goes_on) {
+        ctx->edit_finished = changed || mine;
+        if (mine) mine->id = 0;
+        ctx->item_edited = 0;
+    } else if (changed && !mine) {
+        mine = &edited[edited[0].id && !edited[1].id];
+        nk_item_pick(mine, ctx->item_id, mine->count - 1, ctx->item_named);
+        ctx->item_edited = mine;
+    }
+}
+/* For values that are dragged: it goes on until the button goes up. A slider moves the
+ * place of the click along, up to its edge. */
+NK_LIB void
+nk_edit_watch_mouse(struct nk_context *ctx, nk_bool changed, struct nk_rect bounds)
+{
+    const nk_bool down = ctx->input.mouse.buttons[NK_BUTTON_LEFT].down;
+    nk_edit_watch(ctx, changed, down && (ctx->item_edited || nk_input_has_mouse_click_in_rect(
+        &ctx->input, NK_BUTTON_LEFT, nk_shrink_rect(bounds, -1))));
+}
 NK_API enum nk_widget_layout_states
 nk_widget(struct nk_rect *bounds, const struct nk_context *ctx)
 {
@@ -31733,18 +31824,35 @@ nk_widget_text(struct nk_command_buffer *o, struct nk_rect b,
 
     nk_draw_text(o, label, (const char*)string, len, f, t->background, t->text);
 }
+/* How many bytes go into a line. It ends behind a space, the space itself may stick
+ * out; a word that is longer than a line is divided. */
+NK_INTERN int
+nk_text_line(const struct nk_user_font *f, const char *text, int len, float width)
+{
+    int used = 0, words = 0;
+    while (used < len) {
+        nk_rune letter = 0;
+        const int bytes = nk_utf_decode(text + used, &letter, len - used);
+        const int end = used + bytes;
+        if (!bytes) break;
+        if (f->width(f->userdata, f->height, text, end) > width) {
+            if (letter == ' ') return end;
+            if (words) return words;
+            return used ? used : end;
+        }
+        used = end;
+        if (letter == ' ') words = used;
+    }
+    return used;
+}
 NK_LIB void
 nk_widget_text_wrap(struct nk_command_buffer *o, struct nk_rect b,
     const char *string, int len, const struct nk_text *t,
     const struct nk_user_font *f)
 {
-    float width;
-    int glyphs = 0;
-    int fitting = 0;
     int done = 0;
     struct nk_rect line;
     struct nk_text text;
-    NK_INTERN nk_rune seperator[] = {' '};
 
     NK_ASSERT(o);
     NK_ASSERT(t);
@@ -31763,14 +31871,34 @@ nk_widget_text_wrap(struct nk_command_buffer *o, struct nk_rect b,
     line.w = b.w - 2 * t->padding.x;
     line.h = 2 * t->padding.y + f->height;
 
-    fitting = nk_text_clamp(f, string, len, line.w, &glyphs, &width, seperator,NK_LEN(seperator));
-    while (done < len) {
-        if (!fitting || line.y + line.h >= (b.y + b.h)) break;
+    while (done < len && line.y + line.h < b.y + b.h) {
+        const int fitting = nk_text_line(f, &string[done], len - done, line.w);
+        if (!fitting) break;
         nk_widget_text(o, line, &string[done], fitting, &text, NK_TEXT_LEFT, f);
         done += fitting;
-        line.y += f->height + 2 * t->padding.y;
-        fitting = nk_text_clamp(f, &string[done], len - done, line.w, &glyphs, &width, seperator,NK_LEN(seperator));
+        line.y += line.h;
     }
+}
+NK_API float
+nk_text_wrap_height(const struct nk_context *ctx, const char *text, int len, float width)
+{
+    const struct nk_user_font *f;
+    struct nk_vec2 padding;
+    int done = 0, lines = 0;
+    NK_ASSERT(ctx);
+    NK_ASSERT(text);
+    if (!ctx || !text || len <= 0) return 0;
+    f = ctx->style.font;
+    padding = ctx->style.text.padding;
+    width -= 2 * padding.x;
+    while (done < len) {
+        const int fitting = nk_text_line(f, &text[done], len - done, width);
+        if (!fitting) break;
+        done += fitting;
+        ++lines;
+    }
+    /* the last line ends above the edge */
+    return (float)lines * (f->height + 2 * padding.y) + 3 * padding.y + 1;
 }
 NK_API void
 nk_text_colored(struct nk_context *ctx, const char *str, int len,
@@ -33660,6 +33788,7 @@ nk_check_text(struct nk_context *ctx, const char *text, int len, nk_bool active)
 
     struct nk_rect bounds;
     enum nk_widget_layout_states state;
+    const nk_bool old = active;
 
     NK_ASSERT(ctx);
     NK_ASSERT(ctx->current);
@@ -33678,6 +33807,7 @@ nk_check_text(struct nk_context *ctx, const char *text, int len, nk_bool active)
     in = (state == NK_WIDGET_ROM || state == NK_WIDGET_DISABLED || layout->flags & NK_WINDOW_ROM) ? 0 : &ctx->input;
     nk_do_toggle(&ctx->last_widget_state, &win->buffer, bounds, &active,
         text, len, NK_TOGGLE_CHECK, &style->checkbox, in, style->font, NK_WIDGET_LEFT, NK_TEXT_LEFT);
+    ctx->edit_finished = active != old;
     return active;
 }
 NK_API nk_bool
@@ -33690,6 +33820,7 @@ nk_check_text_align(struct nk_context *ctx, const char *text, int len, nk_bool a
 
     struct nk_rect bounds;
     enum nk_widget_layout_states state;
+    const nk_bool old = active;
 
     NK_ASSERT(ctx);
     NK_ASSERT(ctx->current);
@@ -33708,6 +33839,7 @@ nk_check_text_align(struct nk_context *ctx, const char *text, int len, nk_bool a
     in = (state == NK_WIDGET_ROM || state == NK_WIDGET_DISABLED || layout->flags & NK_WINDOW_ROM) ? 0 : &ctx->input;
     nk_do_toggle(&ctx->last_widget_state, &win->buffer, bounds, &active,
         text, len, NK_TOGGLE_CHECK, &style->checkbox, in, style->font, widget_alignment, text_alignment);
+    ctx->edit_finished = active != old;
     return active;
 }
 NK_API unsigned int
@@ -33803,6 +33935,7 @@ nk_option_text(struct nk_context *ctx, const char *text, int len, nk_bool is_act
 
     struct nk_rect bounds;
     enum nk_widget_layout_states state;
+    const nk_bool old = is_active;
 
     NK_ASSERT(ctx);
     NK_ASSERT(ctx->current);
@@ -33821,6 +33954,7 @@ nk_option_text(struct nk_context *ctx, const char *text, int len, nk_bool is_act
     in = (state == NK_WIDGET_ROM || state == NK_WIDGET_DISABLED || layout->flags & NK_WINDOW_ROM) ? 0 : &ctx->input;
     nk_do_toggle(&ctx->last_widget_state, &win->buffer, bounds, &is_active,
         text, len, NK_TOGGLE_OPTION, &style->option, in, style->font, NK_WIDGET_LEFT, NK_TEXT_LEFT);
+    ctx->edit_finished = is_active && !old; /* once more is no other choice */
     return is_active;
 }
 NK_API nk_bool
@@ -33833,6 +33967,7 @@ nk_option_text_align(struct nk_context *ctx, const char *text, int len, nk_bool 
 
     struct nk_rect bounds;
     enum nk_widget_layout_states state;
+    const nk_bool old = is_active;
 
     NK_ASSERT(ctx);
     NK_ASSERT(ctx->current);
@@ -33851,6 +33986,7 @@ nk_option_text_align(struct nk_context *ctx, const char *text, int len, nk_bool 
     in = (state == NK_WIDGET_ROM || state == NK_WIDGET_DISABLED || layout->flags & NK_WINDOW_ROM) ? 0 : &ctx->input;
     nk_do_toggle(&ctx->last_widget_state, &win->buffer, bounds, &is_active,
         text, len, NK_TOGGLE_OPTION, &style->option, in, style->font, widget_alignment, text_alignment);
+    ctx->edit_finished = is_active && !old; /* once more is no other choice */
     return is_active;
 }
 NK_API nk_bool
@@ -34103,7 +34239,7 @@ nk_selectable_text(struct nk_context *ctx, const char *str, int len,
     const struct nk_style *style;
 
     enum nk_widget_layout_states state;
-    nk_bool pressed;
+    nk_bool pressed, old;
     struct nk_rect bounds;
 
     NK_ASSERT(ctx);
@@ -34119,11 +34255,14 @@ nk_selectable_text(struct nk_context *ctx, const char *str, int len,
 
     state = nk_widget(&bounds, ctx);
     pressed = nk_focus_item(ctx, nk_item_data(ctx, str, len), bounds, state);
+    old = *value;
     if (pressed) *value = !*value;
     if (!state) return 0;
     in = (state == NK_WIDGET_ROM || state == NK_WIDGET_DISABLED || layout->flags & NK_WINDOW_ROM) ? 0 : &ctx->input;
-    return nk_do_selectable(&ctx->last_widget_state, &win->buffer, bounds,
-                str, len, align, value, &style->selectable, in, style->font) || pressed;
+    if (nk_do_selectable(&ctx->last_widget_state, &win->buffer, bounds,
+                str, len, align, value, &style->selectable, in, style->font)) pressed = nk_true;
+    ctx->edit_finished = *value != old;
+    return pressed;
 }
 NK_API nk_bool
 nk_selectable_image_text(struct nk_context *ctx, struct nk_image img,
@@ -34135,7 +34274,7 @@ nk_selectable_image_text(struct nk_context *ctx, struct nk_image img,
     const struct nk_style *style;
 
     enum nk_widget_layout_states state;
-    nk_bool pressed;
+    nk_bool pressed, old;
     struct nk_rect bounds;
 
     NK_ASSERT(ctx);
@@ -34151,11 +34290,14 @@ nk_selectable_image_text(struct nk_context *ctx, struct nk_image img,
 
     state = nk_widget(&bounds, ctx);
     pressed = nk_focus_item(ctx, nk_item_data(ctx, str, len), bounds, state);
+    old = *value;
     if (pressed) *value = !*value;
     if (!state) return 0;
     in = (state == NK_WIDGET_ROM || state == NK_WIDGET_DISABLED || layout->flags & NK_WINDOW_ROM) ? 0 : &ctx->input;
-    return nk_do_selectable_image(&ctx->last_widget_state, &win->buffer, bounds,
-                str, len, align, value, &img, &style->selectable, in, style->font) || pressed;
+    if (nk_do_selectable_image(&ctx->last_widget_state, &win->buffer, bounds,
+                str, len, align, value, &img, &style->selectable, in, style->font)) pressed = nk_true;
+    ctx->edit_finished = *value != old;
+    return pressed;
 }
 NK_API nk_bool
 nk_selectable_symbol_text(struct nk_context *ctx, enum nk_symbol_type sym,
@@ -34167,7 +34309,7 @@ nk_selectable_symbol_text(struct nk_context *ctx, enum nk_symbol_type sym,
     const struct nk_style *style;
 
     enum nk_widget_layout_states state;
-    nk_bool pressed;
+    nk_bool pressed, old;
     struct nk_rect bounds;
 
     NK_ASSERT(ctx);
@@ -34183,11 +34325,14 @@ nk_selectable_symbol_text(struct nk_context *ctx, enum nk_symbol_type sym,
 
     state = nk_widget(&bounds, ctx);
     pressed = nk_focus_item(ctx, nk_item_data(ctx, str, len), bounds, state);
+    old = *value;
     if (pressed) *value = !*value;
     if (!state) return 0;
     in = (state == NK_WIDGET_ROM || state == NK_WIDGET_DISABLED || layout->flags & NK_WINDOW_ROM) ? 0 : &ctx->input;
-    return nk_do_selectable_symbol(&ctx->last_widget_state, &win->buffer, bounds,
-                str, len, align, value, sym, &style->selectable, in, style->font) || pressed;
+    if (nk_do_selectable_symbol(&ctx->last_widget_state, &win->buffer, bounds,
+                str, len, align, value, sym, &style->selectable, in, style->font)) pressed = nk_true;
+    ctx->edit_finished = *value != old;
+    return pressed;
 }
 NK_API nk_bool
 nk_selectable_symbol_label(struct nk_context *ctx, enum nk_symbol_type sym,
@@ -34446,7 +34591,7 @@ nk_slider_float(struct nk_context *ctx, float min_value, float *value, float max
     const struct nk_style *style;
 
     int ret = 0;
-    float old_value;
+    float old_value, allowed;
     struct nk_rect bounds;
     enum nk_widget_layout_states state;
 
@@ -34463,13 +34608,18 @@ nk_slider_float(struct nk_context *ctx, float min_value, float *value, float max
 
     state = nk_widget(&bounds, ctx);
     nk_focus_item(ctx, nk_item_address(ctx, value), bounds, state);
-    if (!state) return ret;
+    if (!state) {
+        nk_edit_watch_mouse(ctx, nk_false, bounds);
+        return ret;
+    }
     in = (/*state == NK_WIDGET_ROM || */ state == NK_WIDGET_DISABLED || layout->flags & NK_WINDOW_ROM) ? 0 : &ctx->input;
 
     old_value = *value;
     *value = nk_focus_step_value(ctx, min_value, *value, max_value, value_step);
     *value = nk_do_slider(&ctx->last_widget_state, &win->buffer, bounds, min_value,
                 *value, max_value, value_step, &style->slider, in, style->font);
+    allowed = NK_CLAMP(NK_MIN(min_value, max_value), old_value, NK_MAX(min_value, max_value));
+    nk_edit_watch_mouse(ctx, allowed > *value || allowed < *value, bounds);
     return (old_value > *value || old_value < *value);
 }
 NK_API float
@@ -34709,7 +34859,7 @@ nk_knob_float(struct nk_context *ctx, float min_value, float *value, float max_v
     const struct nk_style *style;
 
     int ret = 0;
-    float old_value;
+    float old_value, allowed;
     struct nk_rect bounds;
     enum nk_widget_layout_states state;
 
@@ -34727,7 +34877,10 @@ nk_knob_float(struct nk_context *ctx, float min_value, float *value, float max_v
 
     state = nk_widget(&bounds, ctx);
     nk_focus_item(ctx, nk_item_address(ctx, value), bounds, state);
-    if (!state) return ret;
+    if (!state) {
+        nk_edit_watch_mouse(ctx, nk_false, bounds);
+        return ret;
+    }
     in = (state == NK_WIDGET_DISABLED || layout->flags & NK_WINDOW_ROM) ? 0 : &ctx->input;
 
     old_value = *value;
@@ -34735,6 +34888,8 @@ nk_knob_float(struct nk_context *ctx, float min_value, float *value, float max_v
     *value = nk_do_knob(&ctx->last_widget_state, &win->buffer, bounds, min_value,
                 *value, max_value, value_step, zero_direction, dead_zone_degrees / 360.0f, &style->knob, in);
 
+    allowed = NK_CLAMP(NK_MIN(min_value, max_value), old_value, NK_MAX(min_value, max_value));
+    nk_edit_watch_mouse(ctx, allowed > *value || allowed < *value, bounds);
     return (old_value > *value || old_value < *value);
 }
 NK_API nk_bool
@@ -34892,7 +35047,10 @@ nk_progress(struct nk_context *ctx, nk_size *cur, nk_size max, nk_bool is_modify
     state = nk_widget(&bounds, ctx);
     if (is_modifyable)
         nk_focus_item(ctx, nk_item_address(ctx, cur), bounds, state);
-    if (!state) return 0;
+    if (!state) {
+        if (is_modifyable) nk_edit_watch_mouse(ctx, nk_false, bounds);
+        return 0;
+    }
 
     in = (state == NK_WIDGET_ROM || state == NK_WIDGET_DISABLED || layout->flags & NK_WINDOW_ROM) ? 0 : &ctx->input;
     old_value = *cur;
@@ -34904,6 +35062,8 @@ nk_progress(struct nk_context *ctx, nk_size *cur, nk_size max, nk_bool is_modify
     }
     *cur = nk_do_progress(&ctx->last_widget_state, &win->buffer, bounds,
             *cur, max, is_modifyable, &style->progress, in);
+    if (is_modifyable)
+        nk_edit_watch_mouse(ctx, *cur != NK_MIN(old_value, max), bounds);
     return (*cur != old_value);
 }
 NK_API nk_size
@@ -37127,23 +37287,38 @@ nk_edit_buffer(struct nk_context *ctx, nk_flags flags,
     if (place.begins) nk_textedit_select_all(edit);
     return nk_edit_run(ctx, flags, edit, filter, &place);
 }
+/* To see whether the text has changed. */
+NK_INTERN nk_hash
+nk_edit_hash(const struct nk_text_edit *edit)
+{
+    const int len = nk_str_len_char(&edit->string);
+    return len ? nk_murmur_hash(nk_str_get_const(&edit->string), len, 1) : 0;
+}
 NK_INTERN nk_flags
 nk_edit_run(struct nk_context *ctx, nk_flags flags,
     struct nk_text_edit *edit, nk_plugin_filter filter, const struct nk_edit_place *p)
 {
+    const nk_flags keeps_enter = NK_EDIT_MULTILINE | NK_EDIT_SIG_ENTER;
     struct nk_window *win = ctx->current;
     struct nk_style *style = &ctx->style;
     struct nk_input *in;
     nk_flags ret_flags = 0;
     unsigned char prev_state;
+    const nk_bool here = nk_focus_root(win) == ctx->active;
+    nk_bool changes, confirmed;
+    nk_hash old;
 
     if (p->active && !p->leaves) {
         /* also while it is scrolled away: the letters are not for others */
         ctx->typing_found = nk_true;
         if (flags & NK_EDIT_ALLOW_TAB) ctx->keeps_tab_found = nk_true;
+        if (flags & keeps_enter) ctx->keeps_enter_found = nk_true;
     }
     if (p->leaves) win->edit.active = nk_false;
-    if (!p->state) return 0;
+    if (!p->state) {
+        nk_edit_watch(ctx, nk_false, here && p->active && !p->leaves);
+        return 0;
+    }
     if (p->state == NK_WIDGET_DISABLED)
         flags |= NK_EDIT_READ_ONLY;
     in = (win->layout->flags & NK_WINDOW_ROM) ? 0 : &ctx->input;
@@ -37166,10 +37341,21 @@ nk_edit_run(struct nk_context *ctx, nk_flags flags,
     prev_state = (unsigned char)edit->active;
     in = (flags & NK_EDIT_READ_ONLY) ? 0: in;
     if (p->begins || p->leaves) in = 0; /* that key was not for the text */
+    /* a long text is not looked through while nobody can change it */
+    changes = in && (edit->active || nk_input_is_mouse_pressed(in, NK_BUTTON_LEFT));
+    old = changes ? nk_edit_hash(edit) : 0;
     ret_flags = nk_do_edit(&ctx->last_widget_state, &win->buffer, p->bounds, flags,
                     filter, edit, &style->edit, in, style->font);
 
-    if (edit->active && in) ctx->typing_found = nk_true;
+    confirmed = (ret_flags & NK_EDIT_COMMITTED) ||
+        (in && !(flags & NK_EDIT_MULTILINE) && nk_input_is_key_pressed(in, NK_KEY_ENTER));
+    nk_edit_watch(ctx, changes && old != nk_edit_hash(edit),
+        here && edit->active && !confirmed);
+
+    if (edit->active && in) {
+        ctx->typing_found = nk_true;
+        if (flags & keeps_enter) ctx->keeps_enter_found = nk_true;
+    }
     if (edit->active && prev_state && in) nk_edit_compose(ctx, edit, p->bounds);
     if (p->begins) ret_flags |= NK_EDIT_ACTIVATED;
     if (p->leaves) ret_flags |= NK_EDIT_DEACTIVATED;
@@ -37564,6 +37750,13 @@ nk_property_variant_double(double value, double min_value, double max_value,
     result.step.d = step;
     return result;
 }
+NK_INTERN nk_bool
+nk_property_is_equal(enum nk_property_kind kind, union nk_property a, union nk_property b)
+{
+    if (kind == NK_PROPERTY_INT) return a.i == b.i;
+    if (kind == NK_PROPERTY_FLOAT) return a.f == b.f;
+    return a.d == b.d;
+}
 NK_LIB void
 nk_property(struct nk_context *ctx, const char *name, struct nk_property_variant *variant,
     float inc_per_pixel, const enum nk_property_filter filter)
@@ -37572,6 +37765,7 @@ nk_property(struct nk_context *ctx, const char *name, struct nk_property_variant
     struct nk_panel *layout;
     struct nk_input *in;
     const struct nk_style *style;
+    const union nk_property old_value = variant->value;
 
     struct nk_rect bounds;
     enum nk_widget_layout_states s;
@@ -37611,7 +37805,10 @@ nk_property(struct nk_context *ctx, const char *name, struct nk_property_variant
     was_hot = nk_item_find(&win->property.prev_item, hash);
     hot = nk_item_find(&win->property.item, hash) && win->property.active;
 
-    if (!s) return;
+    if (!s) {
+        nk_edit_watch_mouse(ctx, nk_false, bounds);
+        return;
+    }
     if (name[0] == '#') name++; /* means that the name is not shown */
 
     /* check if property is previously hot */
@@ -37666,7 +37863,8 @@ nk_property(struct nk_context *ctx, const char *name, struct nk_property_variant
         *select_begin = 0;
         *select_end = *len;
     }
-    if (in && *state == NK_PROPERTY_EDIT) ctx->typing_found = nk_true;
+    if (in && *state == NK_PROPERTY_EDIT)
+        ctx->typing_found = ctx->keeps_enter_found = nk_true;
 
     if (in && *state != NK_PROPERTY_DEFAULT && !hot) {
         /* another property was active */
@@ -37701,6 +37899,9 @@ nk_property(struct nk_context *ctx, const char *name, struct nk_property_variant
         win->property.select_end = 0;
         win->property.active = 0;
     }
+    /* typing changes the value only in the end */
+    nk_edit_watch_mouse(ctx, !nk_property_is_equal(variant->kind, old_value,
+        variant->value), bounds);
 }
 NK_API nk_bool
 nk_property_int(struct nk_context *ctx, const char *name,
@@ -38359,6 +38560,7 @@ nk_color_pick(struct nk_context * ctx, struct nk_colorf *color,
 
     enum nk_widget_layout_states state;
     struct nk_rect bounds;
+    struct nk_colorf old;
     nk_bool changed;
 
     NK_ASSERT(ctx);
@@ -38372,11 +38574,18 @@ nk_color_pick(struct nk_context * ctx, struct nk_colorf *color,
     config = &ctx->style;
     layout = win->layout;
     state = nk_widget(&bounds, ctx);
+    old = *color;
     changed = nk_color_picker_focus(ctx, color, fmt, bounds, state);
-    if (!state) return changed;
+    if (!state) {
+        nk_edit_watch_mouse(ctx, changed, bounds);
+        return changed;
+    }
     in = (state == NK_WIDGET_ROM || state == NK_WIDGET_DISABLED || layout->flags & NK_WINDOW_ROM) ? 0 : &ctx->input;
-    return nk_do_color_picker(&ctx->last_widget_state, &win->buffer, color, fmt, bounds,
-                nk_vec2(0,0), in, config->font) || changed;
+    if (nk_do_color_picker(&ctx->last_widget_state, &win->buffer, color, fmt, bounds,
+            nk_vec2(0,0), in, config->font)) changed = nk_true;
+    nk_edit_watch_mouse(ctx, changed && (old.r != color->r || old.g != color->g ||
+        old.b != color->b || old.a != color->a), bounds);
+    return changed;
 }
 NK_API struct nk_colorf
 nk_color_picker(struct nk_context *ctx, struct nk_colorf color,
@@ -39156,6 +39365,7 @@ NK_API int
 nk_combo(struct nk_context *ctx, const char *const *items, int count,
     int selected, int item_height, struct nk_vec2 size)
 {
+    const int old = selected;
     int i = 0;
     float max_height;
 
@@ -39176,12 +39386,14 @@ nk_combo(struct nk_context *ctx, const char *const *items, int count,
         }
         nk_combo_end(ctx);
     }
+    ctx->edit_finished = selected != old;
     return selected;
 }
 NK_API int
 nk_combo_separator(struct nk_context *ctx, const char *items_separated_by_separator,
     int separator, int selected, int count, int item_height, struct nk_vec2 size)
 {
+    const int old = selected;
     int i;
     float max_height;
     const char *current_item;
@@ -39222,6 +39434,7 @@ nk_combo_separator(struct nk_context *ctx, const char *items_separated_by_separa
         }
         nk_combo_end(ctx);
     }
+    ctx->edit_finished = selected != old;
     return selected;
 }
 NK_API int
@@ -39234,6 +39447,7 @@ NK_API int
 nk_combo_callback(struct nk_context *ctx, void(*item_getter)(void*, int, const char**),
     void *userdata, int selected, int count, int item_height, struct nk_vec2 size)
 {
+    const int old = selected;
     int i;
     float max_height;
     const char *item;
@@ -39257,7 +39471,9 @@ nk_combo_callback(struct nk_context *ctx, void(*item_getter)(void*, int, const c
                 selected = i;
         }
         nk_combo_end(ctx);
-    } return selected;
+    }
+    ctx->edit_finished = selected != old;
+    return selected;
 }
 NK_API nk_bool
 nk_combobox(struct nk_context *ctx, const char *const *items, int count,

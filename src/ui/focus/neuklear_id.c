@@ -47,6 +47,14 @@ nk_item_data(struct nk_context *ctx, const void *data, int len)
     ctx->item_id = ctx->item_named ? ctx->next_id :
         nk_id_hash(data, len, nk_id_scope(ctx));
     ctx->next_id = 0;
+    ctx->item_edited = 0;
+    ctx->edit_finished = nk_false;
+    if (ctx->current) {
+        struct nk_item *edited = ctx->current->edited;
+        const nk_bool first = nk_item_find(&edited[0], ctx->item_id);
+        const nk_bool second = nk_item_find(&edited[1], ctx->item_id);
+        if (first || second) ctx->item_edited = &edited[first ? 0 : 1];
+    }
     return ctx->item_id;
 }
 NK_LIB nk_hash

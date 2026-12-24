@@ -177,23 +177,38 @@ nk_edit_buffer(struct nk_context *ctx, nk_flags flags,
     if (place.begins) nk_textedit_select_all(edit);
     return nk_edit_run(ctx, flags, edit, filter, &place);
 }
+/* To see whether the text has changed. */
+NK_INTERN nk_hash
+nk_edit_hash(const struct nk_text_edit *edit)
+{
+    const int len = nk_str_len_char(&edit->string);
+    return len ? nk_murmur_hash(nk_str_get_const(&edit->string), len, 1) : 0;
+}
 NK_INTERN nk_flags
 nk_edit_run(struct nk_context *ctx, nk_flags flags,
     struct nk_text_edit *edit, nk_plugin_filter filter, const struct nk_edit_place *p)
 {
+    const nk_flags keeps_enter = NK_EDIT_MULTILINE | NK_EDIT_SIG_ENTER;
     struct nk_window *win = ctx->current;
     struct nk_style *style = &ctx->style;
     struct nk_input *in;
     nk_flags ret_flags = 0;
     unsigned char prev_state;
+    const nk_bool here = nk_focus_root(win) == ctx->active;
+    nk_bool changes, confirmed;
+    nk_hash old;
 
     if (p->active && !p->leaves) {
         /* also while it is scrolled away: the letters are not for others */
         ctx->typing_found = nk_true;
         if (flags & NK_EDIT_ALLOW_TAB) ctx->keeps_tab_found = nk_true;
+        if (flags & keeps_enter) ctx->keeps_enter_found = nk_true;
     }
     if (p->leaves) win->edit.active = nk_false;
-    if (!p->state) return 0;
+    if (!p->state) {
+        nk_edit_watch(ctx, nk_false, here && p->active && !p->leaves);
+        return 0;
+    }
     if (p->state == NK_WIDGET_DISABLED)
         flags |= NK_EDIT_READ_ONLY;
     in = (win->layout->flags & NK_WINDOW_ROM) ? 0 : &ctx->input;
@@ -216,10 +231,21 @@ nk_edit_run(struct nk_context *ctx, nk_flags flags,
     prev_state = (unsigned char)edit->active;
     in = (flags & NK_EDIT_READ_ONLY) ? 0: in;
     if (p->begins || p->leaves) in = 0; /* that key was not for the text */
+    /* a long text is not looked through while nobody can change it */
+    changes = in && (edit->active || nk_input_is_mouse_pressed(in, NK_BUTTON_LEFT));
+    old = changes ? nk_edit_hash(edit) : 0;
     ret_flags = nk_do_edit(&ctx->last_widget_state, &win->buffer, p->bounds, flags,
                     filter, edit, &style->edit, in, style->font);
 
-    if (edit->active && in) ctx->typing_found = nk_true;
+    confirmed = (ret_flags & NK_EDIT_COMMITTED) ||
+        (in && !(flags & NK_EDIT_MULTILINE) && nk_input_is_key_pressed(in, NK_KEY_ENTER));
+    nk_edit_watch(ctx, changes && old != nk_edit_hash(edit),
+        here && edit->active && !confirmed);
+
+    if (edit->active && in) {
+        ctx->typing_found = nk_true;
+        if (flags & keeps_enter) ctx->keeps_enter_found = nk_true;
+    }
     if (edit->active && prev_state && in) nk_edit_compose(ctx, edit, p->bounds);
     if (p->begins) ret_flags |= NK_EDIT_ACTIVATED;
     if (p->leaves) ret_flags |= NK_EDIT_DEACTIVATED;

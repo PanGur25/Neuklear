@@ -116,6 +116,13 @@ NK_API struct nk_image nk_software_add_image(
 NK_API int nk_software_update_image(struct nk_software_context *software,
     struct nk_image image, const void *rgba, int x, int y, int width, int height);
 
+/* Whether a picture that is shown larger keeps its pixels as sharp squares, for pixel art
+ * and the view of an old game. At first every picture is smooth. Shown smaller it is
+ * always smooth, otherwise whole rows would be missing. It stays so for all windows and
+ * after nk_software_update_image(). */
+NK_API void nk_software_sharpen_image(struct nk_software_context *software,
+    struct nk_image image, nk_bool sharp);
+
 /* "to" can show the pictures of "from" too, for a second window. They still belong to
  * "from" alone. Call it with NULL before "from" is closed. Returns 0 if "from" itself
  * shows those of "to". */
@@ -185,6 +192,7 @@ struct rfb_picture {
     struct rfb_picture *next;
     int width, height;
     unsigned number; /* another one after each change */
+    int sharp; /* when it is enlarged */
     nk_byte *pixels; /* red, green, blue, opacity */
 };
 

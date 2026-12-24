@@ -143,7 +143,10 @@ nk_progress(struct nk_context *ctx, nk_size *cur, nk_size max, nk_bool is_modify
     state = nk_widget(&bounds, ctx);
     if (is_modifyable)
         nk_focus_item(ctx, nk_item_address(ctx, cur), bounds, state);
-    if (!state) return 0;
+    if (!state) {
+        if (is_modifyable) nk_edit_watch_mouse(ctx, nk_false, bounds);
+        return 0;
+    }
 
     in = (state == NK_WIDGET_ROM || state == NK_WIDGET_DISABLED || layout->flags & NK_WINDOW_ROM) ? 0 : &ctx->input;
     old_value = *cur;
@@ -155,6 +158,8 @@ nk_progress(struct nk_context *ctx, nk_size *cur, nk_size max, nk_bool is_modify
     }
     *cur = nk_do_progress(&ctx->last_widget_state, &win->buffer, bounds,
             *cur, max, is_modifyable, &style->progress, in);
+    if (is_modifyable)
+        nk_edit_watch_mouse(ctx, *cur != NK_MIN(old_value, max), bounds);
     return (*cur != old_value);
 }
 NK_API nk_size

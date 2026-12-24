@@ -61,6 +61,7 @@ NK_API int
 nk_combo(struct nk_context *ctx, const char *const *items, int count,
     int selected, int item_height, struct nk_vec2 size)
 {
+    const int old = selected;
     int i = 0;
     float max_height;
 
@@ -81,12 +82,14 @@ nk_combo(struct nk_context *ctx, const char *const *items, int count,
         }
         nk_combo_end(ctx);
     }
+    ctx->edit_finished = selected != old;
     return selected;
 }
 NK_API int
 nk_combo_separator(struct nk_context *ctx, const char *items_separated_by_separator,
     int separator, int selected, int count, int item_height, struct nk_vec2 size)
 {
+    const int old = selected;
     int i;
     float max_height;
     const char *current_item;
@@ -127,6 +130,7 @@ nk_combo_separator(struct nk_context *ctx, const char *items_separated_by_separa
         }
         nk_combo_end(ctx);
     }
+    ctx->edit_finished = selected != old;
     return selected;
 }
 NK_API int
@@ -139,6 +143,7 @@ NK_API int
 nk_combo_callback(struct nk_context *ctx, void(*item_getter)(void*, int, const char**),
     void *userdata, int selected, int count, int item_height, struct nk_vec2 size)
 {
+    const int old = selected;
     int i;
     float max_height;
     const char *item;
@@ -162,7 +167,9 @@ nk_combo_callback(struct nk_context *ctx, void(*item_getter)(void*, int, const c
                 selected = i;
         }
         nk_combo_end(ctx);
-    } return selected;
+    }
+    ctx->edit_finished = selected != old;
+    return selected;
 }
 NK_API nk_bool
 nk_combobox(struct nk_context *ctx, const char *const *items, int count,

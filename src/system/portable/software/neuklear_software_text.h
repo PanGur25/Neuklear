@@ -145,12 +145,18 @@ rfb_mean_color(const struct rfb_picture *p, double u0, double v0, double u1,
 }
 
 /* Which part of a row or column of "size" pixels shows up in pixel "at" of
- * "count". It is at least one pixel wide, so enlarged pictures are smooth. */
+ * "count". It is at least one pixel wide, so enlarged pictures are smooth; a sharp one
+ * gets exactly the pixel in the middle. */
 static void
-rfb_footprint(int at, int count, int size, double *from, double *to)
+rfb_footprint(int at, int count, int size, int sharp, double *from, double *to)
 {
     const double step = (double)size / count;
     const double middle = (at + 0.5) * step, half = (step > 1 ? step : 1) / 2;
+    if (sharp && step < 1) {
+        *from = floor(middle);
+        *to = *from + 1;
+        return;
+    }
     *from = middle - half > 0 ? middle - half : 0;
     *to = middle + half < size ? middle + half : size;
 }
@@ -169,14 +175,14 @@ rfb_draw_picture(const struct rfb_canvas *cv, const struct rfb_picture *p,
     for (y = b.y0; y < b.y1; ++y) {
         nk_byte *at = rfb_at(cv, b.x0, y);
         double v0 = 0, v1 = 0, u0, u1;
-        rfb_footprint(y - i->y, i->h, sh, &v0, &v1);
+        rfb_footprint(y - i->y, i->h, sh, p->sharp, &v0, &v1);
         for (x = b.x0; x < b.x1; ++x) {
             struct nk_color c;
             if (same) {
                 memcpy(&c, p->pixels + ((nk_size)(sy + y - i->y) *
                     (nk_size)p->width + (nk_size)(sx + x - i->x)) * 4, 4);
             } else {
-                rfb_footprint(x - i->x, i->w, sw, &u0, &u1);
+                rfb_footprint(x - i->x, i->w, sw, p->sharp, &u0, &u1);
                 c = rfb_mean_color(p, sx + u0, sy + v0, sx + u1, sy + v1);
             }
             c.r = (nk_byte)rfb_mix(c.r, 0, i->col.r);

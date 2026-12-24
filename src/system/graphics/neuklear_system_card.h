@@ -26,6 +26,7 @@ struct nkp_mesh {
 struct nkp_part {
     nk_handle texture;
     int straight; /* its colours are not multiplied by their opacity */
+    int sharp; /* its pixels are squares when it is enlarged */
     struct rfb_box box; /* nothing is drawn outside, never empty */
     unsigned first, count; /* in the order */
 };

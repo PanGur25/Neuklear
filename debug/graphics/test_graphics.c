@@ -314,6 +314,52 @@ test_changing_image(void)
     nk_system_remove_image(window, image);
 }
 
+/* Two pictures with the same pixels in one view, one of them sharp. */
+static void
+test_sharp_image(void)
+{
+    enum { SIDE = 8, ZOOM = 25 };
+    nk_byte rgba[SIDE * SIDE * 4];
+    struct nk_image smooth, sharp;
+    struct nk_command_buffer *b;
+    int i, x, y, turn, mixed;
+    for (i = 0; i < SIDE * SIDE; ++i) {
+        const int is_light = (i % SIDE + i / SIDE) % 2;
+        rgba[i*4] = (nk_byte)(is_light ? 255 : 0);
+        rgba[i*4+1] = (nk_byte)(i % SIDE * 30);
+        rgba[i*4+2] = (nk_byte)(i / SIDE * 30);
+        rgba[i*4+3] = 255;
+    }
+    smooth = nk_system_add_image(window, rgba, SIDE, SIDE);
+    sharp = nk_system_add_image(window, rgba, SIDE, SIDE);
+    for (turn = 0; turn < 2; ++turn) { /* and the other way round */
+        nk_system_sharpen_image(window, sharp, !turn);
+        nk_system_sharpen_image(window, smooth, turn);
+        b = begin_canvas();
+        nk_draw_image(b, nk_rect(20, 20, SIDE * ZOOM, SIDE * ZOOM), &smooth, nk_white);
+        nk_draw_image(b, nk_rect(240, 20, SIDE * ZOOM, SIDE * ZOOM), &sharp, nk_white);
+        nk_draw_image(b, nk_rect(20, 240, SIDE * ZOOM, SIDE * ZOOM), &smooth, nk_white);
+        nk_draw_image(b, nk_rect(460, 20, 5, 5), &sharp, nk_white); /* smaller */
+        end_canvas();
+        draw_both(0, 0);
+        compare(turn ? "sharp the other way round" : "sharp");
+        for (i = 0; i < 2; ++i) {
+            const int left = i ? 240 : 20;
+            for (mixed = 0, y = 0; y < SIDE * ZOOM; ++y)
+            for (x = 0; x < SIDE * ZOOM; ++x) {
+                const nk_byte *p = rgba + (y / ZOOM * SIDE + x / ZOOM) * 4;
+                mixed += !is_near(at(by_card, left + x, 20 + y),
+                    (nk_uint)p[0] << 16 | (nk_uint)p[1] << 8 | p[2], 1);
+            }
+            CHECK(i != turn ? !mixed : mixed > SIDE * ZOOM * ZOOM);
+        }
+        end_frame();
+    }
+    way->check();
+    nk_system_remove_image(window, smooth);
+    nk_system_remove_image(window, sharp);
+}
+
 static void
 test_images(void)
 {
@@ -355,6 +401,7 @@ test_images(void)
     nk_system_remove_image(window, second);
 
     test_changing_image();
+    test_sharp_image();
 
     /* a texture that belongs to the program */
     image = way->add_texture(rgba);

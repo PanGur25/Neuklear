@@ -18,7 +18,7 @@ struct nkp_d3d11 {
     ID3D11InputLayout *layout;
     ID3D11VertexShader *vertices;
     ID3D11PixelShader *pixels[2]; /* the second for straight colours */
-    ID3D11SamplerState *sampler;
+    ID3D11SamplerState *samplers[2]; /* the second for sharp pictures */
     ID3D11BlendState *blending;
     ID3D11RasterizerState *raster;
     ID3D11DepthStencilState *no_depth;

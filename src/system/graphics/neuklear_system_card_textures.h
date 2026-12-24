@@ -94,21 +94,11 @@ nkp_delete_textures(struct nkp_card *card)
     card->letters = nk_handle_ptr(0);
 }
 
-/* The texture that an image of the interface means. Its pointer is 0 if there
- * is none. */
+/* The copy of a picture on the card. Its pointer is 0 if there is none. */
 static nk_handle
-nkp_find_texture(struct nkp_card *card, const struct nk_software_context *gui,
-    nk_handle image, int *straight)
+nkp_find_copy(struct nkp_card *card, const struct rfb_picture *p)
 {
-    const struct rfb_picture *p;
     struct nkp_texture *t, *old;
-    *straight = 0;
-    if (!image.ptr) return card->letters;
-    p = rfb_find_picture(gui, image.ptr);
-    if (!p) {
-        *straight = 1;
-        return card->call->find_texture(card, image);
-    }
     for (old = card->textures; old && old->picture != p;) old = old->next;
     if (old && old->number == p->number) return old->name;
     t = (struct nkp_texture*)calloc(1, sizeof(*t));
@@ -124,4 +114,17 @@ nkp_find_texture(struct nkp_card *card, const struct nk_software_context *gui,
     t->next = card->textures;
     card->textures = t;
     return t->name;
+}
+
+/* The texture that an image of the interface means and how it is drawn. */
+static void
+nkp_find_texture(struct nkp_card *card, const struct nk_software_context *gui,
+    nk_handle image, struct nkp_part *part)
+{
+    const struct rfb_picture *p = image.ptr ? rfb_find_picture(gui, image.ptr) : 0;
+    part->straight = image.ptr && !p; /* one of the program */
+    part->sharp = p && p->sharp;
+    if (!image.ptr) part->texture = card->letters;
+    else if (p) part->texture = nkp_find_copy(card, p);
+    else part->texture = card->call->find_texture(card, image);
 }

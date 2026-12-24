@@ -8,7 +8,7 @@
  * One element of the active window has the focus: the keyboard and the gamepad work
  * with it. A frame shows which one, but only after they were used: a click with the
  * mouse hides it. While it is hidden only Tab and the gamepad do something, so arrows,
- * Enter and Space are free for the program.
+ * Enter and Space are free for the program; \ref nk_focus_default takes Enter for a button.
  *
  * Keyboard             | Gamepad           | Meaning
  * ---------------------|-------------------|------------------------------------------
@@ -90,6 +90,28 @@ NK_API nk_bool nk_focus_adjust(struct nk_context*, nk_bool pressed, int *x, int 
  *                has the focus; if there is no such element, nothing has.
  */
 NK_API void nk_focus_set(struct nk_context*, nk_hash id);
+
+/**
+ * \brief Makes Enter press a button of the current window without a frame around it
+ *
+ * \details
+ * The main answer of a question or a form. Call it in every frame before the button:
+ *
+ * ```c
+ * nk_focus_default(ctx, nk_id(ctx, "Save"));
+ * // [...]
+ * if (nk_button_label(ctx, "Save")) save();
+ * ```
+ *
+ * It works while the window is the active one, also when the mouse has chosen something
+ * else in it and while somebody types into a field with one line. Whoever has a use for
+ * Enter comes first: the element with the frame, an open list, menu or popup, a number, a
+ * field with several lines or with `NK_EDIT_SIG_ENTER`. If the button is scrolled away,
+ * Enter shows it first. A popup can have a button of its own.
+ *
+ * \param[in] id  The number of the button, see \ref nk_id
+ */
+NK_API void nk_focus_default(struct nk_context*, nk_hash id);
 
 /* ===============================================================
  *

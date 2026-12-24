@@ -83,6 +83,62 @@ static void test_pictures(void)
     close_frame(r, &f); /* releases "other" */
 }
 
+/* Enlarged with sharp pixels: only the colours of the picture, each as a square. */
+static void test_sharp_pictures(void)
+{
+    static const struct {int w, h;} sizes[] = {{32, 32}, {30, 50}, {9, 11}, {8, 60}};
+    nk_byte rgba[8 * 8 * 4];
+    struct frame f = frame_new(64, 64, 0, argb());
+    struct nk_software_context *r = open_frame(&f);
+    struct nk_image img, part;
+    nk_uint smooth, small;
+    int i, x, y, bad = 0;
+    for (i = 0; i < 64; ++i) {
+        rgba[i * 4] = (nk_byte)(i % 8 * 30); rgba[i * 4 + 1] = (nk_byte)(i / 8 * 30);
+        rgba[i * 4 + 2] = (nk_byte)((i % 8 + i / 8) % 2 * 255); rgba[i * 4 + 3] = 255;
+    }
+    img = nk_software_add_image(r, rgba, 8, 8);
+    nk_draw_image(paper(r), nk_rect(0, 0, 32, 32), &img, white);
+    show(r, black);
+    smooth = at(&f, 4, 0);
+    CHECK((smooth & 0xFF) != 0 && (smooth & 0xFF) != 0xFF);
+    nk_draw_image(paper(r), nk_rect(0, 0, 5, 5), &img, white);
+    show(r, black);
+    small = at(&f, 2, 2);
+
+    nk_software_sharpen_image(r, img, nk_true);
+    for (i = 0; i < 4; ++i) {
+        const int w = sizes[i].w, h = sizes[i].h;
+        nk_draw_image(paper(r), nk_rect(0, 0, (float)w, (float)h), &img, white);
+        show(r, black);
+        for (y = 0; y < h; ++y) for (x = 0; x < w; ++x) {
+            const int px = (2 * x + 1) * 8 / (2 * w), py = (2 * y + 1) * 8 / (2 * h);
+            bad += (at(&f, x, y) & 0xFFFFFFu) != ((nk_uint)(px * 30) << 16 |
+                (nk_uint)(py * 30) << 8 | (nk_uint)((px + py) % 2 * 255));
+        }
+    }
+    CHECK(!bad);
+    /* a part of it */
+    part = nk_subimage_ptr(img.handle.ptr, 8, 8, nk_rect(2, 3, 4, 4));
+    nk_draw_image(paper(r), nk_rect(0, 0, 40, 40), &part, white);
+    show(r, black);
+    CHECK((at(&f, 0, 0) & 0xFFFFFFu) == 0x3C5AFFu && (at(&f, 39, 39) & 0xFFFFFFu) == 0x96B4FFu);
+    CHECK((at(&f, 9, 0) & 0xFFFFFFu) == 0x3C5AFFu && (at(&f, 10, 0) & 0xFFFFFFu) == 0x5A5A00u);
+
+    /* smaller it is as before: every pixel has a share */
+    nk_draw_image(paper(r), nk_rect(0, 0, 5, 5), &img, white);
+    show(r, black);
+    CHECK(at(&f, 2, 2) == small);
+    nk_software_sharpen_image(r, img, nk_false);
+    nk_draw_image(paper(r), nk_rect(0, 0, 32, 32), &img, white);
+    show(r, black);
+    CHECK(at(&f, 4, 0) == smooth);
+    nk_software_sharpen_image(r, nk_image_id(0), nk_true); /* no picture */
+    nk_software_sharpen_image(0, img, nk_true);
+    CHECK(guards_ok(&f));
+    close_frame(r, &f);
+}
+
 /* New pixels in an old picture, and pictures of another interface. */
 static void test_changed_pictures(void)
 {

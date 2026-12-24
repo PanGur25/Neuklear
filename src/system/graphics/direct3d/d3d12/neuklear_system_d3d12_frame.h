@@ -41,6 +41,7 @@ nkp_d3d12_close(struct nkp_card *card)
     NKP_RELEASE(d->targets);
     NKP_RELEASE(d->depths);
     NKP_RELEASE(d->views);
+    NKP_RELEASE(d->samplers);
     NKP_RELEASE(d->chain);
     NKP_RELEASE(d->fence);
     NKP_RELEASE(d->queue);

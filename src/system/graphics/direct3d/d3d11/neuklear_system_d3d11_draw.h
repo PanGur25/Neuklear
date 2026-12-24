@@ -81,7 +81,6 @@ nkp_d3d11_start_view(struct nkp_card *card, const struct nkp_view *view,
         DXGI_FORMAT_R16_UINT : DXGI_FORMAT_R32_UINT, 0);
     NKP_COM(d->context, VSSetShader, d->vertices, 0, 0);
     NKP_COM(d->context, VSSetConstantBuffers, 0, 1, &d->place);
-    NKP_COM(d->context, PSSetSamplers, 0, 1, &d->sampler);
     NKP_COM(d->context, RSSetState, d->raster);
     NKP_COM(d->context, OMSetBlendState, d->blending, 0, 0xFFFFFFFFu);
     NKP_COM(d->context, OMSetDepthStencilState, d->no_depth, 0);
@@ -102,6 +101,7 @@ nkp_d3d11_draw(struct nkp_card *card, const struct nkp_part *part)
     NKP_COM(d->context, RSSetScissorRects, 1, &box);
     NKP_COM(d->context, PSSetShader, d->pixels[part->straight], 0, 0);
     NKP_COM(d->context, PSSetShaderResources, 0, 1, &texture);
+    NKP_COM(d->context, PSSetSamplers, 0, 1, &d->samplers[part->sharp]);
     NKP_COM(d->context, DrawIndexed, part->count, part->first, 0);
 }
 

@@ -119,6 +119,8 @@ click(struct nk_rect at)
 #include "focus/color.h"
 #include "focus/gamepad.h"
 #include "focus/mouse.h"
+#include "focus/default.h"
+#include "focus/finished.h"
 
 int main(void)
 {
@@ -139,6 +141,12 @@ int main(void)
     test_mouse();
     test_drag_after_tab();
     test_cancel();
+    test_default();
+    test_hidden_default();
+    test_finished_values();
+    test_finished_drag();
+    test_finished_text();
+    test_finished_places();
     printf("%d checks, %d failed\n", checks, failures);
     return failures ? EXIT_FAILURE : EXIT_SUCCESS;
 }

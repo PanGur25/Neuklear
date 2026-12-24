@@ -91,6 +91,25 @@ NK_API void nk_system_set_title(struct nk_system *p, const char *title);
 NK_API struct nk_system *nk_system_open_owned(struct nk_system *owner,
     const char *title, int width, int height, nk_bool blocks);
 
+/* Asks a question in a window of its own and waits for the answer. The buttons stand
+ * side by side: Enter presses the first one, Escape and closing the window mean the last
+ * one. With a single button it is a message. The size follows from the text, "\n" begins
+ * a new line in it.
+ *
+ *     static const char *const buttons[] = {"Save", "Don't save", "Cancel"};
+ *     switch (nk_system_ask(p, "Editor", "Save the changes?", buttons, 3)) {
+ *     case 0: save(); break;
+ *     case 1: break;
+ *     default: return;
+ *     }
+ *
+ * It can be called from anywhere, also in the middle of a frame of the owner, which takes
+ * no input and does not go on meanwhile; if it has to, open a window of your own with
+ * nk_system_open_owned(). Returns the number of the button, counted from 0, or -1 if the
+ * window could not be opened or there are no buttons or more than 15. */
+NK_API int nk_system_ask(struct nk_system *owner, const char *title, const char *text,
+    const char *const *buttons, int count);
+
 /* Gives a window the style, the values of the program and the fonts of another
  * one, for example after they have changed. Call it between two frames of both.
  * Returns 0 on failure. */
@@ -158,6 +177,13 @@ NK_API void nk_system_remove_image(struct nk_system *p,
  * picture is as before. See nk_software_update_image(). */
 NK_API int nk_system_update_image(struct nk_system *p, struct nk_image image,
     const void *rgba, int x, int y, int width, int height);
+
+/* Whether a picture that is shown larger keeps its pixels as sharp squares, for pixel art
+ * and the view of an old game; at first every picture is smooth. See
+ * nk_software_sharpen_image(). Textures of the graphics card that belong to the program
+ * have settings of their own. */
+NK_API void nk_system_sharpen_image(struct nk_system *p, struct nk_image image,
+    nk_bool sharp);
 
 /* Size of the inside of the window in pixels. */
 NK_API void nk_system_get_size(const struct nk_system *p, int *width,
@@ -506,6 +532,8 @@ nk_system_open_owned(struct nk_system *owner, const char *title, int width,
     return p;
 }
 
+#include "portable/neuklear_system_ask.h"
+
 NK_API struct nk_image
 nk_system_add_image(struct nk_system *p, const void *rgba, int width,
     int height)
@@ -521,6 +549,13 @@ nk_system_update_image(struct nk_system *p, struct nk_image image, const void *r
     int x, int y, int width, int height)
 {
     return p ? nk_software_update_image(p->gui, image, rgba, x, y, width, height) : 0;
+}
+
+/* The renderers with a card ask the picture whenever they draw it. */
+NK_API void
+nk_system_sharpen_image(struct nk_system *p, struct nk_image image, nk_bool sharp)
+{
+    if (p) nk_software_sharpen_image(p->gui, image, sharp);
 }
 
 NK_API void

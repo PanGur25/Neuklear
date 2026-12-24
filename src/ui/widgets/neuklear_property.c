@@ -369,6 +369,13 @@ nk_property_variant_double(double value, double min_value, double max_value,
     result.step.d = step;
     return result;
 }
+NK_INTERN nk_bool
+nk_property_is_equal(enum nk_property_kind kind, union nk_property a, union nk_property b)
+{
+    if (kind == NK_PROPERTY_INT) return a.i == b.i;
+    if (kind == NK_PROPERTY_FLOAT) return a.f == b.f;
+    return a.d == b.d;
+}
 NK_LIB void
 nk_property(struct nk_context *ctx, const char *name, struct nk_property_variant *variant,
     float inc_per_pixel, const enum nk_property_filter filter)
@@ -377,6 +384,7 @@ nk_property(struct nk_context *ctx, const char *name, struct nk_property_variant
     struct nk_panel *layout;
     struct nk_input *in;
     const struct nk_style *style;
+    const union nk_property old_value = variant->value;
 
     struct nk_rect bounds;
     enum nk_widget_layout_states s;
@@ -416,7 +424,10 @@ nk_property(struct nk_context *ctx, const char *name, struct nk_property_variant
     was_hot = nk_item_find(&win->property.prev_item, hash);
     hot = nk_item_find(&win->property.item, hash) && win->property.active;
 
-    if (!s) return;
+    if (!s) {
+        nk_edit_watch_mouse(ctx, nk_false, bounds);
+        return;
+    }
     if (name[0] == '#') name++; /* means that the name is not shown */
 
     /* check if property is previously hot */
@@ -471,7 +482,8 @@ nk_property(struct nk_context *ctx, const char *name, struct nk_property_variant
         *select_begin = 0;
         *select_end = *len;
     }
-    if (in && *state == NK_PROPERTY_EDIT) ctx->typing_found = nk_true;
+    if (in && *state == NK_PROPERTY_EDIT)
+        ctx->typing_found = ctx->keeps_enter_found = nk_true;
 
     if (in && *state != NK_PROPERTY_DEFAULT && !hot) {
         /* another property was active */
@@ -506,6 +518,9 @@ nk_property(struct nk_context *ctx, const char *name, struct nk_property_variant
         win->property.select_end = 0;
         win->property.active = 0;
     }
+    /* typing changes the value only in the end */
+    nk_edit_watch_mouse(ctx, !nk_property_is_equal(variant->kind, old_value,
+        variant->value), bounds);
 }
 NK_API nk_bool
 nk_property_int(struct nk_context *ctx, const char *name,

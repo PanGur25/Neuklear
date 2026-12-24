@@ -142,24 +142,49 @@ nkp_d3d12_add_heaps(struct nkp_d3d12 *d)
     return d->targets && d->depths && d->views;
 }
 
+static int
+nkp_d3d12_add_samplers(struct nkp_d3d12 *d)
+{
+    D3D12_SAMPLER_DESC sampler;
+    d->samplers = nkp_d3d12_new_heap(d, D3D12_DESCRIPTOR_HEAP_TYPE_SAMPLER, 2,
+        D3D12_DESCRIPTOR_HEAP_FLAG_SHADER_VISIBLE);
+    if (!d->samplers) return 0;
+    d->sampler_step = NKP_COM(d->device, GetDescriptorHandleIncrementSize,
+        D3D12_DESCRIPTOR_HEAP_TYPE_SAMPLER);
+    memset(&sampler, 0, sizeof(sampler));
+    sampler.Filter = D3D12_FILTER_MIN_MAG_MIP_LINEAR;
+    sampler.AddressU = sampler.AddressV = sampler.AddressW =
+        D3D12_TEXTURE_ADDRESS_MODE_CLAMP;
+    sampler.ComparisonFunc = D3D12_COMPARISON_FUNC_ALWAYS;
+    sampler.MaxLOD = D3D12_FLOAT32_MAX;
+    NKP_COM(d->device, CreateSampler, &sampler,
+        nkp_d3d12_slot(d->samplers, d->sampler_step, 0));
+    sampler.Filter = D3D12_FILTER_MIN_LINEAR_MAG_POINT_MIP_LINEAR;
+    NKP_COM(d->device, CreateSampler, &sampler,
+        nkp_d3d12_slot(d->samplers, d->sampler_step, 1));
+    return 1;
+}
+
 /* ---------------------------------------------------------------- shaders */
 
-/* What the shaders get: four numbers for the place, one texture. */
+/* What the shaders get: four numbers for the place, one texture and how it is
+ * read. */
 static int
 nkp_d3d12_add_root(struct nkp_d3d12 *d)
 {
     PFN_D3D12_SERIALIZE_ROOT_SIGNATURE serialize =
         (PFN_D3D12_SERIALIZE_ROOT_SIGNATURE)nkp_d3d_function("d3d12.dll",
         "D3D12SerializeRootSignature");
-    D3D12_DESCRIPTOR_RANGE texture;
-    D3D12_ROOT_PARAMETER parts[2];
-    D3D12_STATIC_SAMPLER_DESC sampler;
+    D3D12_DESCRIPTOR_RANGE texture, sampler;
+    D3D12_ROOT_PARAMETER parts[3];
     D3D12_ROOT_SIGNATURE_DESC form;
     ID3DBlob *data = 0;
     int ok;
     memset(&texture, 0, sizeof(texture));
     texture.RangeType = D3D12_DESCRIPTOR_RANGE_TYPE_SRV;
     texture.NumDescriptors = 1;
+    sampler = texture;
+    sampler.RangeType = D3D12_DESCRIPTOR_RANGE_TYPE_SAMPLER;
     memset(parts, 0, sizeof(parts));
     parts[0].ParameterType = D3D12_ROOT_PARAMETER_TYPE_32BIT_CONSTANTS;
     parts[0].Constants.Num32BitValues = 4;
@@ -168,18 +193,11 @@ nkp_d3d12_add_root(struct nkp_d3d12 *d)
     parts[1].DescriptorTable.NumDescriptorRanges = 1;
     parts[1].DescriptorTable.pDescriptorRanges = &texture;
     parts[1].ShaderVisibility = D3D12_SHADER_VISIBILITY_PIXEL;
-    memset(&sampler, 0, sizeof(sampler));
-    sampler.Filter = D3D12_FILTER_MIN_MAG_MIP_LINEAR;
-    sampler.AddressU = sampler.AddressV = sampler.AddressW =
-        D3D12_TEXTURE_ADDRESS_MODE_CLAMP;
-    sampler.ComparisonFunc = D3D12_COMPARISON_FUNC_ALWAYS;
-    sampler.MaxLOD = D3D12_FLOAT32_MAX;
-    sampler.ShaderVisibility = D3D12_SHADER_VISIBILITY_PIXEL;
+    parts[2] = parts[1];
+    parts[2].DescriptorTable.pDescriptorRanges = &sampler;
     memset(&form, 0, sizeof(form));
-    form.NumParameters = 2;
+    form.NumParameters = 3;
     form.pParameters = parts;
-    form.NumStaticSamplers = 1;
-    form.pStaticSamplers = &sampler;
     form.Flags = D3D12_ROOT_SIGNATURE_FLAG_ALLOW_INPUT_ASSEMBLER_INPUT_LAYOUT;
     ok = serialize && SUCCEEDED(serialize(&form, D3D_ROOT_SIGNATURE_VERSION_1,
             &data, 0)) &&

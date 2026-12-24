@@ -42,6 +42,14 @@ nk_focus_set(struct nk_context *ctx, nk_hash id)
     w->reveal = nk_true;
     w->adjust = nk_false;
 }
+NK_API void
+nk_focus_default(struct nk_context *ctx, nk_hash id)
+{
+    NK_ASSERT(ctx);
+    NK_ASSERT(ctx->current);
+    if (!ctx || !ctx->current) return;
+    ctx->current->focus.enter = id;
+}
 NK_API nk_bool
 nk_focus_widget(struct nk_context *ctx, const char *name, struct nk_rect bounds,
     enum nk_widget_layout_states state)
@@ -54,11 +62,33 @@ nk_focus_widget(struct nk_context *ctx, const char *name, struct nk_rect bounds,
     return nk_focus_item(ctx, nk_item_data(ctx, name, nk_strlen(name)), bounds, state);
 }
 /* The window that can become the active one, also for its popup. */
-NK_INTERN const struct nk_window*
+NK_LIB const struct nk_window*
 nk_focus_root(const struct nk_window *win)
 {
     while (win->parent) win = win->parent;
     return win;
+}
+/* Whether a value that is being changed or an open popup comes before the window. */
+NK_LIB nk_bool
+nk_focus_is_covered(const struct nk_context *ctx, const struct nk_window *win)
+{
+    const struct nk_popup_state *popup = &win->popup;
+    if (win->focus.adjust) return nk_true;
+    return popup->win && popup->active && popup->type != NK_PANEL_TOOLTIP &&
+        popup->win->seq + 1 >= ctx->seq;
+}
+/* Whether Enter without a frame is meant for this element. */
+NK_INTERN nk_bool
+nk_focus_confirms(struct nk_context *ctx, nk_hash id, struct nk_rect bounds,
+    enum nk_widget_layout_states state)
+{
+    const struct nk_window *win = ctx->current;
+    if (!ctx->focus.confirm || !id || id != win->focus.enter ||
+        state == NK_WIDGET_DISABLED || nk_focus_is_covered(ctx, win)) return nk_false;
+    ctx->focus.confirm = nk_false;
+    if (state != NK_WIDGET_INVALID) return nk_true;
+    nk_focus_reveal(win->layout, bounds); /* nobody should press what they do not see */
+    return nk_false;
 }
 /* Every element that can be used without a mouse passes here once per frame, also
  * those that are scrolled away. Returns true if it is pressed. */
@@ -73,7 +103,7 @@ nk_focus_item(struct nk_context *ctx, nk_hash id, struct nk_rect bounds,
     struct nk_focus_target item;
     const nk_bool usable = state != NK_WIDGET_DISABLED;
     const nk_bool visible = state != NK_WIDGET_INVALID;
-    nk_bool mine;
+    nk_bool mine, confirmed;
 
     item.id = id;
     item.order = w->item.count;
@@ -84,6 +114,7 @@ nk_focus_item(struct nk_context *ctx, nk_hash id, struct nk_rect bounds,
     f->here = nk_false;
     if ((layout->flags & (nk_flags)NK_WINDOW_NOT_INTERACTIVE && !f->anyway) ||
         nk_focus_root(win) != ctx->active) return nk_false;
+    confirmed = nk_focus_confirms(ctx, id, bounds, state);
 
     if ((state == NK_WIDGET_VALID &&
         nk_input_is_mouse_pressed(&ctx->input, NK_BUTTON_LEFT)) ||
@@ -97,7 +128,7 @@ nk_focus_item(struct nk_context *ctx, nk_hash id, struct nk_rect bounds,
         mine = nk_true;
     }
     nk_focus_consider(ctx, win, &item, visible, usable, mine);
-    if (!mine) return nk_false;
+    if (!mine) return confirmed;
 
     f->here = nk_true;
     w->bounds = bounds;
@@ -121,7 +152,7 @@ nk_focus_item(struct nk_context *ctx, nk_hash id, struct nk_rect bounds,
         w->inside = f->fixed;
         w->clip = layout->clip;
     }
-    if (!f->press || !usable) return nk_false;
+    if (!f->press || !usable) return confirmed;
     f->press = nk_false;
     return nk_true;
 }
@@ -246,7 +277,10 @@ nk_focus_end(struct nk_context *ctx, struct nk_window *win)
         nk_push_scissor(&win->buffer, old_clip);
     }
     w->draw = nk_false;
+    w->enter = 0;
     nk_focus_finish_move(ctx, win);
     nk_item_end(&w->item);
+    nk_item_end(&win->edited[0]);
+    nk_item_end(&win->edited[1]);
     if (!w->item.id) w->adjust = nk_false;
 }

@@ -124,6 +124,7 @@ int main(int argc, char **argv)
         run("images", test_images);
         run("pictures", test_pictures);
         run("changed pictures", test_changed_pictures);
+        run("sharp pictures", test_sharp_pictures);
         run("resize", test_resize);
         run("set font", test_set_font);
         run("node editor", test_node_editor);

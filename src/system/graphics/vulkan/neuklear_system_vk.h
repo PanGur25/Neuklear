@@ -37,6 +37,7 @@ struct nkp_vk_place {
     struct nkp_vk_buffer corners, order;
     VkDescriptorPool pool;
     VkImageView textures[NKP_VK_TEXTURES]; /* of this view */
+    int sharp[NKP_VK_TEXTURES]; /* and how each is read */
     VkDescriptorSet sets[NKP_VK_TEXTURES];
     int texture_count;
 };
@@ -60,7 +61,7 @@ struct nkp_vk {
     struct nkp_vk_place aside; /* for views that go into memory */
     struct nkp_vk_place upload; /* for textures */
 
-    VkSampler sampler;
+    VkSampler samplers[2]; /* the second for sharp pictures */
     VkDescriptorSetLayout set_layout;
     VkPipelineLayout layout;
     /* of the program, of the interface over it, of a view for memory */

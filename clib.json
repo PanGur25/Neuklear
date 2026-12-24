@@ -1,6 +1,6 @@
 {
   "name": "neuklear",
-  "version": "5.4.2",
+  "version": "5.5.0",
   "repo": "PanGur25/Neuklear",
   "description": "A small ANSI C gui toolkit",
   "keywords": ["gl", "ui", "toolkit"],

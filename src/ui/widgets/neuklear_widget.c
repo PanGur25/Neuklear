@@ -134,6 +134,38 @@ nk_widget_has_mouse_click_down(const struct nk_context *ctx, enum nk_buttons btn
         return 0;
     return nk_input_has_mouse_click_down_in_rect(&ctx->input, btn, bounds, down);
 }
+NK_API nk_bool
+nk_widget_edit_finished(const struct nk_context *ctx)
+{
+    NK_ASSERT(ctx);
+    return ctx ? ctx->edit_finished : nk_false;
+}
+/* Every element with a value calls this once per frame, also while it is scrolled away.
+ * As long as the change goes on it is remembered, in the end it is told once. */
+NK_LIB void
+nk_edit_watch(struct nk_context *ctx, nk_bool changed, nk_bool goes_on)
+{
+    struct nk_item *edited = ctx->current->edited;
+    struct nk_item *mine = ctx->item_edited;
+    if (!goes_on) {
+        ctx->edit_finished = changed || mine;
+        if (mine) mine->id = 0;
+        ctx->item_edited = 0;
+    } else if (changed && !mine) {
+        mine = &edited[edited[0].id && !edited[1].id];
+        nk_item_pick(mine, ctx->item_id, mine->count - 1, ctx->item_named);
+        ctx->item_edited = mine;
+    }
+}
+/* For values that are dragged: it goes on until the button goes up. A slider moves the
+ * place of the click along, up to its edge. */
+NK_LIB void
+nk_edit_watch_mouse(struct nk_context *ctx, nk_bool changed, struct nk_rect bounds)
+{
+    const nk_bool down = ctx->input.mouse.buttons[NK_BUTTON_LEFT].down;
+    nk_edit_watch(ctx, changed, down && (ctx->item_edited || nk_input_has_mouse_click_in_rect(
+        &ctx->input, NK_BUTTON_LEFT, nk_shrink_rect(bounds, -1))));
+}
 NK_API enum nk_widget_layout_states
 nk_widget(struct nk_rect *bounds, const struct nk_context *ctx)
 {

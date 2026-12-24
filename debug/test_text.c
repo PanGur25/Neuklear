@@ -1,6 +1,6 @@
 /*
  * Tests of neuklear.h: inserting text that is not only Latin (N-44), keys in an
- * empty field.
+ * empty field, text in several lines.
  *
  *     cl /Zi /fsanitize=address debug\test_text.c
  *     cc -g -fsanitize=address,undefined debug/test_text.c -lm
@@ -181,8 +181,81 @@ static void test_empty(void)
     }
 }
 
+/* The lines that nk_text_wrap() has drawn, with '|' behind each. */
+static char lines[256];
+static float widest;
+static void wrap(struct nk_context *ctx, const char *text, float width, float height)
+{
+    const struct nk_command *c;
+    size_t used = 0;
+    nk_style_push_vec2(ctx, &ctx->style.window.padding, nk_vec2(0, 0));
+    nk_style_push_vec2(ctx, &ctx->style.window.spacing, nk_vec2(0, 0));
+    if (nk_begin(ctx, "wrap", nk_rect(0, 0, 500, 900), NK_WINDOW_NO_SCROLLBAR)) {
+        nk_layout_row_static(ctx, height, (int)width, 1);
+        nk_text_wrap(ctx, text, (int)strlen(text));
+    }
+    nk_end(ctx);
+    nk_style_pop_vec2(ctx);
+    nk_style_pop_vec2(ctx);
+    widest = 0;
+    nk_foreach(c, ctx) if (c->type == NK_COMMAND_TEXT) {
+        const struct nk_command_text *t = (const struct nk_command_text*)c;
+        const float w = text_width(nk_handle_ptr(0), t->height, t->string,
+            t->string[t->length-1] == ' ' ? t->length - 1 : t->length);
+        widest = NK_MAX(widest, w);
+        memcpy(lines + used, t->string, (size_t)t->length);
+        used += (size_t)t->length;
+        lines[used++] = '|';
+    }
+    lines[used] = 0;
+    nk_clear(ctx);
+}
+/* A letter is 7 pixels wide. */
+static void test_wrap(void)
+{
+    static const struct {const char *text; float width; const char *lines;} t[] = {
+        {"one two three", 60, "one two |three|"},
+        {"one two three", 49, "one two|three|"}, /* fits exactly without the space */
+        {"one two three", 48, "one |two |three|"},
+        /* a word longer than a line is divided, no letter is cut */
+        {"C:/games/example/data", 60, "C:/games|/example|/data|"},
+        {"abcdefgh", 53, "abcdefg|h|"}, /* only the last one does not fit */
+        {"see C:/games/example now", 60, "see |C:/games|/example |now|"},
+        {"ab cdefghi", 60, "ab |cdefghi|"},
+        {"abc", 3, "a|b|c|"}, /* no room for a single letter */
+        {YI ZHE YI ZHE, 16, YI "|" ZHE "|" YI "|" ZHE "|"},
+        {"", 60, ""}
+    };
+    struct nk_user_font font;
+    struct nk_context ctx;
+    int i, pad;
+    memset(&font, 0, sizeof(font));
+    font.height = 14;
+    font.width = text_width;
+    CHECK(nk_init_default(&ctx, &font));
+    for (pad = 0; pad < 2; ++pad)
+    for (i = 0; i < (int)(sizeof(t)/sizeof(t[0])); ++i) {
+        const int len = (int)strlen(t[i].text);
+        const float width = t[i].width + (float)(pad * 6);
+        float height;
+        ctx.style.text.padding = nk_vec2((float)(pad * 3), (float)(pad * 2));
+        height = nk_text_wrap_height(&ctx, t[i].text, len, width);
+        wrap(&ctx, t[i].text, width, height);
+        CHECK(!strcmp(lines, t[i].lines));
+        if (strcmp(lines, t[i].lines)) printf("    \"%s\"\n", lines);
+        CHECK(widest <= NK_MAX(t[i].width, 7));
+        CHECK(len ? height > 0 : height == 0);
+        if (!len) continue;
+        wrap(&ctx, t[i].text, width, height - 1); /* no higher than needed */
+        CHECK(strcmp(lines, t[i].lines));
+    }
+    CHECK(nk_text_wrap_height(&ctx, "abc", 3, 0) > 0);
+    nk_free(&ctx);
+}
+
 int main(void)
 {
+    test_wrap();
     test_empty();
     test_copy();
     test_paste();

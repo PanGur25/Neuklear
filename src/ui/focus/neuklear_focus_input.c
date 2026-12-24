@@ -147,6 +147,9 @@ nk_focus_read_input(struct nk_context *ctx)
         if (enter || nk_input_is_scan_pressed(in, NK_SCAN_SPACE))
             f->press = nk_true;
     }
+    /* a field with one line has no use for Enter */
+    if (enter && !ctrl && !alt && (typing ? !ctx->keeps_enter : !f->shown))
+        f->confirm = nk_true;
     if (escape || nk_input_is_scan_pressed(in, NK_SCAN_ESCAPE))
         f->cancel = nk_true;
     if (shift && f->shown && (menu || nk_input_is_scan_pressed(in, NK_SCAN_F10)))
@@ -182,7 +185,7 @@ nk_focus_forget(struct nk_context *ctx)
 {
     struct nk_focus *f = &ctx->focus;
     f->move = NK_FOCUS_STAY;
-    f->press = f->cancel = f->menu = f->here = f->entered = nk_false;
+    f->press = f->confirm = f->cancel = f->menu = f->here = f->entered = nk_false;
     f->searching = 0;
     f->list_offset = 0;
 }

@@ -22,7 +22,8 @@ nkp_vk_close(struct nkp_card *card)
             f->DestroyPipeline(v->device, v->pipelines[i / 2][i % 2], 0);
         f->DestroyPipelineLayout(v->device, v->layout, 0);
         f->DestroyDescriptorSetLayout(v->device, v->set_layout, 0);
-        f->DestroySampler(v->device, v->sampler, 0);
+        f->DestroySampler(v->device, v->samplers[0], 0);
+        f->DestroySampler(v->device, v->samplers[1], 0);
         f->DestroyRenderPass(v->device, v->program_pass, 0);
         f->DestroyRenderPass(v->device, v->window_pass, 0);
         f->DestroyRenderPass(v->device, v->picture_pass, 0);

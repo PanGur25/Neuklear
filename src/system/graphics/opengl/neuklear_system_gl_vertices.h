@@ -131,8 +131,6 @@ nkp_gl_add_texture(struct nkp_card *card, const nk_byte *rgba, int width,
         NKP_GL_CLAMP_TO_EDGE);
     f->TexParameteri(NKP_GL_TEXTURE_2D, NKP_GL_TEXTURE_WRAP_T,
         NKP_GL_CLAMP_TO_EDGE);
-    f->TexParameteri(NKP_GL_TEXTURE_2D, NKP_GL_TEXTURE_MAG_FILTER,
-        NKP_GL_LINEAR);
     f->TexParameteri(NKP_GL_TEXTURE_2D, NKP_GL_TEXTURE_MIN_FILTER,
         has_smaller ? NKP_GL_LINEAR_MIPMAP_LINEAR : NKP_GL_LINEAR);
     if (has_smaller) f->GenerateMipmap(NKP_GL_TEXTURE_2D);
@@ -222,6 +220,9 @@ nkp_gl_draw(struct nkp_card *card, const struct nkp_part *part)
     const struct nkp_gl_functions *f = &gl->call;
     const struct rfb_box *b = &part->box;
     f->BindTexture(NKP_GL_TEXTURE_2D, (unsigned)part->texture.id);
+    if (!part->straight) /* that of the program stays as it is */
+        f->TexParameteri(NKP_GL_TEXTURE_2D, NKP_GL_TEXTURE_MAG_FILTER,
+            part->sharp ? NKP_GL_NEAREST : NKP_GL_LINEAR);
     f->Uniform1i(gl->straight_place, part->straight);
     f->Scissor(b->x0, gl->is_in_memory ? b->y0 : gl->view.height - b->y1,
         b->x1 - b->x0, b->y1 - b->y0);

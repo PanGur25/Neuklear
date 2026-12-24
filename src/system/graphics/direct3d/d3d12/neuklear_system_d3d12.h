@@ -44,7 +44,8 @@ struct nkp_d3d12 {
     int is_open; /* between nkp_d3d12_begin() and nkp_d3d12_show() */
 
     ID3D12DescriptorHeap *targets, *depths, *views;
-    UINT target_step, view_step; /* from one descriptor to the next */
+    ID3D12DescriptorHeap *samplers; /* the second for sharp pictures */
+    UINT target_step, view_step, sampler_step; /* from one descriptor to the next */
     ID3D12Resource *back[NKP_D3D12_FRAMES], *depth;
     int width, height;
 
@@ -122,7 +123,7 @@ nkp_d3d12_open(HWND window)
     nkp_start_card(&d->card);
     if (nkp_d3d12_add_device(d) && nkp_d3d12_add_chain(d, window) &&
         nkp_d3d12_add_lists(d) && nkp_d3d12_add_heaps(d) &&
-        nkp_d3d12_add_root(d) && nkp_d3d12_add_pipelines(d)) return &d->card;
+        nkp_d3d12_add_samplers(d) && nkp_d3d12_add_root(d) && nkp_d3d12_add_pipelines(d)) return &d->card;
     nkp_d3d12_close(&d->card);
     return 0;
 }

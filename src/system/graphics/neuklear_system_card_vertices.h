@@ -131,8 +131,7 @@ nkp_draw_parts(struct nkp_card *card, struct nk_software_context *gui,
             rfb_int(r.x) - view->left, rfb_int(r.y) - view->top,
             rfb_int(r.x + r.w) - view->left, rfb_int(r.y + r.h) - view->top));
         if (rfb_is_empty(part.box)) continue;
-        part.texture = nkp_find_texture(card, gui, command->texture,
-            &part.straight);
+        nkp_find_texture(card, gui, command->texture, &part);
         if (part.texture.ptr) card->call->draw(card, &part);
     }
 }

@@ -218,6 +218,7 @@ nk_check_text(struct nk_context *ctx, const char *text, int len, nk_bool active)
 
     struct nk_rect bounds;
     enum nk_widget_layout_states state;
+    const nk_bool old = active;
 
     NK_ASSERT(ctx);
     NK_ASSERT(ctx->current);
@@ -236,6 +237,7 @@ nk_check_text(struct nk_context *ctx, const char *text, int len, nk_bool active)
     in = (state == NK_WIDGET_ROM || state == NK_WIDGET_DISABLED || layout->flags & NK_WINDOW_ROM) ? 0 : &ctx->input;
     nk_do_toggle(&ctx->last_widget_state, &win->buffer, bounds, &active,
         text, len, NK_TOGGLE_CHECK, &style->checkbox, in, style->font, NK_WIDGET_LEFT, NK_TEXT_LEFT);
+    ctx->edit_finished = active != old;
     return active;
 }
 NK_API nk_bool
@@ -248,6 +250,7 @@ nk_check_text_align(struct nk_context *ctx, const char *text, int len, nk_bool a
 
     struct nk_rect bounds;
     enum nk_widget_layout_states state;
+    const nk_bool old = active;
 
     NK_ASSERT(ctx);
     NK_ASSERT(ctx->current);
@@ -266,6 +269,7 @@ nk_check_text_align(struct nk_context *ctx, const char *text, int len, nk_bool a
     in = (state == NK_WIDGET_ROM || state == NK_WIDGET_DISABLED || layout->flags & NK_WINDOW_ROM) ? 0 : &ctx->input;
     nk_do_toggle(&ctx->last_widget_state, &win->buffer, bounds, &active,
         text, len, NK_TOGGLE_CHECK, &style->checkbox, in, style->font, widget_alignment, text_alignment);
+    ctx->edit_finished = active != old;
     return active;
 }
 NK_API unsigned int
@@ -361,6 +365,7 @@ nk_option_text(struct nk_context *ctx, const char *text, int len, nk_bool is_act
 
     struct nk_rect bounds;
     enum nk_widget_layout_states state;
+    const nk_bool old = is_active;
 
     NK_ASSERT(ctx);
     NK_ASSERT(ctx->current);
@@ -379,6 +384,7 @@ nk_option_text(struct nk_context *ctx, const char *text, int len, nk_bool is_act
     in = (state == NK_WIDGET_ROM || state == NK_WIDGET_DISABLED || layout->flags & NK_WINDOW_ROM) ? 0 : &ctx->input;
     nk_do_toggle(&ctx->last_widget_state, &win->buffer, bounds, &is_active,
         text, len, NK_TOGGLE_OPTION, &style->option, in, style->font, NK_WIDGET_LEFT, NK_TEXT_LEFT);
+    ctx->edit_finished = is_active && !old; /* once more is no other choice */
     return is_active;
 }
 NK_API nk_bool
@@ -391,6 +397,7 @@ nk_option_text_align(struct nk_context *ctx, const char *text, int len, nk_bool 
 
     struct nk_rect bounds;
     enum nk_widget_layout_states state;
+    const nk_bool old = is_active;
 
     NK_ASSERT(ctx);
     NK_ASSERT(ctx->current);
@@ -409,6 +416,7 @@ nk_option_text_align(struct nk_context *ctx, const char *text, int len, nk_bool 
     in = (state == NK_WIDGET_ROM || state == NK_WIDGET_DISABLED || layout->flags & NK_WINDOW_ROM) ? 0 : &ctx->input;
     nk_do_toggle(&ctx->last_widget_state, &win->buffer, bounds, &is_active,
         text, len, NK_TOGGLE_OPTION, &style->option, in, style->font, widget_alignment, text_alignment);
+    ctx->edit_finished = is_active && !old; /* once more is no other choice */
     return is_active;
 }
 NK_API nk_bool
