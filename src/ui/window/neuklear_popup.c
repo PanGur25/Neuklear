@@ -257,7 +257,7 @@ nk_nonblock_begin(struct nk_context *ctx,
         in_header = nk_input_is_mouse_hovering_rect(&ctx->input, header);
         if (pressed && (!in_body || in_header))
             is_active = nk_false;
-        if (ctx->focus.cancel) {
+        if (ctx->focus.cancel && !popup->focus.adjust) {
             ctx->focus.cancel = nk_false;
             is_active = nk_false;
         }

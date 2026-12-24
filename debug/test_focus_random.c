@@ -75,6 +75,10 @@ int main(void)
                 nk_input_button(&ctx, (enum nk_buttons)chance(3), x, y, chance(2));
             }
             nk_input_end(&ctx);
+            if (!chance(40)) { /* its own buttons close and minimize it */
+                nk_window_show(&ctx, "Overview", NK_SHOWN);
+                nk_window_collapse(&ctx, "Overview", NK_MAXIMIZED);
+            }
             overview(&ctx);
             shown += nk_focus_is_shown(&ctx);
             typed += nk_wants_text_input(&ctx);

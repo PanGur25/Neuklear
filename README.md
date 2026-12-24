@@ -122,7 +122,7 @@ With `--platform NAME` the script writes
 | `src/ui/widgets` | buttons, text fields and all other widgets |
 | `src/ui/style` | default theme, ready-made themes, style stacks, the style as text |
 | `src/system` | window, input, drawing on Windows, Linux and macOS, drawing with OpenGL, Direct3D and Vulkan; not part of `neuklear.h`, see [src/system/README.md](src/system/README.md) |
-| `modules` | finished parts for your own program: file browser, node editor, text editor, style editor; not part of `neuklear.h`, see [modules/README.md](modules/README.md) |
+| `modules` | finished parts for your own program: file browser, node editor, sequencer, curves, vector editor, text editor, style editor and others; not part of `neuklear.h`, see [modules/README.md](modules/README.md) |
 | `debug` | tests of `neuklear.h`, its input, focus, docking, styles and default font, of `neuklear_software.h` and of the modules; `graphics` compares the graphics card with the processor; `live.py` clicks through a program on a hidden Windows desktop |
 | `example` | example programs, see [example/README.md](example/README.md) |
 | `resource` | fonts and styles for the programs; a build takes only the files its program reads |
@@ -198,9 +198,14 @@ ordinary program:
 | Module | What it does |
 |---|---|
 | `file_browser` | choose a file to open or to save: places, disks, bookmarks, search, table or big symbols |
-| `node_editor` | boxes with your widgets, connected by links; zoom, scrolling, menu |
+| `node_editor` | boxes with your widgets, connected by links; zoom, scrolling, menu, map, colors to choose |
 | `text_editor` | a field for a long text with a choice of font and height |
 | `style_editor` | shows and changes the whole style while the program runs, keeps styles in files |
+| `color_row` | a color as four numbers with a sample, in one row |
+| `curve_editor` | values that change along an axis: points on curves in steps, straight or smooth |
+| `sequencer` | a timeline: rows with bars, a ruler, copying, curves inside of a row |
+| `vector_editor` | a pen for paths of Bezier curves: anchors, handles, undo, snapping |
+| `zoom_slider` | a scrollbar whose ends change how much is seen |
 
 ```c
 #define NK_FILE_BROWSER_IMPLEMENTATION /* in one .c file only */
@@ -459,7 +464,9 @@ nk_id_pop(ctx);
 ```
 
 Tab, arrows, Enter and Escape, or the cross and the buttons of a gamepad, control the
-interface without a mouse. `nk_focus_enable(ctx, nk_false)` turns that off.
+interface without a mouse; Ctrl+Tab or the shoulder buttons go to the next window, also
+to the tabs of a dock. `nk_focus_widget()` includes a widget of your own,
+`nk_focus_enable(ctx, nk_false)` turns all of it off.
 
 More programs, among them a file browser, are in
 [example/features](example/features/).

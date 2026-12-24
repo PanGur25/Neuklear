@@ -190,7 +190,10 @@ nkfb_browser_keys(struct nk_file_browser *b, const struct nk_context *ctx)
     const int row = b->tiles ? b->columns : 1;
     int to = b->selected;
     if (b->typing || b->naming || b->replacing) return;
-    if (nk_focus_is_shown(ctx)) return; /* the keys belong to the element with the frame */
+    if (nk_focus_is_shown(ctx)) { /* the other keys belong to the element with the frame */
+        if (nk_input_is_key_pressed(in, NK_KEY_BACKSPACE)) nkfb_browser_up(b);
+        return;
+    }
     if (nk_input_is_key_pressed(in, NK_KEY_ENTER)) nkfb_browser_open_selected(b);
     else if (nk_input_is_key_pressed(in, NK_KEY_BACKSPACE)) nkfb_browser_up(b);
     else {

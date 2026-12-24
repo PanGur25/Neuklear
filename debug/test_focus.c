@@ -484,6 +484,62 @@ test_scrolling(void)
     nk_free(ctx);
 }
 
+static void
+long_list(void)
+{
+    struct nk_list_view view;
+    char name[16];
+    int i;
+    if (nk_begin(ctx, "List", nk_rect(0, 0, 400, 300), 0)) {
+        nk_layout_row_dynamic(ctx, 25, 1);
+        nk_button_label(ctx, "Above");
+        note("above");
+        nk_layout_row_dynamic(ctx, 150, 1);
+        if (nk_list_view_begin(ctx, &view, "Rows", 0, 25, 100)) {
+            nk_layout_row_dynamic(ctx, 25, 1);
+            for (i = view.begin; i < view.end; ++i) {
+                sprintf(name, "row %d", i);
+                nk_button_label(ctx, name);
+                note(name);
+            }
+            nk_list_view_end(&view);
+        }
+        nk_layout_row_dynamic(ctx, 25, 1);
+        nk_button_label(ctx, "Below");
+        note("below");
+    }
+    nk_end(ctx);
+}
+
+/* Only the visible rows are built, nevertheless none may be passed over. */
+static void
+test_list(void)
+{
+    char name[16];
+    int i;
+    printf("list\n");
+    start(long_list);
+    press(NK_KEY_TAB, nk_false);
+    for (i = 0; i < 100; ++i) {
+        press(NK_KEY_DOWN, nk_false);
+        frame();
+        sprintf(name, "row %d", i);
+        EXPECT(name);
+    }
+    press(NK_KEY_DOWN, nk_false);
+    EXPECT("below");
+    press(NK_KEY_UP, nk_false);
+    for (i = 98; i >= 0; --i) {
+        press(NK_KEY_UP, nk_false);
+        frame();
+        sprintf(name, "row %d", i);
+        EXPECT(name);
+    }
+    press(NK_KEY_UP, nk_false);
+    EXPECT("above");
+    nk_free(ctx);
+}
+
 /* ------------------------------------------------- windows and hotkeys */
 
 static int saved_in[3];
@@ -571,6 +627,208 @@ test_hotkeys(void)
     CHECK(saved_in[1] == 21);
     press_scan(NK_SCAN_S, nk_true);
     CHECK(saved_in[1] == 22);
+    nk_free(ctx);
+}
+
+/* ----------------------------------------------------------------- title */
+
+static nk_flags titled_flags;
+static nk_bool popup_open;
+
+static nk_bool
+is_there(const char *name)
+{
+    const struct nk_window *win;
+    for (win = ctx->begin; win; win = win->next)
+        if (!strcmp(win->name_string, name)) return nk_true;
+    return nk_false;
+}
+
+static void
+titled_windows(void)
+{
+    const nk_flags both = NK_WINDOW_TITLE|NK_WINDOW_CLOSABLE|NK_WINDOW_MINIMIZABLE;
+    int i;
+    if (nk_begin(ctx, "Titled", nk_rect(0, 0, 300, 200), both|titled_flags)) {
+        nk_layout_row_dynamic(ctx, 25, 1);
+        for (i = 0; i < 12; ++i) {
+            char name[16];
+            sprintf(name, "row %d", i);
+            if (nk_button_label(ctx, name)) popup_open = nk_true;
+            note(name);
+        }
+        if (popup_open) {
+            if (nk_popup_begin(ctx, NK_POPUP_STATIC, "Popup", NK_WINDOW_TITLE|
+                NK_WINDOW_CLOSABLE, nk_rect(20, 20, 200, 100))) {
+                nk_layout_row_dynamic(ctx, 25, 1);
+                nk_button_label(ctx, "Inside");
+                note("inside");
+                nk_popup_end(ctx);
+            } else popup_open = nk_false;
+        }
+    }
+    nk_end(ctx);
+    if (nk_begin(ctx, "Other", nk_rect(400, 0, 100, 100), 0)) {
+        nk_layout_row_dynamic(ctx, 25, 1);
+        nk_button_label(ctx, "Other");
+        note("other window");
+    }
+    nk_end(ctx);
+}
+
+static void
+test_title(void)
+{
+    const struct nk_window *other;
+    int i;
+    printf("title\n");
+    titled_flags = 0;
+    start(titled_windows);
+    nk_window_set_focus(ctx, "Titled");
+    frame();
+    press(NK_KEY_TAB, nk_false);
+    EXPECT("row 0"); /* not a button of the title */
+    press(NK_KEY_UP, nk_false);
+    EXPECT("");
+    press(NK_KEY_ENTER, nk_false);
+    CHECK(nk_window_is_collapsed(ctx, "Titled"));
+    for (i = 0; i < 5; ++i) frame();
+    press(NK_KEY_ENTER, nk_false); /* the button is still there */
+    CHECK(!nk_window_is_collapsed(ctx, "Titled"));
+    press(NK_KEY_DOWN, nk_false);
+    EXPECT("row 0");
+
+    /* what lies above is scrolled into view before the title has its turn */
+    for (i = 0; i < 11; ++i) press(NK_KEY_DOWN, nk_false);
+    EXPECT("row 11");
+    for (i = 0; i < 11; ++i) press(NK_KEY_UP, nk_false);
+    EXPECT("row 0");
+
+    /* the popup is closed with its own button */
+    press(NK_KEY_ENTER, nk_false);
+    CHECK(popup_open);
+    EXPECT("inside");
+    press(NK_KEY_TAB, nk_false);
+    EXPECT("");
+    press(NK_KEY_ENTER, nk_false);
+    CHECK(!popup_open && is_there("Titled"));
+    EXPECT("row 0");
+
+    press(NK_KEY_TAB, nk_true); /* backwards: closing comes last */
+    press(NK_KEY_ENTER, nk_false);
+    CHECK(nk_window_is_hidden(ctx, "Titled"));
+    CHECK(is_there("Other"));
+    press(NK_KEY_TAB, nk_false);
+    EXPECT("other window");
+    nk_free(ctx);
+
+    /* in the background it is active without being the last one */
+    titled_flags = NK_WINDOW_BACKGROUND;
+    start(titled_windows);
+    press_pad(NK_PAD_RIGHT_SHOULDER); /* the next window */
+    CHECK(ctx->active == nk_window_find(ctx, "Titled"));
+    other = nk_window_find(ctx, "Other");
+    CHECK(ctx->end == other);
+    press(NK_KEY_TAB, nk_true);
+    press(NK_KEY_ENTER, nk_false);
+    CHECK(is_there("Titled") && nk_window_is_hidden(ctx, "Titled"));
+    CHECK(nk_window_find(ctx, "Other") == other); /* not a new one */
+    press(NK_KEY_TAB, nk_false);
+    EXPECT("other window");
+    nk_free(ctx);
+}
+
+/* ----------------------------------------------------- color, own widgets */
+
+static struct nk_colorf color;
+static enum nk_color_format color_format;
+static int own_presses;
+
+static void
+color_and_own(void)
+{
+    struct nk_rect bounds;
+    enum nk_widget_layout_states state;
+    if (nk_begin(ctx, "Color", nk_rect(0, 0, 300, 400), 0)) {
+        nk_layout_row_dynamic(ctx, 25, 1);
+        nk_button_label(ctx, "Before");
+        note("before");
+        nk_layout_row_dynamic(ctx, 150, 1);
+        nk_color_pick(ctx, &color, color_format);
+        note("color");
+        nk_layout_row_dynamic(ctx, 25, 1);
+        state = nk_widget(&bounds, ctx);
+        own_presses += nk_focus_widget(ctx, "Own", bounds, state);
+        note("own");
+    }
+    nk_end(ctx);
+}
+
+static nk_bool
+is_close(float a, float b)
+{
+    return NK_ABS(a - b) < 0.005f;
+}
+
+static void
+test_color(void)
+{
+    float hsva[4], before[4];
+    int i;
+    printf("color\n");
+    color.r = 0.8f; color.g = 0.4f; color.b = 0.4f; color.a = 0.5f;
+    color_format = NK_RGBA;
+    start(color_and_own);
+    press(NK_KEY_TAB, nk_false);
+    press(NK_KEY_DOWN, nk_false);
+    EXPECT("color");
+    nk_colorf_hsva_fv(before, color);
+    press(NK_KEY_ENTER, nk_false);
+    press(NK_KEY_RIGHT, nk_false);
+    press(NK_KEY_RIGHT, nk_false);
+    press(NK_KEY_UP, nk_false);
+    EXPECT("color");
+    nk_colorf_hsva_fv(hsva, color);
+    CHECK(is_close(hsva[1], before[1] + 0.04f) && is_close(hsva[2], before[2] + 0.02f));
+    CHECK(is_close(color.a, 0.5f));
+    for (i = 0; i < 60; ++i) press(NK_KEY_DOWN, nk_false); /* black ... */
+    CHECK(color.r < 0.01f && color.g < 0.01f);
+    for (i = 0; i < 60; ++i) press(NK_KEY_UP, nk_false); /* ... and back */
+    nk_colorf_hsva_fv(hsva, color);
+    CHECK(is_close(hsva[1], before[1] + 0.04f) && is_close(hsva[2], 1));
+    press(NK_KEY_TEXT_RESET_MODE, nk_false); /* arrows move again */
+
+    press(NK_KEY_RIGHT, nk_false);
+    press(NK_KEY_ENTER, nk_false);
+    press(NK_KEY_DOWN, nk_false);
+    nk_colorf_hsva_fv(hsva, color);
+    CHECK(is_close(hsva[0], 0.02f) && is_close(hsva[1], before[1] + 0.04f));
+    press(NK_KEY_ENTER, nk_false);
+    press(NK_KEY_RIGHT, nk_false);
+    press(NK_KEY_ENTER, nk_false);
+    press(NK_KEY_UP, nk_false);
+    CHECK(is_close(color.a, 0.52f));
+    EXPECT("color");
+    press(NK_KEY_TAB, nk_false); /* leaves it at once */
+    EXPECT("own");
+    press(NK_KEY_ENTER, nk_false);
+    CHECK(own_presses == 1);
+    press(NK_KEY_UP, nk_false);
+    press(NK_KEY_UP, nk_false);
+    EXPECT("before");
+    CHECK(is_close(color.a, 0.52f));
+
+    /* white has no hue, it is found again nevertheless */
+    color_format = NK_RGB;
+    color.r = color.g = color.b = 1;
+    press(NK_KEY_TAB, nk_false);
+    press(NK_KEY_TAB, nk_false);
+    press(NK_KEY_ENTER, nk_false);
+    for (i = 0; i < 10; ++i) press(NK_KEY_DOWN, nk_false);
+    nk_colorf_hsva_fv(hsva, color);
+    CHECK(NK_ABS(hsva[0] - 0.2f) < 0.02f && hsva[1] < 0.01f);
+    press(NK_KEY_TAB, nk_false); /* no alpha now */
+    EXPECT("own");
     nk_free(ctx);
 }
 
@@ -702,6 +960,42 @@ test_mouse(void)
     nk_free(ctx);
 }
 
+/* Tab to an element that is no field, then a number is dragged with the mouse: it
+ * was opened for typing instead. */
+static struct nk_rect number_place;
+static void
+button_and_number(void)
+{
+    if (nk_begin(ctx, "Two", nk_rect(0, 0, 300, 200), 0)) {
+        nk_layout_row_dynamic(ctx, 25, 1);
+        nk_button_label(ctx, "Button");
+        note("button");
+        number_place = nk_widget_bounds(ctx);
+        nk_property_int(ctx, "Number", 0, &number, 100, 5, 1);
+        note("number");
+    }
+    nk_end(ctx);
+}
+static void
+test_drag_after_tab(void)
+{
+    int step;
+    start(button_and_number);
+    number = 10;
+    press(NK_KEY_TAB, nk_false);
+    EXPECT("button");
+    for (step = 0; step < 5; ++step) { /* there, down, two steps to the right, up */
+        const int x = (int)number_place.x + 60 + (step < 2 ? 0 : step == 2 ? 10 : 20);
+        const int y = (int)(number_place.y + number_place.h / 2);
+        nk_input_begin(ctx);
+        nk_input_motion(ctx, x, y);
+        nk_input_button(ctx, NK_BUTTON_LEFT, x, y, step >= 1 && step <= 3);
+        nk_input_end(ctx);
+        frame();
+    }
+    CHECK(number == 30);
+}
+
 int main(void)
 {
     font.height = 13;
@@ -712,10 +1006,14 @@ int main(void)
     test_numbers();
     test_changing_numbers();
     test_scrolling();
+    test_list();
     test_hotkeys();
+    test_title();
+    test_color();
     test_gamepad();
     test_menus();
     test_mouse();
+    test_drag_after_tab();
     printf("%d checks, %d failed\n", checks, failures);
     return failures ? EXIT_FAILURE : EXIT_SUCCESS;
 }

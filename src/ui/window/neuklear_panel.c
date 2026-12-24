@@ -169,6 +169,9 @@ nk_panel_begin(struct nk_context *ctx, const char *title, enum nk_panel_type pan
     layout->at_x = layout->bounds.x;
     layout->max_x = 0;
     layout->header_height = 0;
+    layout->list.row_height = 0;
+    layout->list.scroll_by = 0;
+    layout->close_button = layout->minimize_button = nk_rect(0,0,0,0);
     layout->footer_height = 0;
     nk_layout_reset_min_row_height(ctx);
     layout->row.index = 0;
@@ -252,9 +255,11 @@ nk_panel_begin(struct nk_context *ctx, const char *title, enum nk_panel_type pan
                 header.x += button.w + style->window.header.spacing.x + style->window.header.padding.x;
             }
 
-            if (nk_do_button_symbol(&ws, &win->buffer, button,
+            layout->close_button = button;
+            if ((nk_do_button_symbol(&ws, &win->buffer, button,
                 style->window.header.close_symbol, NK_BUTTON_DEFAULT,
-                &style->window.header.close_button, in, style->font) && !(win->flags & NK_WINDOW_ROM))
+                &style->window.header.close_button, in, style->font) &&
+                !(win->flags & NK_WINDOW_ROM)) || win->focus.close)
             {
                 layout->flags |= NK_WINDOW_HIDDEN;
                 layout->flags &= (nk_flags)~NK_WINDOW_MINIMIZED;
@@ -275,13 +280,16 @@ nk_panel_begin(struct nk_context *ctx, const char *title, enum nk_panel_type pan
                 button.x = header.x;
                 header.x += button.w + style->window.header.spacing.x + style->window.header.padding.x;
             }
-            if (nk_do_button_symbol(&ws, &win->buffer, button, (layout->flags & NK_WINDOW_MINIMIZED)?
+            layout->minimize_button = button;
+            if ((nk_do_button_symbol(&ws, &win->buffer, button, (layout->flags & NK_WINDOW_MINIMIZED)?
                 style->window.header.maximize_symbol: style->window.header.minimize_symbol,
-                NK_BUTTON_DEFAULT, &style->window.header.minimize_button, in, style->font) && !(win->flags & NK_WINDOW_ROM))
+                NK_BUTTON_DEFAULT, &style->window.header.minimize_button, in, style->font) &&
+                !(win->flags & NK_WINDOW_ROM)) || win->focus.minimize)
                 layout->flags = (layout->flags & NK_WINDOW_MINIMIZED) ?
                     layout->flags & (nk_flags)~NK_WINDOW_MINIMIZED:
                     layout->flags | NK_WINDOW_MINIMIZED;
         }}
+        win->focus.close = win->focus.minimize = nk_false;
 
         {/* window header title */
         int text_len = nk_strlen(title);
@@ -327,6 +335,20 @@ nk_panel_begin(struct nk_context *ctx, const char *title, enum nk_panel_type pan
     nk_push_scissor(out, clip);
     layout->clip = clip;}
     return !(layout->flags & NK_WINDOW_HIDDEN) && !(layout->flags & NK_WINDOW_MINIMIZED);
+}
+/* The buttons in the header come last: Tab should not start with closing. What was
+ * pressed is done when the window begins again, as with the mouse. */
+NK_INTERN void
+nk_panel_focus_header(struct nk_context *ctx, struct nk_window *win)
+{
+    struct nk_panel *layout = win->layout;
+    if (layout->type == NK_PANEL_GROUP) return;
+    if (layout->minimize_button.w > 0)
+        win->focus.minimize = nk_focus_fixed_item(ctx,
+            nk_item_data(ctx, "#minimize", 9), layout->minimize_button, win->bounds);
+    if (layout->close_button.w > 0)
+        win->focus.close = nk_focus_fixed_item(ctx,
+            nk_item_data(ctx, "#close", 6), layout->close_button, win->bounds);
 }
 /* What is typed into or open: is it still there? */
 NK_INTERN void
@@ -606,6 +628,7 @@ nk_panel_end(struct nk_context *ctx)
             }
         }
     }
+    nk_panel_focus_header(ctx, window);
     nk_focus_end(ctx, window);
     if (!nk_panel_is_sub(layout->type)) {
         /* window is hidden so clear command buffer  */

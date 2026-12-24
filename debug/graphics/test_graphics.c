@@ -10,7 +10,8 @@
  * TEST_VULKAN for Vulkan too, its headers are needed then.
  *
  * It opens windows, so it is not a part of "make test". On Windows they are on a
- * desktop of their own that is never shown. With an argument, the start of a
+ * desktop of their own that is never shown. On Linux run it in an X server of its
+ * own with a window manager, for the mouse is moved. With an argument, the start of a
  * file name, the pictures are saved as NAME_*.ppm.
  */
 #ifdef _MSC_VER
@@ -402,6 +403,7 @@ test_resize(void)
     way->check();
 }
 
+#include "test_graphics_drag.h"
 #include "test_graphics_gl.h"
 #ifdef _WIN32
 #include "test_graphics_d3d.h"
@@ -436,6 +438,7 @@ test_way(void)
     test_font_change();
     test_many();
     test_resize();
+    test_drag();
     if (way->test_more) way->test_more();
     nk_system_close(window);
 }

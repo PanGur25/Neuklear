@@ -101,7 +101,8 @@ nkfb_draw_label(struct nk_context *ctx, struct nk_rect r, const char *text,
 struct nkfb_touch {
     int visible, usable, hover, held; /* not usable: a popup lies above */
     int pressed, twice; /* at the moment of the press */
-    int clicked; /* pressed and released on it */
+    int clicked; /* pressed and released on it, or chosen with a key */
+    int focused, entered; /* has the frame, was pressed with a key */
 };
 
 static struct nkfb_touch
@@ -120,15 +121,19 @@ nkfb_touch_rect(struct nk_context *ctx, struct nk_rect r)
     return t;
 }
 
-/* Takes the next place of the layout. */
+/* Takes the next place of the layout. With a name it can be used without a mouse. */
 static struct nkfb_touch
-nkfb_touch_next(struct nk_context *ctx, struct nk_rect *r)
+nkfb_touch_next(struct nk_context *ctx, struct nk_rect *r, const char *name)
 {
     struct nkfb_touch t;
     const enum nk_widget_layout_states state = nk_widget(r, ctx);
+    const int entered = name && nk_focus_widget(ctx, name, *r, state);
     memset(&t, 0, sizeof(t));
-    if (state == NK_WIDGET_VALID) return nkfb_touch_rect(ctx, *r);
+    if (state == NK_WIDGET_VALID) t = nkfb_touch_rect(ctx, *r);
     t.visible = state != NK_WIDGET_INVALID;
+    t.focused = name && nk_focus_is_shown(ctx) && nk_widget_has_focus(ctx);
+    t.entered = entered;
+    t.clicked |= entered;
     return t;
 }
 
@@ -145,7 +150,7 @@ nkfb_draw_button(struct nk_context *ctx, struct nk_rect place, int icon,
     struct nk_rect r;
     struct nkfb_touch t;
     nk_layout_space_push(ctx, place);
-    t = nkfb_touch_next(ctx, &r);
+    t = nkfb_touch_next(ctx, &r, look == NKFB_BUTTON_OFF ? 0 : text ? text : hint);
     if (!t.visible) return 0;
     if (look == NKFB_BUTTON_OFF) back = nkfb_look_card;
     else if (t.held) back = nkfb_look_accent;

@@ -35,7 +35,7 @@ nk_dock_arrange_all(struct nk_dock *dock, const struct nk_style *style)
 
 /* ----------------------------------------------------------------- windows */
 
-NK_INTERN float
+NK_LIB float
 nk_dock_title_height(const struct nk_style *style)
 {
     return style->font->height + 2 * style->window.header.padding.y +
@@ -88,6 +88,7 @@ nk_dock_set_layer(struct nk_context *ctx, struct nk_window *win,
     nk_flags layer, nk_bool raise)
 {
     const nk_flags bits = NK_DOCK_LAYER_AREA;
+    const nk_bool active = ctx->active == win;
     if ((win->flags & bits) == layer && !raise) return;
     nk_remove_window(ctx, win);
     /* only the last window may take input, now it is another one */
@@ -96,6 +97,7 @@ nk_dock_set_layer(struct nk_context *ctx, struct nk_window *win,
     win->flags = (win->flags & ~bits) | layer;
     nk_insert_window(ctx, win, (layer & NK_WINDOW_BACKGROUND) ?
         NK_INSERT_FRONT : NK_INSERT_BACK);
+    if (active) ctx->active = win;
 }
 /* Keeps a panel alive that is not shown: scroll position, open trees and the
  * like would otherwise be lost with every change of the tab. */
@@ -267,29 +269,30 @@ nk_dock_drag_start(struct nk_context *ctx, struct nk_dock *dock)
     nk_dock_take_mouse(ctx);
     dock->action = dock->held == NK_DOCK_NONE ? NK_DOCK_IDLE : NK_DOCK_MOVING;
 }
-NK_INTERN void
-nk_dock_move_splitter(struct nk_context *ctx, struct nk_dock *dock)
+/* Gives the first part this width or height, as far as there is room. */
+NK_LIB void
+nk_dock_set_split(struct nk_context *ctx, struct nk_dock *dock, int index, float first)
 {
-    struct nk_dock_node *node = &dock->nodes[dock->held];
+    struct nk_dock_node *node = &dock->nodes[index];
     const struct nk_dock_node *a = &dock->nodes[node->child[0]];
     const struct nk_dock_node *b = &dock->nodes[node->child[1]];
-    const struct nk_vec2 mouse = ctx->input.mouse.pos;
-    const float gap = ctx->style.dock.splitter_size;
-    float space, first;
-    if (!a->visible || !b->visible) return;
-    if (node->stacked) {
-        space = node->bounds.h - gap;
-        first = mouse.y - dock->grip.y - node->bounds.y;
-    } else {
-        space = node->bounds.w - gap;
-        first = mouse.x - dock->grip.x - node->bounds.x;
-    }
-    if (space < 1) return;
+    const float space = (node->stacked ? node->bounds.h : node->bounds.w) -
+        ctx->style.dock.splitter_size;
+    if (!a->visible || !b->visible || space < 1) return;
     first = nk_dock_divide(space, first / space,
         node->stacked ? a->min.y : a->min.x, node->stacked ? b->min.y : b->min.x);
     first = NK_CLAMP(0.0001f, first / space, 0.9999f);
     if (first != node->ratio) dock->changed = nk_true;
     node->ratio = first;
+}
+NK_INTERN void
+nk_dock_move_splitter(struct nk_context *ctx, struct nk_dock *dock)
+{
+    const struct nk_dock_node *node = &dock->nodes[dock->held];
+    const struct nk_vec2 mouse = ctx->input.mouse.pos;
+    nk_dock_set_split(ctx, dock, dock->held, node->stacked ?
+        mouse.y - dock->grip.y - node->bounds.y :
+        mouse.x - dock->grip.x - node->bounds.x);
 }
 NK_INTERN void
 nk_dock_input(struct nk_context *ctx, struct nk_dock *dock)
@@ -333,7 +336,7 @@ nk_dock_input(struct nk_context *ctx, struct nk_dock *dock)
 
     /* The wheel only works in the active window. nk_begin() cares for ordinary
      * windows except the last one. */
-    if (over && (!left->down || pressed) &&
+    if (over && (!left->down || pressed) && !nk_dock_mouse_rests(ctx) &&
         (over == ctx->end || (over->flags & NK_WINDOW_DOCKED))) {
         ctx->active = over;
         if (!nk_dock_has_popup(ctx, over)) over->flags &= ~(nk_flags)NK_WINDOW_ROM;
@@ -382,6 +385,7 @@ nk_dock_host_begin(struct nk_context *ctx, struct nk_dock *dock)
         nk_fill_rect(out, dock->area, 0, ctx->style.dock.background);
         nk_dock_draw_tree(ctx, dock, NK_DOCK_NONE, out);
         nk_dock_draw_strips(dock, &ctx->style, out);
+        nk_dock_focus_items(ctx, dock, NK_DOCK_NONE);
     }
     if (ctx->current) nk_end(ctx);
 }
@@ -407,6 +411,7 @@ nk_dock_float_begin(struct nk_context *ctx, struct nk_dock *dock, int index)
             !dock->mouse_down)
             edges = nk_dock_edges_at(dock, index, ctx->input.mouse.pos);
         if (edges) nk_style_set_cursor(ctx, nk_dock_edge_cursor(edges));
+        nk_dock_focus_items(ctx, dock, index);
     }
     if (!ctx->current) return;
     ctx->current->surface = nk_dock_surface(dock, index);
@@ -441,6 +446,8 @@ nk_dock_begin(struct nk_context *ctx, struct nk_dock *dock, const char *name,
     }
     nk_dock_arrange_all(dock, &ctx->style);
     nk_dock_input(ctx, dock);
+    if (ctx->focus.entered) nk_dock_focus_window(ctx, dock,
+        nk_dock_home_of(ctx, dock, ctx->active));
     nk_dock_arrange_all(dock, &ctx->style);
 
     nk_dock_host_begin(ctx, dock);
@@ -448,6 +455,7 @@ nk_dock_begin(struct nk_context *ctx, struct nk_dock *dock, const char *name,
         if (nk_dock_float_is_visible(dock, i)) nk_dock_float_begin(ctx, dock, i);
         stack = dock->floats[i].stack;
     }
+    nk_dock_fulfil(ctx, dock);
 }
 NK_API void
 nk_dock_end(struct nk_context *ctx, struct nk_dock *dock)
@@ -462,8 +470,10 @@ nk_dock_end(struct nk_context *ctx, struct nk_dock *dock)
     /* new windows in the background are put at the very back */
     host = nk_window_find(ctx, dock->name);
     if (host && ctx->begin != host) {
+        const nk_bool active = ctx->active == host;
         nk_remove_window(ctx, host);
         nk_insert_window(ctx, host, NK_INSERT_FRONT);
+        if (active) ctx->active = host;
     }
     nk_dock_order_floats(ctx, dock);
     if (dock->action == NK_DOCK_MOVING) nk_dock_draw_guides(ctx, dock);
@@ -548,6 +558,12 @@ nk_dock_panel_begin(struct nk_context *ctx, struct nk_dock *dock,
             win->flags &= ~(nk_flags)NK_WINDOW_ROM;
         win->bounds = bounds;
     }
+    /* somebody types there while the mouse lies elsewhere */
+    if (win && win == ctx->active && nk_dock_mouse_rests(ctx) &&
+        (win->edit.active || win->property.state)) blocked = nk_false;
+    /* closed to the mouse, but the keyboard may work there */
+    ctx->focus.anyway = blocked && !(flags & NK_WINDOW_NO_INPUT) &&
+        !(win && nk_dock_has_popup(ctx, win));
     if (blocked) flags |= NK_WINDOW_NOT_INTERACTIVE;
     if (index == dock->flyout) dock->raise = nk_false;
     if (home != NK_DOCK_NONE && dock->windows) {
@@ -558,6 +574,7 @@ nk_dock_panel_begin(struct nk_context *ctx, struct nk_dock *dock,
     }
     visible = nk_begin(ctx, name, bounds, flags);
     if (ctx->current) ctx->current->surface = nk_dock_surface(dock, home);
+    if (visible) nk_dock_enter_panel(ctx, dock);
     if (visible && index == dock->flyout) {
         const struct nk_vec2 pos = ctx->input.mouse.pos;
         struct nk_command_buffer *out = &ctx->current->buffer;
@@ -575,10 +592,15 @@ nk_dock_panel_begin(struct nk_context *ctx, struct nk_dock *dock,
 NK_API void
 nk_dock_panel_end(struct nk_context *ctx, struct nk_dock *dock)
 {
+    nk_bool unpin = nk_false;
     NK_ASSERT(ctx);
     NK_ASSERT(dock);
     if (!ctx || !dock) return;
+    if (ctx->current && ctx->current->layout && dock->current == dock->flyout)
+        unpin = nk_dock_flyout_pressed(ctx, dock);
     if (ctx->current) nk_end(ctx);
+    ctx->focus.anyway = nk_false;
+    if (unpin) nk_dock_toggle_pin(dock, dock->panels[dock->current].node);
     if (dock->in_window) ctx->display_bounds = dock->display;
     dock->in_window = nk_false;
     dock->current = NK_DOCK_NONE;

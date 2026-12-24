@@ -30,17 +30,19 @@ Priority (`!`) is not decided yet. The numbers are permanent.
 |---|---|---|
 | N-20 | | Drawing the interface straight into the game frame |
 | N-21 | | Own pictures instead of the standard look: buttons, frames, cursor, the game's font |
-| N-22 | | Control from the keyboard and gamepad without a mouse is ready and checked by tests. Still to do: try a real gamepad on Windows and Linux, everything on a real Mac; reach the colour picker, the tabs and splitters of a dock, the buttons in the header of a window and the tiles of the file browser |
+| N-22 | | Control from the keyboard and gamepad without a mouse is ready and checked by tests, also in the title of a window, the colour picker, a dock and the file browser. Still to do: try a real gamepad on Windows and Linux, everything on a real Mac |
 | N-23 | | Ready parts: inventory with dragging, dialogue, health bars, developer console |
 
 ## Common
 | No. | ! | Task |
 |---|---|---|
-| N-30 | | The common layer `src/system/neuklear_system.h` is ready and checked on Windows and Linux, also with OpenGL, Direct3D and Vulkan. Still to do: build and check the macOS part on a real Mac: the window, separate panel windows, accents and input methods (so far checked only against a stand-in for Cocoa) |
+| N-30 | | The common layer `src/system/neuklear_system.h` is ready and checked on Windows and Linux, also with OpenGL, Direct3D and Vulkan. Still to do: build and check the macOS part on a real Mac: the window, separate panel windows, dragging the border of a window, accents and input methods (so far checked only against a stand-in for Cocoa) |
 | N-31 | | Themes: 10 ready colour sets exist (`nk_style_set_theme`). Still to do: "like Windows" and a game one. Screen scale is N-52 |
 | N-33 | | Check on a real program: a working window with a table, a tree and fields |
 | N-34 | | Check on a real game: menu and inventory |
 | N-42 | | Wayland in `src/system/linux`: the window and the program are now mixed in `example/platforms/software/wayland/main.c`, there is no separate header |
+| N-78 | | Split `example/common/overview.c`: 1520 lines, nearly all in one function. Its sections go into `example/common/overview/` (`widgets.c`, `combo.c`, `chart.c`, `popup.c`, `layout.c`), the window and the menu stay. Programs still include `overview.c`, the demo looks the same |
+| N-79 | | `example/common/style_configurator.c`: 982 lines, the settings of all elements in one file. `modules/style_editor` changes the whole style too, so first compare them: if the module can do everything, the programs take it instead of this file; if not, split the file by elements |
 
 ## Closing the gap with Dear ImGui and Qt
 Compared on 2026-12-23: Dear ImGui 1.93.2 WIP (docking branch) and the Qt 6 documentation against our code.
@@ -89,3 +91,4 @@ We take only ideas, the implementation is our own. What was already planned is r
 | N-72 | | A "what is inside" window: elements, their numbers and bounds, drawing commands, memory. Point with the mouse to see what it is | ImGui |
 | N-73 | | Automatic interface tests: "press Save" by name, not by coordinates as now in `debug/live.py`. The numbers are ready | ImGui |
 | N-74 | | An explanation instead of silence: a forgotten `nk_end`, two elements with the same number | ImGui |
+| N-77 | | Crash window (bug trap): when a program crashes, a window explains it: what happened, where in the code (call stack), the version of the program and the system. Buttons "Copy", "Save report", "Restart", "Close". It has to work when the program itself is already broken, so it is a separate process drawn by the processor. Windows, Linux and macOS, our own implementation. The report is never sent by itself | own idea |

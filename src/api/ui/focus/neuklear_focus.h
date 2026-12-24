@@ -20,6 +20,11 @@
  * Shift+F10            | left button       | the menu of the right mouse button
  * Ctrl+Tab             | shoulders         | another window
  *
+ * The buttons in the title of a window come after everything else in it. A color picker
+ * has three parts: Enter on one of them lets the arrows change it, Enter or Escape ends
+ * that. The tabs, pins and borders of a dock are a window of their own for Ctrl+Tab;
+ * Enter shows a tab, once more goes into the panel.
+ *
  * Space needs \ref nk_input_scan. The menu opens at the element if its area includes
  * the element.
  */
@@ -31,6 +36,47 @@ NK_API nk_bool nk_focus_is_shown(const struct nk_context*);
 
 /** \brief Whether the element that was built last has the focus */
 NK_API nk_bool nk_widget_has_focus(const struct nk_context*);
+
+/**
+ * \brief Makes a widget of your own usable without a mouse
+ *
+ * \details
+ * Call it in every frame, also if the widget is scrolled away.
+ *
+ * ```c
+ * struct nk_rect bounds;
+ * const enum nk_widget_layout_states state = nk_widget(&bounds, ctx);
+ * nk_bool pressed = nk_focus_widget(ctx, "Tile", bounds, state);
+ * if (!state) return;
+ * ```
+ *
+ * \param[in] name    Makes its number, see \ref nk_id
+ * \param[in] bounds  Where the frame is drawn
+ * \param[in] state   What `nk_widget` has returned
+ *
+ * \returns whether it was pressed with Enter, Space or the gamepad
+ */
+NK_API nk_bool nk_focus_widget(struct nk_context*, const char *name, struct nk_rect bounds, enum nk_widget_layout_states state);
+
+/**
+ * \brief Lets the arrows change a widget of your own instead of leaving it
+ *
+ * \details
+ * Enter turns it on; Enter, Escape or Tab turn it off again. Call it right after
+ * \ref nk_focus_widget.
+ *
+ * ```c
+ * int x, y;
+ * nk_focus_adjust(ctx, nk_focus_widget(ctx, "Map", bounds, state), &x, &y);
+ * map_x += x; map_y += y;
+ * ```
+ *
+ * \param[in]  pressed  What `nk_focus_widget` has returned
+ * \param[out] x, y     One step to the right and down, -1, 0 or 1
+ *
+ * \returns whether it is on
+ */
+NK_API nk_bool nk_focus_adjust(struct nk_context*, nk_bool pressed, int *x, int *y);
 
 /**
  * \brief Gives the focus to an element of the current window

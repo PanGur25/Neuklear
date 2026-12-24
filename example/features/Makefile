@@ -1,5 +1,5 @@
 CFLAGS += -std=gnu99 -O2 -Wall -Wextra -Wno-unused-function -Wno-misleading-indentation -Wno-shift-negative-value
-PROGRAMS = file_browser extended canvas skinning
+PROGRAMS = file_browser editors extended canvas skinning
 
 ifeq ($(OS),Windows_NT)
 	EXE = .exe

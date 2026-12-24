@@ -36,6 +36,7 @@ struct nk_system {
     int width, height;             /* of the frame in pixels[] */
     int wanted_width, wanted_height; /* of the window */
     int closing;
+    int uses_pump; /* see neuklear_system_win32_pump.h */
     double frame_start;
 
     /* What each virtual key did when it went down. */
@@ -575,7 +576,7 @@ nkp_paint(struct nk_system *p, HWND window)
         nkp_show_pixels(dc, child->pane.pixels, child->width,
             child->height);
     } else if (p->renderer->call->uses_frame) {
-        /* while the border is dragged the frame has still the old size */
+        /* right after a new size the frame still has the old one */
         RECT rest = paint.rcPaint;
         rest.left = p->width;
         if (rest.left < rest.right)
@@ -588,6 +589,8 @@ nkp_paint(struct nk_system *p, HWND window)
     }
     EndPaint(window, &paint);
 }
+
+#include "neuklear_system_win32_pump.h"
 
 static LRESULT CALLBACK
 nkp_window_proc(HWND window, UINT message, WPARAM w, LPARAM l)
@@ -605,6 +608,20 @@ nkp_window_proc(HWND window, UINT message, WPARAM w, LPARAM l)
             p->wanted_width = LOWORD(l);
             p->wanted_height = HIWORD(l);
         }
+        return 0;
+    case WM_WINDOWPOSCHANGED: { /* sends WM_SIZE */
+        const LRESULT result = DefWindowProcW(window, message, w, l);
+        nkp_pump_yield();
+        return result;
+    }
+    case WM_NCLBUTTONDOWN:
+    case WM_NCRBUTTONDOWN:
+    case WM_NCRBUTTONUP:
+    case WM_SYSCOMMAND:
+        return nkp_pump_long_call(window, message, w, l);
+    case WM_TIMER:
+        if (w != NKP_PUMP_TIMER) break;
+        nkp_pump_yield();
         return 0;
     case WM_ERASEBKGND:
         return 1; /* each frame covers the whole window */
@@ -865,6 +882,7 @@ NK_API void
 nk_system_close(struct nk_system *p)
 {
     if (!p) return;
+    nkp_pump_close(p);
     while (p->children.first) nkp_close_child(p, &p->children.first);
     if (p->renderer) p->renderer->call->close(p->renderer);
     if (p->window) {
@@ -902,7 +920,6 @@ NK_API int
 nk_system_begin_frame(struct nk_system *p)
 {
     struct nk_context *ctx = &p->gui->ctx;
-    MSG message;
     POINT corner = {0, 0};
     int go_on;
 
@@ -910,17 +927,7 @@ nk_system_begin_frame(struct nk_system *p)
      * loop below also delivers messages of the others, at any time. */
     nkp_start_frame(ctx, &p->frame_start);
     if (!p->input_open) nk_input_begin(ctx); /* the last frame was not ended */
-    /* Neuklear accepts only NK_INPUT_MAX bytes of text per frame. The rest
-     * stays in the queue for the next one. */
-    while (ctx->input.keyboard.text_len + NK_UTF_SIZE < NK_INPUT_MAX &&
-        PeekMessageW(&message, 0, 0, 0, PM_REMOVE)) {
-        if (message.message == WM_QUIT) {
-            p->closing = 1;
-            break;
-        }
-        TranslateMessage(&message);
-        DispatchMessageW(&message);
-    }
+    nkp_pump_messages(p);
     nkp_grabbed_motion(p);
     nkp_pad_read(&p->pad, ctx, GetFocus() != 0);
     nk_input_end(ctx);

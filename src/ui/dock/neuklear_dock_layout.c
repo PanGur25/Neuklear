@@ -316,6 +316,8 @@ nk_dock_replace_layout(struct nk_dock *dock, const char *text, nk_size len)
     dock->stack = fresh.stack;
     /* these all named something in the old layout */
     dock->current = dock->held = dock->target = dock->flyout = NK_DOCK_NONE;
+    dock->enter = NK_DOCK_NONE;
+    dock->wish = NK_DOCK_WISH_NONE;
     dock->action = NK_DOCK_IDLE;
     dock->has_target = nk_false;
     return nk_true;

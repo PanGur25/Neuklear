@@ -4,6 +4,9 @@
  * disturbs the user nor the mouse and keyboard of the user the test.
  *
  *     if (!is_hidden()) return run_hidden();
+ *
+ * The pointer itself exists only once. Never send WM_SYSCOMMAND with SC_SIZE or
+ * SC_MOVE: Windows then moves the real pointer and locks it in, from here too.
  */
 static int
 is_hidden(void)

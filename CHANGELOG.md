@@ -4,6 +4,62 @@ All notable changes of Neuklear. The form follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), the version numbers follow
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+## [5.3.0] - 2026-12-24
+
+### Added
+
+- **Everything can be reached without a mouse now:**
+  - the buttons that close and minimize a window or popup. They come after everything
+    else in the window; a minimized one can be opened again the same way;
+  - the color picker. It has three parts; Enter on one of them lets the arrows change
+    the color, Enter or Escape ends that;
+  - the tabs, pins and borders of a dock. They are a window of their own for Ctrl+Tab.
+    Enter shows a tab, once more goes into the panel; a hidden panel slides out and
+    goes back with Escape; a border is moved with the arrows after Enter;
+  - the file browser: buttons, places, headings, rows and tiles. Delete removes a
+    bookmark, Backspace goes to the folder around.
+- `nk_focus_widget()`: makes a widget of your own usable without a mouse.
+  `nk_focus_adjust()`: after Enter the arrows change its value.
+- **New modules**, each in a folder of its own; `example/features/editors.c` opens a
+  window for every one:
+  - `sequencer`: a timeline with bars that are moved and resized, a ruler, copying, and
+    curves inside of a row;
+  - `curve_editor`: curves with points, in steps, straight or smooth;
+  - `vector_editor`: a pen for paths of Bezier curves, with handles, undo and snapping;
+  - `zoom_slider`: a scrollbar whose ends change how much is seen;
+  - `color_row`: a color as four numbers with a sample, in one row.
+- Node editor: colors and sizes in `style` with a panel to change them
+  (`nk_node_editor_settings.h`), a map of all nodes, `nk_node_editor_fit()`, several
+  nodes chosen with a box or with Shift and moved together, names and colors of the
+  inputs and outputs, straight links, a zoom that glides.
+
+### Changed
+
+- Ctrl+Tab goes through the windows from top to bottom and from left to right. Before,
+  the order changed with every step and some windows never had a turn.
+- A number in a property is shown without zeros at its end: `0.5`, not `0.50`.
+- Node editor: nodes stop at multiples of 5 pixels, `style.snap = 0` turns that off.
+
+### Fixed
+
+- The arrows reach every row of `nk_list_view_begin()`, also those that are not built
+  because they are not visible. Before, the list could not be scrolled up this way.
+- All windows lost their state when an active window in the background was closed while
+  others lay above it.
+- **Frames are drawn while the border of a window is dragged.** On Windows the program
+  stood still until then and the new part of the window was black, with every renderer;
+  the same for an open window menu. Linux was right already. On macOS the border is now
+  moved by the window layer itself; that is only tried against a stand-in for Cocoa.
+- Properties cut numbers off instead of rounding them: 0.75 was shown as 0.74, and a
+  click into the field stored that. Half of all numbers with two digits were wrong.
+- A property with a number larger than 2147483647 could hang the program.
+- A number that was dragged with the mouse opened for typing instead, if Tab had led to
+  a button or another element that is no field before.
+- Node editor: the view goes with the mouse while the middle button is held, not against
+  it.
+
 ## [5.2.0] - 2026-12-23
 
 ### Added
@@ -164,6 +220,8 @@ The first number goes up because a program written for Nuklear needs changes, se
 
 See the [releases of Nuklear](https://github.com/Immediate-Mode-UI/Nuklear/releases).
 
-[5.2.0]: https://github.com/PanGur25/Neuklear/compare/95ed7a9...main
+[Unreleased]: https://github.com/PanGur25/Neuklear/compare/v5.3.0...main
+[5.3.0]: https://github.com/PanGur25/Neuklear/compare/v5.2.0...v5.3.0
+[5.2.0]: https://github.com/PanGur25/Neuklear/compare/95ed7a9...v5.2.0
 [5.1.0]: https://github.com/PanGur25/Neuklear/compare/v5.0.0...95ed7a9
 [5.0.0]: https://github.com/PanGur25/Neuklear/releases/tag/v5.0.0

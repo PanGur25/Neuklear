@@ -172,10 +172,12 @@ nk_clear(struct nk_context *ctx)
         if (((iter->flags & NK_WINDOW_HIDDEN) ||
             (iter->flags & NK_WINDOW_CLOSED)) &&
             iter == ctx->active) {
-            ctx->active = iter->prev;
-            ctx->end = iter->prev;
-            if (!ctx->end)
-                ctx->begin = 0;
+            if (iter == ctx->end) {
+                ctx->active = iter->prev;
+                ctx->end = iter->prev;
+                if (!ctx->end)
+                    ctx->begin = 0;
+            } else ctx->active = ctx->end; /* one of the background */
             if (ctx->active)
                 ctx->active->flags &= ~(unsigned)NK_WINDOW_ROM;
         }

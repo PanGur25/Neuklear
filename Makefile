@@ -53,6 +53,7 @@ test:
 	$(CC) -g -O1 -Wall -Wextra -Wno-unused-function -fsanitize=address,undefined debug/test_dock.c -o debug/bin/test_dock -lm
 	$(CC) -g -O1 -Wall -Wextra -Wno-unused-function -fsanitize=address,undefined debug/test_style.c -o debug/bin/test_style -lm
 	$(CC) -g -O1 -Wall -Wextra -Wno-unused-function -fsanitize=address,undefined debug/test_modules.c -o debug/bin/test_modules -lm
+	$(CC) -g -O1 -Wall -Wextra -Wno-unused-function -fsanitize=address,undefined debug/test_editors.c -o debug/bin/test_editors -lm
 	$(CC) -g -O1 -Wall -Wextra -Wno-unused-function -fsanitize=address,undefined debug/test_font.c -o debug/bin/test_font -lm
 	$(CC) -g -O1 -Wall -Wextra -Wno-unused-function -fsanitize=address,undefined -DNK_INCLUDE_CYRILLIC debug/test_font.c -o debug/bin/test_font_cyrillic -lm
 	debug/bin/test_values
@@ -66,6 +67,7 @@ test:
 	debug/bin/test_dock
 	debug/bin/test_style
 	debug/bin/test_modules
+	debug/bin/test_editors
 	debug/bin/test_font
 	debug/bin/test_font_cyrillic
 

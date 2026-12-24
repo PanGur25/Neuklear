@@ -27,7 +27,7 @@
  * popup, because it opens popups itself.
  *
  * Keys, when no field is in use: arrows choose, Enter opens, Backspace goes to the
- * folder around.
+ * folder around. Tab leads to everything else; on a bookmark Delete removes it.
  *
  * Of neuklear_system.h only the functions for files are used. A program with a
  * window layer of its own can include that header without its implementation and

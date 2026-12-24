@@ -27,7 +27,11 @@
  * Drag from a connector on the right to one on the left to link two nodes. An
  * input holds one link: drag it away to take it off or to put it on another
  * input. The wheel zooms, the middle button moves the view, the right one opens
- * the menu.
+ * the menu. A node is moved by its title. Shift+click or a box choose several nodes,
+ * they are moved together. A click on the small map brings that place into the middle.
+ *
+ * Colors and measures are in "style"; nk_node_editor_settings.h shows them all in a
+ * window.
  */
 #ifndef NK_NODE_EDITOR_H_
 #define NK_NODE_EDITOR_H_
@@ -51,15 +55,43 @@ struct nk_node {
     int input_count, output_count;
     nk_handle userdata; /* for the program */
 
+    /* Arrays of the program with one element for each slot, or 0. */
+    const char *const *input_names, *const *output_names;
+    const struct nk_color *input_colors, *output_colors; /* a link has that of its output */
+    nk_bool chosen; /* one of several that are moved together */
+
     /* set by the editor */
     char name[32]; /* of the panel */
     struct nk_node *next, *prev;
+    struct nk_vec2 dragged_from;
 };
 
 /* From an output to an input; the slots are counted from 0, from the top. */
 struct nk_node_link {
     int from_id, from_slot;
     int to_id, to_slot;
+};
+
+/* How it looks and feels. Lengths are pixels at a zoom of 1. */
+struct nk_node_editor_style {
+    struct nk_color background, grid;
+    struct nk_color selected_node_border, node_border;
+    struct nk_color selection, selection_border; /* the box that chooses nodes */
+    struct nk_color slot;          /* for nodes without colors of their own */
+    struct nk_color focus_border;  /* around everything while the window is active */
+
+    struct nk_rect minimap; /* left, top, right, bottom as parts of the space, 0 to 1 */
+    float line_thickness, grid_size, rounding;
+    float zoom_ratio;       /* how much one step of the wheel changes */
+    float zoom_lerp_factor; /* the part of the way in each frame, 1: at once */
+    float selected_border_thickness, border_thickness;
+    float slot_radius, slot_hover_factor;
+    float zoom_min, zoom_max;
+    float snap;             /* nodes stop at multiples of it, 0: anywhere */
+    nk_bool straight_links;
+    nk_bool allow_box;      /* several nodes can be chosen with a box */
+    nk_bool show_minimap;
+    nk_bool names_on_hover; /* names of slots only under the mouse */
 };
 
 struct nk_node_editor {
@@ -72,6 +104,7 @@ struct nk_node_editor {
     nk_bool show_grid;
     struct nk_vec2 scrolling; /* what lies in the upper left corner */
     float zoom;
+    struct nk_node_editor_style style;
 
     /* only for the editor */
     struct nk_node nodes[NK_NODE_EDITOR_NODES]; /* id 0: a free place */
@@ -79,6 +112,12 @@ struct nk_node_editor {
     nk_bool linking; /* a link hangs on the mouse, it starts here: */
     int linking_id, linking_slot;
     struct nk_user_font font; /* the one of the program, zoomed */
+    int held; /* what the mouse does, see enum nkne_hold */
+    struct nk_vec2 held_at;
+    int held_id;
+    float shown_zoom, wanted_zoom;
+    struct nk_vec2 zoom_at;
+    nk_bool fit;
 };
 
 /* What the program does; each function may be 0. */
@@ -112,6 +151,9 @@ NK_API nk_bool nk_node_editor_link(struct nk_node_editor*, int from_id, int from
 /* Removes the link that ends at an input, if there is one. */
 NK_API void nk_node_editor_unlink(struct nk_node_editor*, int to_id, int to_slot);
 
+/* Moves and zooms the view so that all nodes are seen. */
+NK_API void nk_node_editor_fit(struct nk_node_editor*);
+
 /* Call it between nk_begin() and nk_end(). "program" may be 0. */
 NK_API void nk_node_editor_show(struct nk_context*, struct nk_node_editor*,
     const struct nk_node_program *program);
@@ -128,5 +170,8 @@ NK_API void nk_node_editor_show(struct nk_context*, struct nk_node_editor*,
 #include <stdio.h>
 #include <string.h>
 #include "nodes.c"
+#include "draw.c"
+#include "node.c"
+#include "minimap.c"
 #include "view.c"
 #endif

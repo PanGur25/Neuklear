@@ -64,10 +64,13 @@ static float text_width(nk_handle h, float height, const char *s, int len)
 }
 static int combo_in, chosen;
 static nk_bool own_windows;
+static nk_bool key_frame; /* the keys of this frame are there already */
+static int scene_presses;
 static void frame(float x, float y, nk_bool down)
 {
     int i, row;
-    nk_input_begin(&ctx);
+    if (!key_frame) nk_input_begin(&ctx);
+    key_frame = nk_false;
     nk_input_motion(&ctx, (int)x, (int)y);
     if (ctx.input.mouse.buttons[NK_BUTTON_LEFT].down != down)
         nk_input_button(&ctx, NK_BUTTON_LEFT, (int)x, (int)y, down);
@@ -87,6 +90,7 @@ static void frame(float x, float y, nk_bool down)
             nk_layout_row_dynamic(&ctx, 30, 1);
             button[i] = nk_widget_bounds(&ctx);
             pressed_button[i] = nk_button_label(&ctx, "Button");
+            if (i == SCENE) scene_presses += pressed_button[i];
             if (i == combo_in && nk_combo_begin_label(&ctx, "Choice", nk_vec2(150, 400))) {
                 nk_layout_row_dynamic(&ctx, 25, 1);
                 for (row = 0; row < 4; ++row)
@@ -811,6 +815,129 @@ static void test_input(void)
     check_tree();
     close_stage();
 }
+/* Keyboard only: the mouse lies still in a corner. */
+static void key(enum nk_keys k, nk_bool ctrl)
+{
+    int i;
+    for (i = 0; i < 3; ++i) {
+        nk_input_begin(&ctx);
+        if (ctrl) nk_input_key(&ctx, NK_KEY_CTRL, i == 0);
+        nk_input_key(&ctx, k, i == 0);
+        key_frame = nk_true;
+        step(ctx.input.mouse.pos.x, ctx.input.mouse.pos.y, nk_false);
+    }
+}
+static nk_bool in_window(const char *name)
+{
+    return ctx.active && ctx.active == nk_window_find(&ctx, name);
+}
+static nk_bool go_to_window(const char *name)
+{
+    int i;
+    for (i = 0; i < 12 && !in_window(name); ++i) key(NK_KEY_TAB, nk_true);
+    return in_window(name);
+}
+/* Goes on with Tab until the frame is around this. */
+static nk_bool go_to(struct nk_rect r)
+{
+    int i;
+    for (i = 0; i < 30; ++i) {
+        if (same(ctx.active->focus.bounds, r) && ctx.active->focus.item.id) return nk_true;
+        key(NK_KEY_TAB, nk_false);
+    }
+    return nk_false;
+}
+static void test_keyboard(void)
+{
+    const char *const windows[] = {"Host", "Scene", "Files", "Console", "Colors"};
+    struct nk_dock_node *node;
+    float before;
+    int i, root;
+    open_stage();
+    rest(2);
+    for (i = 0; i < 5; ++i) CHECK(go_to_window(windows[i])); /* all have their turn */
+
+    /* a tab: once shows it, twice goes in */
+    CHECK(go_to_window("Host"));
+    CHECK(go_to(tab(OBJECTS)));
+    CHECK(shown[FILES] && !shown[OBJECTS]);
+    key(NK_KEY_ENTER, nk_false);
+    CHECK(shown[OBJECTS] && !shown[FILES] && in_window("Host"));
+    CHECK(nk_dock_has_changed(&dock));
+    key(NK_KEY_RIGHT, nk_false);
+    CHECK(same(ctx.active->focus.bounds, tab(FILES)));
+    key(NK_KEY_ENTER, nk_false);
+    CHECK(shown[FILES] && in_window("Host"));
+    key(NK_KEY_ENTER, nk_false);
+    CHECK(in_window("Files") && !pressed_button[FILES]);
+    key(NK_KEY_TAB, nk_false);
+    CHECK(same(ctx.active->focus.bounds, button[FILES]));
+
+    /* the border */
+    CHECK(go_to_window("Host"));
+    root = dock.root;
+    CHECK(go_to(dock.nodes[root].splitter));
+    before = dock.nodes[root].splitter.x;
+    key(NK_KEY_ENTER, nk_false);
+    for (i = 0; i < 3; ++i) key(NK_KEY_RIGHT, nk_false);
+    CHECK(NK_ABS(dock.nodes[root].splitter.x - before - 30) < 2);
+    for (i = 0; i < 200; ++i) key(NK_KEY_RIGHT, nk_false); /* there is an end */
+    CHECK(shown[SCENE] && button[SCENE].x + button[SCENE].w <= area_w);
+    for (i = 0; i < 200; ++i) key(NK_KEY_LEFT, nk_false);
+    CHECK(shown[FILES]);
+    key(NK_KEY_TEXT_RESET_MODE, nk_false);
+    before = dock.nodes[root].splitter.x;
+    key(NK_KEY_RIGHT, nk_false);
+    CHECK(NK_ABS(dock.nodes[root].splitter.x - before) < 1);
+
+    /* hides, slides out, goes back, stays again */
+    CHECK(go_to_window("Host"));
+    node = group(FILES);
+    CHECK(go_to(nk_dock_pin(nk_dock_bar(&ctx.style, node))));
+    key(NK_KEY_ENTER, nk_false);
+    CHECK(group(FILES)->hidden && !shown[FILES] && in_window("Host"));
+    CHECK(go_to(tab(FILES)));
+    key(NK_KEY_ENTER, nk_false);
+    rest(120);
+    CHECK(shown[FILES] && in_window("Files"));
+    CHECK(same(ctx.active->focus.bounds, button[FILES]));
+    key(NK_KEY_ENTER, nk_false);
+    rest(120);
+    CHECK(shown[FILES]);
+    key(NK_KEY_TEXT_RESET_MODE, nk_false);
+    rest(2);
+    CHECK(!shown[FILES] && in_window("Host"));
+    key(NK_KEY_ENTER, nk_false);
+    rest(120);
+    CHECK(shown[FILES] && in_window("Files"));
+    {   struct nk_rect title = ctx.active->bounds;
+        title.h = nk_dock_title_height(&ctx.style);
+        CHECK(go_to(nk_dock_pin(title)));
+    }
+    key(NK_KEY_ENTER, nk_false);
+    rest(2);
+    CHECK(!group(FILES)->hidden && shown[FILES]);
+
+    /* a floating window */
+    for (i = 0; i < 12; ++i) {
+        key(NK_KEY_TAB, nk_true);
+        if (ctx.active == nk_dock_float_window(&ctx, &dock, home(COLORS))) break;
+    }
+    CHECK(i < 12);
+    CHECK(go_to(tab(COLORS)));
+    key(NK_KEY_ENTER, nk_false);
+    CHECK(in_window("Colors"));
+
+    /* the mouse lies on the floating window, the keyboard works below it */
+    dock.floats[home(COLORS)].bounds = nk_rect(300, 60, 400, 300);
+    step(400, 120, nk_false);
+    CHECK(go_to_window("Scene"));
+    CHECK(go_to(button[SCENE]));
+    scene_presses = 0;
+    key(NK_KEY_ENTER, nk_false);
+    CHECK(in_window("Scene") && scene_presses == 1);
+    close_stage();
+}
 static void test_text(void)
 {
     static char text[4096], broken[4096];
@@ -981,6 +1108,7 @@ int main(void)
     run("tabs", test_tabs);
     run("auto-hide", test_hide);
     run("input", test_input);
+    run("keyboard", test_keyboard);
     run("text", test_text);
     run("memory", test_memory);
     run("random", test_random);

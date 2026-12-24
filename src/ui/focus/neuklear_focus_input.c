@@ -14,37 +14,57 @@
 NK_INTERN nk_bool
 nk_focus_can_enter(const struct nk_window *win)
 {
-    const nk_flags no = (nk_flags)NK_WINDOW_HIDDEN | NK_WINDOW_CLOSED |
-        NK_WINDOW_NO_INPUT | NK_WINDOW_MINIMIZED;
-    return !(win->flags & no) && win->bounds.w > 0;
+    const nk_flags no = (nk_flags)NK_WINDOW_HIDDEN | NK_WINDOW_CLOSED;
+    if (win->flags & no || win->bounds.w <= 0) return nk_false;
+    if (win->flags & NK_WINDOW_NO_INPUT && !win->focus.host) return nk_false;
+    /* only its button is left */
+    return !(win->flags & NK_WINDOW_MINIMIZED) || win->flags & NK_WINDOW_MINIMIZABLE;
 }
-/* The windows lie in a list, the active one is the last. */
+/* The order of windows for the keyboard: from top to bottom, then from left to right.
+ * Their order in the list changes with every choice, some would never have a turn. */
+NK_INTERN nk_bool
+nk_focus_is_before(const struct nk_window *a, const struct nk_window *b)
+{
+    if (a->bounds.y < b->bounds.y || a->bounds.y > b->bounds.y)
+        return a->bounds.y < b->bounds.y;
+    if (a->bounds.x < b->bounds.x || a->bounds.x > b->bounds.x)
+        return a->bounds.x < b->bounds.x;
+    if (a->focus.host != b->focus.host) return a->focus.host;
+    return a->name < b->name;
+}
+NK_INTERN struct nk_window*
+nk_focus_next_window(const struct nk_context *ctx, const struct nk_window *old, nk_bool back)
+{
+    struct nk_window *win, *next = 0, *around = 0;
+    for (win = ctx->begin; win; win = win->next) {
+        if (win == old || !nk_focus_can_enter(win)) continue;
+        if (!around || nk_focus_is_before(win, around) != back) around = win;
+        if (nk_focus_is_before(win, old) != back) continue;
+        if (!next || nk_focus_is_before(win, next) != back) next = win;
+    }
+    return next ? next : around;
+}
 NK_INTERN void
 nk_focus_change_window(struct nk_context *ctx, nk_bool back)
 {
+    /* the dock itself cares for the order of its windows */
+    const nk_flags stays = (nk_flags)NK_WINDOW_BACKGROUND | NK_WINDOW_DOCKED;
     struct nk_window *win, *old = ctx->active;
     if (!old || (old->popup.win && old->popup.active)) return;
-    if (back) {
-        for (win = ctx->end; win; win = win->prev)
-            if (win != old && nk_focus_can_enter(win)) break;
-    } else {
-        for (win = ctx->begin; win; win = win->next)
-            if (win != old && nk_focus_can_enter(win)) break;
-    }
+    win = nk_focus_next_window(ctx, old, back);
     if (!win) return;
-    if (back && !(old->flags & NK_WINDOW_BACKGROUND)) {
-        nk_remove_window(ctx, old);
-        nk_insert_window(ctx, old, NK_INSERT_FRONT);
-    }
-    old->flags |= NK_WINDOW_ROM;
-    if (!(win->flags & NK_WINDOW_BACKGROUND) && ctx->end != win) {
+    if (!(win->flags & stays) && ctx->end != win) {
         nk_remove_window(ctx, win);
         nk_insert_window(ctx, win, NK_INSERT_BACK);
     }
     win->flags &= ~(nk_flags)NK_WINDOW_ROM;
+    /* the last one and those of the background are never locked, for the mouse could
+     * not open them again; what was typed there has to end */
+    if (old->flags & stays || ctx->end == old)
+        old->edit.item.id = old->property.item.id = 0;
+    else old->flags |= NK_WINDOW_ROM;
     ctx->active = win;
-    if (old->flags & NK_WINDOW_BACKGROUND)
-        old->flags &= ~(nk_flags)NK_WINDOW_ROM; /* these are never locked */
+    ctx->focus.entered = nk_true;
 }
 NK_INTERN enum nk_focus_move
 nk_focus_pad_direction(const struct nk_input *in)
@@ -151,6 +171,10 @@ nk_focus_read_input(struct nk_context *ctx)
     }
     if (nk_input_is_pad_pressed(in, NK_PAD_EAST)) f->cancel = nk_true;
     if (nk_input_is_pad_pressed(in, NK_PAD_WEST) && f->shown) f->menu = nk_true;
+
+    if (!ctx->active) return;
+    if (f->move == NK_FOCUS_STAY && f->shown) f->move = ctx->active->focus.again;
+    ctx->active->focus.again = NK_FOCUS_STAY;
 }
 /* What nobody wanted is forgotten with the frame. */
 NK_LIB void
@@ -158,6 +182,7 @@ nk_focus_forget(struct nk_context *ctx)
 {
     struct nk_focus *f = &ctx->focus;
     f->move = NK_FOCUS_STAY;
-    f->press = f->cancel = f->menu = f->here = nk_false;
+    f->press = f->cancel = f->menu = f->here = f->entered = nk_false;
     f->searching = 0;
+    f->list_offset = 0;
 }

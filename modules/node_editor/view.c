@@ -1,173 +1,168 @@
-/* How the nodes look and what the mouse does with them. */
+/* What the mouse does with the view and the nodes, and everything together. */
+
+enum nkne_hold {NKNE_NOTHING, NKNE_NODE, NKNE_CONTENT, NKNE_BOX, NKNE_MAP};
 
 /* Changes the size of everything; the place under the mouse stays there. */
 static void
 nkne_zoom(struct nk_node_editor *editor, struct nk_vec2 mouse, float zoom)
 {
-    zoom = NK_CLAMP(0.25f, zoom, 3.0f);
-    if (zoom > 0.97f && zoom < 1.03f) zoom = 1; /* sharp letters again */
     editor->scrolling.x += mouse.x / editor->zoom - mouse.x / zoom;
     editor->scrolling.y += mouse.y / editor->zoom - mouse.y / zoom;
     editor->zoom = zoom;
 }
 
-/* Middle of a connector on the screen. "node" is the node on the screen. */
-static struct nk_vec2
-nkne_connector(struct nk_rect node, int slot, int count, nk_bool output)
+/* The wheel sets where the zoom should go, every frame brings it a part of the way. */
+static void
+nkne_follow_zoom(struct nk_node_editor *editor)
 {
-    return nk_vec2(output ? node.x + node.w : node.x,
-        node.y + node.h * (float)(slot + 1) / (float)(count + 1));
+    const float lerp = editor->style.zoom_lerp_factor;
+    float zoom;
+    if (editor->zoom != editor->shown_zoom) /* the program has set another one */
+        editor->wanted_zoom = editor->zoom;
+    if (editor->zoom != editor->wanted_zoom) {
+        zoom = editor->zoom + (editor->wanted_zoom - editor->zoom) *
+            (lerp > 0 && lerp < 1 ? lerp : 1);
+        if (NK_ABS(zoom - editor->wanted_zoom) < editor->wanted_zoom * 0.005f)
+            zoom = editor->wanted_zoom;
+        nkne_zoom(editor, editor->zoom_at, zoom);
+    }
+    editor->shown_zoom = editor->zoom;
 }
 
-/* Draws a connector and returns the place where the mouse can take it. */
+static void
+nkne_wheel(struct nk_node_editor *editor, struct nk_vec2 mouse, float steps)
+{
+    const struct nk_node_editor_style *style = &editor->style;
+    float zoom = editor->wanted_zoom * (float)pow(1 + style->zoom_ratio, steps);
+    if (zoom > 0.97f && zoom < 1.03f) zoom = 1; /* sharp letters again */
+    editor->wanted_zoom = NK_CLAMP(style->zoom_min, zoom, style->zoom_max);
+    editor->zoom_at = mouse;
+}
+
+static void
+nkne_fit(struct nk_node_editor *editor, struct nk_rect space)
+{
+    const struct nk_rect all = nkne_everything(editor, 0);
+    const float edge = 40;
+    float zoom;
+    editor->fit = nk_false;
+    if (!editor->begin) return;
+    zoom = NK_MIN(space.w / (all.w + 2 * edge), space.h / (all.h + 2 * edge));
+    zoom = NK_CLAMP(editor->style.zoom_min, zoom, NK_MIN(editor->style.zoom_max, 1.0f));
+    editor->zoom = editor->shown_zoom = editor->wanted_zoom = zoom;
+    editor->scrolling.x = all.x + all.w / 2 - space.w / zoom / 2;
+    editor->scrolling.y = all.y + all.h / 2 - space.h / zoom / 2;
+}
+
+/* ------------------------------------------------------------- choosing nodes */
+
+static struct nk_node*
+nkne_node_at(struct nk_context *ctx, struct nk_node_editor *editor)
+{
+    struct nk_node *node;
+    for (node = editor->end; node; node = node->prev)
+        if (nk_input_is_mouse_hovering_rect(&ctx->input, nkne_on_screen(ctx, editor, node)))
+            return node;
+    return 0;
+}
+
+static void
+nkne_choose_only(struct nk_node_editor *editor, struct nk_node *chosen)
+{
+    struct nk_node *node;
+    for (node = editor->begin; node; node = node->next) node->chosen = node == chosen;
+    editor->selected = chosen;
+}
+
+/* The left button went down on a node or beside all of them. */
+static void
+nkne_press(struct nk_context *ctx, struct nk_node_editor *editor, struct nk_node *node)
+{
+    const nk_bool shift = nk_input_is_key_down(&ctx->input, NK_KEY_SHIFT);
+    const struct nk_style *style = &ctx->style;
+    struct nk_node *it;
+    float title;
+    editor->held_at = ctx->input.mouse.pos;
+    if (!node) {
+        if (!shift) nkne_choose_only(editor, 0);
+        editor->held = editor->style.allow_box ? NKNE_BOX : NKNE_NOTHING;
+        return;
+    }
+    if (shift && node->chosen) {
+        node->chosen = nk_false;
+        if (editor->selected == node) editor->selected = 0;
+        return;
+    }
+    if (!shift && !node->chosen) nkne_choose_only(editor, node);
+    node->chosen = nk_true;
+    editor->selected = node;
+    title = (style->font->height + 2 * (style->window.header.padding.y +
+        style->window.header.label_padding.y)) * editor->zoom;
+    editor->held = ctx->input.mouse.pos.y <
+        nkne_on_screen(ctx, editor, node).y + title ? NKNE_NODE : NKNE_CONTENT;
+    editor->held_id = node->id;
+    for (it = editor->begin; it; it = it->next)
+        it->dragged_from = nk_vec2(it->bounds.x, it->bounds.y);
+}
+
+/* All chosen nodes keep their distance, the one under the mouse stops at the grid. */
+static void
+nkne_drag(struct nk_node_editor *editor, struct nk_vec2 mouse)
+{
+    const struct nk_node *held = nk_node_editor_find(editor, editor->held_id);
+    const float snap = editor->style.snap;
+    struct nk_vec2 by = nk_vec2((mouse.x - editor->held_at.x) / editor->zoom,
+        (mouse.y - editor->held_at.y) / editor->zoom);
+    struct nk_node *it;
+    if (!held || (by.x == 0 && by.y == 0)) return;
+    if (snap > 0) {
+        const struct nk_vec2 from = held->dragged_from;
+        by.x = (float)floor((from.x + by.x) / snap + 0.5f) * snap - from.x;
+        by.y = (float)floor((from.y + by.y) / snap + 0.5f) * snap - from.y;
+    }
+    for (it = editor->begin; it; it = it->next) if (it->chosen) {
+        it->bounds.x = it->dragged_from.x + by.x;
+        it->bounds.y = it->dragged_from.y + by.y;
+    }
+}
+
 static struct nk_rect
-nkne_draw_connector(struct nk_command_buffer *canvas, struct nk_vec2 at,
-    float zoom, nk_bool linked)
+nkne_box(const struct nk_node_editor *editor, struct nk_vec2 mouse)
 {
-    const float r = 4 * zoom, reach = NK_MAX(2 * r, 8.0f);
-    nk_fill_circle(canvas, nk_rect(at.x - r, at.y - r, 2 * r, 2 * r),
-        linked ? nk_rgb(170, 170, 170) : nk_rgb(100, 100, 100));
-    return nk_rect(at.x - reach, at.y - reach, 2 * reach, 2 * reach);
+    const struct nk_vec2 from = editor->held_at;
+    return nk_rect(NK_MIN(from.x, mouse.x), NK_MIN(from.y, mouse.y),
+        NK_ABS(from.x - mouse.x), NK_ABS(from.y - mouse.y));
 }
 
 static void
-nkne_draw_link(struct nk_command_buffer *canvas, struct nk_vec2 from,
-    struct nk_vec2 to, float zoom)
+nkne_choose_box(struct nk_context *ctx, struct nk_node_editor *editor)
 {
-    nk_stroke_curve(canvas, from.x, from.y, from.x + 50 * zoom, from.y,
-        to.x - 50 * zoom, to.y, to.x, to.y, NK_MAX(1.5f * zoom, 1), nk_rgb(130, 130, 130));
+    const struct nk_rect box = nkne_box(editor, ctx->input.mouse.pos);
+    struct nk_node *it;
+    if (box.w < 3 && box.h < 3) return; /* only a click */
+    for (it = editor->begin; it; it = it->next) {
+        const struct nk_rect r = nkne_on_screen(ctx, editor, it);
+        if (r.x > box.x + box.w || r.x + r.w < box.x || r.y > box.y + box.h ||
+            r.y + r.h < box.y) continue;
+        it->chosen = nk_true;
+        editor->selected = it;
+    }
 }
 
-/* What is drawn after this call looks larger or smaller: style, font and row height
- * follow the zoom. The program has to put its style back. */
+/* What is held goes on, also outside of the window. */
 static void
-nkne_begin_zoom(struct nk_context *ctx, struct nk_node_editor *editor)
-{
-    if (editor->zoom == 1) return;
-    editor->font = *ctx->style.font;
-    editor->font.height *= editor->zoom;
-    nk_style_scale(&ctx->style, editor->zoom);
-    ctx->style.font = &editor->font;
-}
-
-static void
-nkne_grid(struct nk_command_buffer *canvas, struct nk_rect space,
-    const struct nk_node_editor *editor)
-{
-    const struct nk_color color = nk_rgb(50, 50, 50);
-    float x, y, size = 32.0f * editor->zoom;
-    float left, top;
-    while (size < 16) size *= 4; /* not a grey area */
-    left = (float)fmod(editor->scrolling.x * editor->zoom, size);
-    top = (float)fmod(editor->scrolling.y * editor->zoom, size);
-    for (x = left > 0 ? size - left : -left; x < space.w; x += size)
-        nk_stroke_line(canvas, space.x + x, space.y, space.x + x, space.y + space.h, 1.0f, color);
-    for (y = top > 0 ? size - top : -top; y < space.h; y += size)
-        nk_stroke_line(canvas, space.x, space.y + y, space.x + space.w, space.y + y, 1.0f, color);
-}
-
-/* One node with its connectors. Returns nk_true when it was clicked. */
-static nk_bool
-nkne_node(struct nk_context *ctx, struct nk_node_editor *editor,
-    struct nk_node *it, const struct nk_node_program *program, nk_bool usable)
+nkne_hold(struct nk_context *ctx, struct nk_node_editor *editor, struct nk_rect space,
+    struct nk_rect map)
 {
     const struct nk_input *in = &ctx->input;
-    struct nk_command_buffer *canvas = nk_window_get_canvas(ctx);
-    const float zoom = editor->zoom;
-    const struct nk_rect place = nk_rect((it->bounds.x - editor->scrolling.x) * zoom,
-        (it->bounds.y - editor->scrolling.y) * zoom, it->bounds.w * zoom, it->bounds.h * zoom);
-    struct nk_rect screen = nk_layout_space_rect_to_screen(ctx, place);
-    nk_bool clicked = nk_false;
-    int n;
-
-    nk_layout_space_push(ctx, place);
-    if (nk_group_begin_titled(ctx, it->name, it->title,
-        NK_WINDOW_MOVABLE|NK_WINDOW_NO_SCROLLBAR|NK_WINDOW_BORDER|NK_WINDOW_TITLE))
-    {
-        /* The panel holds the area for the content. Its upper left corner
-         * tells how far the node was dragged by its title in this frame. */
-        const struct nk_panel *panel = nk_window_get_panel(ctx);
-        const float side = ctx->style.window.group_padding.x + panel->border;
-        const float dx = panel->bounds.x - side - screen.x;
-        const float dy = panel->bounds.y - panel->header_height - panel->border - screen.y;
-        if (NK_ABS(dx) >= 0.5f || NK_ABS(dy) >= 0.5f) {
-            it->bounds.x += dx / zoom;
-            it->bounds.y += dy / zoom;
-            screen.x += dx;
-            screen.y += dy;
-        }
-        clicked = usable && nk_input_mouse_clicked(in, NK_BUTTON_LEFT, panel->bounds);
-        if (program && program->content)
-            program->content(ctx, it, zoom, program->userdata);
-        nk_group_end(ctx);
-    }
-
-    for (n = 0; n < it->output_count; ++n) {
-        const struct nk_vec2 at = nkne_connector(screen, n, it->output_count, nk_true);
-        const struct nk_rect grip = nkne_draw_connector(canvas, at, zoom, nk_false);
-        if (usable && !editor->linking && nk_input_is_mouse_pressed(in, NK_BUTTON_LEFT) &&
-            nk_input_is_mouse_hovering_rect(in, grip)) {
-            editor->linking = nk_true;
-            editor->linking_id = it->id;
-            editor->linking_slot = n;
-        }
-    }
-    for (n = 0; n < it->input_count; ++n) {
-        struct nk_node_link *link = nkne_find_link(editor, it->id, n);
-        const struct nk_vec2 at = nkne_connector(screen, n, it->input_count, nk_false);
-        const struct nk_rect grip = nkne_draw_connector(canvas, at, zoom, link != 0);
-        if (!usable || !nk_input_is_mouse_hovering_rect(in, grip)) continue;
-        if (!editor->linking && link && nk_input_is_mouse_pressed(in, NK_BUTTON_LEFT)) {
-            /* take the link off: its end hangs on the mouse now */
-            editor->linking = nk_true;
-            editor->linking_id = link->from_id;
-            editor->linking_slot = link->from_slot;
-            nk_node_editor_unlink(editor, it->id, n);
-        } else if (editor->linking && nk_input_is_mouse_released(in, NK_BUTTON_LEFT) &&
-            editor->linking_id != it->id) {
-            editor->linking = nk_false;
-            nk_node_editor_link(editor, editor->linking_id, editor->linking_slot,
-                it->id, n);
-        }
-    }
-    return clicked;
+    if (editor->held == NKNE_NODE) nkne_drag(editor, in->mouse.pos);
+    if (editor->held == NKNE_MAP) nkne_minimap_go(editor, space, map, in->mouse.pos);
+    if (nk_input_is_mouse_down(in, NK_BUTTON_LEFT)) return;
+    if (editor->held == NKNE_BOX) nkne_choose_box(ctx, editor);
+    editor->held = NKNE_NOTHING;
 }
 
-/* A node as it lies on the screen now. */
-static struct nk_rect
-nkne_on_screen(struct nk_context *ctx, const struct nk_node_editor *editor,
-    const struct nk_node *node)
-{
-    const float zoom = editor->zoom;
-    return nk_layout_space_rect_to_screen(ctx, nk_rect(
-        (node->bounds.x - editor->scrolling.x) * zoom,
-        (node->bounds.y - editor->scrolling.y) * zoom,
-        node->bounds.w * zoom, node->bounds.h * zoom));
-}
-
-static void
-nkne_links(struct nk_context *ctx, struct nk_node_editor *editor)
-{
-    struct nk_command_buffer *canvas = nk_window_get_canvas(ctx);
-    int n;
-    for (n = 0; n < editor->link_count; ++n) {
-        const struct nk_node_link *link = &editor->links[n];
-        const struct nk_node *from = nk_node_editor_find(editor, link->from_id);
-        const struct nk_node *to = nk_node_editor_find(editor, link->to_id);
-        nkne_draw_link(canvas,
-            nkne_connector(nkne_on_screen(ctx, editor, from),
-                link->from_slot, from->output_count, nk_true),
-            nkne_connector(nkne_on_screen(ctx, editor, to),
-                link->to_slot, to->input_count, nk_false), editor->zoom);
-    }
-    if (editor->linking) {
-        const struct nk_node *from = nk_node_editor_find(editor, editor->linking_id);
-        nkne_draw_link(canvas,
-            nkne_connector(nkne_on_screen(ctx, editor, from),
-                editor->linking_slot, from->output_count, nk_true),
-            ctx->input.mouse.pos, editor->zoom);
-    }
-}
+/* ---------------------------------------------------------------- everything */
 
 static void
 nkne_menu(struct nk_context *ctx, struct nk_node_editor *editor,
@@ -187,7 +182,26 @@ nkne_menu(struct nk_context *ctx, struct nk_node_editor *editor,
     sprintf(label, "Zoom %d%%", (int)(editor->zoom * 100 + 0.5f));
     if (nk_contextual_item_label(ctx, label, NK_TEXT_CENTERED))
         nkne_zoom(editor, nk_vec2(space.w / 2, space.h / 2), 1);
+    if (nk_contextual_item_label(ctx, "Fit all nodes", NK_TEXT_CENTERED))
+        nk_node_editor_fit(editor);
     nk_contextual_end(ctx);
+}
+
+static void
+nkne_nodes(struct nk_context *ctx, struct nk_node_editor *editor,
+    const struct nk_node_program *program, const struct nk_node *hovered, nk_bool usable)
+{
+    const struct nk_style before = ctx->style; /* the program gets its own look back */
+    struct nk_node *it;
+    nkne_begin_zoom(ctx, editor);
+    for (it = editor->begin; it; it = it->next) {
+        /* A widget that is held keeps the mouse, also beside its node. While a list
+         * of a node is open, "usable" is false and nobody is in its way. */
+        const nk_bool sees_mouse = !usable || (editor->held == NKNE_CONTENT ?
+            it->id == editor->held_id : !editor->held && it == hovered);
+        nkne_node(ctx, editor, it, program, usable && !editor->held, sees_mouse);
+    }
+    ctx->style = before;
 }
 
 NK_API void
@@ -199,54 +213,60 @@ nk_node_editor_show(struct nk_context *ctx, struct nk_node_editor *editor,
     nk_layout_space_begin(ctx, NK_STATIC, total_space.h,
         NK_MAX(editor->node_count, 1));
     {
+        struct nk_command_buffer *canvas = nk_window_get_canvas(ctx);
         const struct nk_rect space = nk_layout_space_bounds(ctx);
         /* where the nodes are counted from */
         const struct nk_vec2 origin = nk_layout_space_to_screen(ctx, nk_vec2(0, 0));
         /* not when another window or a menu lies above */
         const nk_bool usable = !(nk_window_get_panel(ctx)->flags & NK_WINDOW_ROM);
         const nk_bool inside = usable && nk_input_is_mouse_hovering_rect(in, space);
-        struct nk_style before; /* the program gets its own look back */
-        struct nk_node *it, *updated = 0;
+        const nk_bool pressed = inside && nk_input_is_mouse_pressed(in, NK_BUTTON_LEFT);
+        const struct nk_rect map = nkne_minimap_place(editor, space);
+        const nk_bool on_map = inside && nk_input_is_mouse_hovering_rect(in, map);
+        struct nk_node *hovered;
 
+        if (editor->fit) nkne_fit(editor, space);
         if (inside && in->mouse.scroll_delta.y != 0) {
-            nkne_zoom(editor, nk_vec2(in->mouse.pos.x - origin.x,
-                in->mouse.pos.y - origin.y), editor->zoom *
-                (float)pow(1.1, in->mouse.scroll_delta.y));
+            nkne_wheel(editor, nk_vec2(in->mouse.pos.x - origin.x,
+                in->mouse.pos.y - origin.y), in->mouse.scroll_delta.y);
             in->mouse.scroll_delta.y = 0; /* used up */
         }
+        nkne_follow_zoom(editor);
         if (inside && nk_input_is_mouse_down(in, NK_BUTTON_MIDDLE)) {
-            editor->scrolling.x += in->mouse.delta.x / editor->zoom;
-            editor->scrolling.y += in->mouse.delta.y / editor->zoom;
+            editor->scrolling.x -= in->mouse.delta.x / editor->zoom;
+            editor->scrolling.y -= in->mouse.delta.y / editor->zoom;
         }
-        if (editor->show_grid)
-            nkne_grid(nk_window_get_canvas(ctx), space, editor);
+        if (editor->held) nkne_hold(ctx, editor, space, map);
+        hovered = inside && !on_map ? nkne_node_at(ctx, editor) : 0;
 
-        /* execute each node as a movable group */
-        before = ctx->style;
-        nkne_begin_zoom(ctx, editor);
-        for (it = editor->begin; it; it = it->next)
-            if (nkne_node(ctx, editor, it, program, usable) && it != editor->end)
-                updated = it;
-        ctx->style = before;
+        nk_fill_rect(canvas, space, 0, editor->style.background);
+        if (editor->show_grid) nkne_grid(canvas, space, editor);
+        nkne_links(ctx, editor);
+        nkne_nodes(ctx, editor, program, hovered, usable && !on_map);
 
         /* dropped beside the connectors: the link is gone */
         if (editor->linking && !nk_input_is_mouse_down(in, NK_BUTTON_LEFT))
             editor->linking = nk_false;
-        nkne_links(ctx, editor);
-
-        if (updated) {
-            /* the node that was clicked last lies on top */
-            nkne_pop(editor, updated);
-            nkne_push(editor, updated);
+        if (editor->linking) {
+            nkne_new_link(ctx, editor);
+        } else if (pressed && on_map) {
+            editor->held = NKNE_MAP;
+            nkne_minimap_go(editor, space, map, in->mouse.pos);
+        } else if (pressed && !editor->held) {
+            nkne_press(ctx, editor, hovered);
+            if (hovered) { /* the node that was clicked last lies on top */
+                nkne_pop(editor, hovered);
+                nkne_push(editor, hovered);
+            }
         }
-
-        /* node selection */
-        if (usable && nk_input_mouse_clicked(in, NK_BUTTON_LEFT, space)) {
-            editor->selected = 0;
-            for (it = editor->begin; it; it = it->next)
-                if (nk_input_is_mouse_hovering_rect(in, nkne_on_screen(ctx, editor, it)))
-                    editor->selected = it;
+        if (editor->held == NKNE_BOX) {
+            const struct nk_rect box = nkne_box(editor, in->mouse.pos);
+            nk_fill_rect(canvas, box, 0, editor->style.selection);
+            nk_stroke_rect(canvas, box, 0, 1, editor->style.selection_border);
         }
+        if (map.w > 0) nkne_minimap(ctx, editor, space, map);
+        if (nk_window_has_focus(ctx))
+            nk_stroke_rect(canvas, space, 0, 1, editor->style.focus_border);
         nkne_menu(ctx, editor, program, space, origin);
     }
     nk_layout_space_end(ctx);

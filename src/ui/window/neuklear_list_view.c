@@ -62,6 +62,10 @@ nk_list_view_begin(struct nk_context *ctx, struct nk_list_view *view,
     view->count = NK_MIN(view->count, row_count - view->begin);
     view->end = view->begin + view->count;
     view->ctx = ctx;
+    if (result) {
+        layout->list.row_height = row_height;
+        layout->list.total_height = view->total_height;
+    }
     return result;
 }
 NK_API void
@@ -81,5 +85,7 @@ nk_list_view_end(struct nk_list_view *view)
     layout = win->layout;
     layout->at_y = layout->bounds.y + (float)view->total_height;
     *view->scroll_pointer = *view->scroll_pointer + view->scroll_value;
+    *view->scroll_pointer = (nk_uint)NK_MAX(0.0f,
+        (float)*view->scroll_pointer + layout->list.scroll_by);
     nk_group_end(view->ctx);
 }

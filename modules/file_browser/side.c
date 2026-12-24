@@ -12,7 +12,7 @@ nkfb_side_heading(struct nk_context *ctx, struct nkfb_place_list *list, const ch
     float height = 30;
     if (!list->closed) height += (float)rows * NKFB_SIDE_ROW + (rows ? 8 : 0);
     nk_layout_row_dynamic(ctx, 30, 1);
-    t = nkfb_touch_next(ctx, &r);
+    t = nkfb_touch_next(ctx, &r, title);
     if (t.visible) {
         nk_fill_rect(out, nk_rect(r.x, r.y, r.w, height), NKFB_LOOK_ROUND, nkfb_look_card);
         nkfb_draw_icon(out, list->closed ? NKFB_ICON_CLOSED : NKFB_ICON_OPENED,
@@ -33,8 +33,10 @@ nkfb_side_row(struct nk_context *ctx, const struct nkfb_place *place, int chosen
     struct nk_rect r, cross;
     struct nkfb_touch t;
     nk_layout_row_dynamic(ctx, NKFB_SIDE_ROW, 1);
-    t = nkfb_touch_next(ctx, &r);
+    t = nkfb_touch_next(ctx, &r, place->path);
     if (!t.visible) return 0;
+    if (removable && t.focused && nk_input_is_key_pressed(&ctx->input, NK_KEY_DEL))
+        return 2;
     r.x += 6; r.w -= 12;
     if (chosen) nk_fill_rect(out, r, NKFB_LOOK_ROUND, nkfb_look_accent);
     else if (t.hover) nk_fill_rect(out, r, NKFB_LOOK_ROUND, nkfb_look_hover);
@@ -101,7 +103,7 @@ nkfb_side_splitter(struct nk_context *ctx, struct nk_file_browser *b, struct nk_
 {
     struct nk_rect r;
     nk_layout_space_push(ctx, place);
-    if (!nkfb_touch_next(ctx, &r).usable) return;
+    if (!nkfb_touch_next(ctx, &r, 0).usable) return;
     if (nk_input_has_mouse_click_down_in_rect(&ctx->input, NK_BUTTON_LEFT, r,
         nk_true))
     {

@@ -7,9 +7,14 @@ with any backend.
 | Module | What it does | Needs besides `neuklear.h` |
 |---|---|---|
 | `file_browser` | choose a file to open or to save: places, disks, bookmarks, search, table or big symbols | the functions for files of `src/system/neuklear_system.h` |
-| `node_editor` | boxes with your widgets, connected by links; zoom, scrolling, menu | nothing |
+| `node_editor` | boxes with your widgets, connected by links; zoom, scrolling, menu, map, colors to choose | nothing; `nk_node_editor_settings.h`, a panel for its colors and sizes, needs `color_row` |
 | `text_editor` | a field for a long text with a choice of font and height | nothing |
 | `style_editor` | shows and changes the whole style while the program runs | nothing; `nk_style_files.h`, which keeps the styles in files, needs the functions for files |
+| `color_row` | a color as four numbers with a sample, in one row | nothing |
+| `curve_editor` | values that change along an axis: points on curves in steps, straight or smooth | nothing |
+| `sequencer` | a timeline: rows with bars, a ruler, copying, curves inside of a row | `curve_editor` and `zoom_slider` beside it |
+| `vector_editor` | a pen for paths of Bezier curves: anchors, handles, undo, snapping | `color_row` beside it |
+| `zoom_slider` | a scrollbar whose ends change how much is seen | nothing |
 
 ## How to use one
 
@@ -38,7 +43,8 @@ The other modules work in the same way. The beginning of each header describes h
 | Module | Program that shows it |
 |---|---|
 | `file_browser` | `example/features/file_browser.c` |
-| `node_editor` | `example/common/node_editor.c`, a part of all `example/platforms` |
+| `node_editor` | `example/common/node_editor.c`, a part of all `example/platforms`; with its settings `example/features/editors.c` |
+| `sequencer`, `curve_editor`, `vector_editor`, `zoom_slider`, `color_row` | `example/features/editors.c` |
 | `text_editor`, `style_editor` | `example/platforms/software/native` |
 
 ## With a window layer of your own

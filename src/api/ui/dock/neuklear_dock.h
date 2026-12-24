@@ -124,6 +124,13 @@ struct nk_dock_float {
     nk_bool raised;         /**< to be brought to the top in this frame */
 };
 
+enum nk_dock_wish {
+    NK_DOCK_WISH_NONE,
+    NK_DOCK_WISH_TAB,
+    NK_DOCK_WISH_PIN,
+    NK_DOCK_WISH_FLYOUT,
+    NK_DOCK_WISH_SPLIT
+};
 struct nk_dock {
 /* private: use the functions below */
     struct nk_allocator pool;
@@ -161,6 +168,10 @@ struct nk_dock {
     int flyout;             /**< hidden panel that has slid out */
     float slide;            /**< 0: closed, 1: fully open */
     float away;             /**< seconds since the mouse left it */
+    enum nk_dock_wish wish; /**< of the keyboard, fulfilled after the bars are drawn */
+    int wished;             /**< panel or node it is about */
+    float wished_step;      /**< for a border */
+    int enter;              /**< panel that the keyboard goes to */
     nk_bool raise;          /**< bring the flyout to the top */
     nk_bool turns_text;     /**< the renderer can draw upright names */
 

@@ -68,17 +68,9 @@ nk_ifloord(double x)
 NK_LIB int
 nk_log10(double n)
 {
-    int neg;
-    int ret;
     int exp = 0;
-
-    neg = (n < 0) ? 1 : 0;
-    ret = (neg) ? (int)-n : (int)n;
-    while ((ret / 10) > 0) {
-        ret /= 10;
-        exp++;
-    }
-    if (neg) exp = -exp;
+    if (n < 0) n = -n;
+    for (; n >= 10; n /= 10) ++exp;
     return exp;
 }
 NK_LIB char*
@@ -97,6 +89,14 @@ nk_dtoa(char *s, double n)
         return s;
     }
 
+    if (n != n || n > 1.7e308 || n < -1.7e308) {
+        /* not a number, or an endless one: there are no digits to write */
+        const char *word = n != n ? "nan" : n < 0 ? "-inf" : "inf";
+        while (*word) *c++ = *word++;
+        *c = '\0';
+        return s;
+    }
+
     neg = (n < 0);
     if (neg) n = -n;
 
@@ -110,6 +110,10 @@ nk_dtoa(char *s, double n)
         if (m < 0)
            m -= 1;
         n = n / (double)nk_pow(10.0, m);
+        if (n >= 10) { /* the division was not exact */
+            n /= 10;
+            m += 1;
+        }
         m1 = m;
         m = 0;
     }

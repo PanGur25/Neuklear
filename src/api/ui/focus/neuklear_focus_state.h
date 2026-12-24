@@ -21,6 +21,13 @@ struct nk_focus_target {
     unsigned int order;
     nk_bool named;
     struct nk_rect bounds;
+    nk_hash panel;
+};
+
+enum nk_focus_move {
+    NK_FOCUS_STAY,
+    NK_FOCUS_NEXT, NK_FOCUS_PREVIOUS,
+    NK_FOCUS_UP, NK_FOCUS_DOWN, NK_FOCUS_LEFT, NK_FOCUS_RIGHT
 };
 
 /** The focus of one window or popup. */
@@ -30,15 +37,14 @@ struct nk_window_focus {
     nk_hash panel;         /**< the window or group it is in */
     nk_bool reveal;        /**< has to be scrolled into view */
     nk_bool begin;         /**< came with Tab: a field starts typing */
+    nk_bool adjust;        /**< arrows change its value until Enter or Escape */
+    nk_bool host;          /**< takes no mouse, but has something for the keyboard */
+    nk_bool close, minimize; /**< buttons in the header that were pressed */
     int scroll;            /**< nothing more on that side: -1 up, 1 down */
+    enum nk_focus_move again; /**< a list has to build more rows before it can move */
     nk_bool draw;
+    nk_bool inside;        /**< no room around it for the frame */
     struct nk_rect clip;
-};
-
-enum nk_focus_move {
-    NK_FOCUS_STAY,
-    NK_FOCUS_NEXT, NK_FOCUS_PREVIOUS,
-    NK_FOCUS_UP, NK_FOCUS_DOWN, NK_FOCUS_LEFT, NK_FOCUS_RIGHT
 };
 
 #define NK_HOTKEYS_MAX 32
@@ -47,6 +53,9 @@ enum nk_focus_move {
 struct nk_focus {
     nk_bool off, shown;
     nk_bool here;      /**< the element that was built last has it */
+    nk_bool fixed;     /**< the element does not scroll with the others */
+    nk_bool anyway;    /**< the window is closed only to the mouse */
+    nk_bool entered;   /**< the keyboard has chosen another window */
     /* wishes, valid until somebody fulfils them or the frame ends */
     enum nk_focus_move move;
     nk_bool press, cancel, menu;
@@ -58,7 +67,11 @@ struct nk_focus {
     struct nk_window *searching;
     struct nk_focus_target first, last, before, after, best;
     float best_score;
+    nk_bool best_fixed;
     nk_bool passed;
+    /* the list the focus is in */
+    nk_uint *list_offset;
+    int list_row, list_end;
     /* combinations of the active window, in this frame and the last one */
     unsigned short hotkeys[NK_HOTKEYS_MAX], old_hotkeys[NK_HOTKEYS_MAX];
     int hotkey_count, old_hotkey_count;

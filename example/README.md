@@ -16,7 +16,7 @@ neither `classic` nor styles of your own.
 | `platforms/graphics` | drawn by the graphics card: `opengl`, `direct3d`. `opengl/native` needs no library: a cube of its own under the interface. Windows with Direct3D and Vulkan of the common layer are described in [src/system](../src/system/README.md#graphics-card) |
 | `platforms/system` | drawn by the system itself: GDI and GDI+ on Windows, X11 and Cairo on Linux |
 | `common` | the windows all of `platforms` show: overview, calculator, canvas, node editor (drag a link off its input to remove it, the wheel zooms), `style_configurator.c`; `docking.c` and `text_editor.c` are only used by `native`. The node editor and the text editor themselves are [modules](../modules/README.md) |
-| `features` | what can be made: file browser, skins, own drawing, a larger interface. `file_browser` shows the [module](../modules/README.md) of the same name, `file_browser --save` asks for a name to save under. All of them work on Windows, Linux and macOS, `setup.h` is their shared part |
+| `features` | what can be made: file browser, skins, own drawing, a larger interface. `file_browser` shows the [module](../modules/README.md) of the same name, `file_browser --save` asks for a name to save under. `editors` opens a window for each of the modules sequencer, vector editor, zoom slider and node editor. All of them work on Windows, Linux and macOS, `setup.h` is their shared part |
 | `icon`, `stb_image.h` | pictures and the reader for them, used by several programs |
 
 A build puts only the files beside the program that it reads: fonts into `fonts`,

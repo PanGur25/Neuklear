@@ -216,7 +216,7 @@ nk_dock_update_flyout(struct nk_context *ctx, struct nk_dock *dock,
     int i;
     if (dock->flyout != NK_DOCK_NONE && !dock->panels[dock->flyout].present)
         dock->flyout = NK_DOCK_NONE;
-    if (!over && !dock->mouse_down) {
+    if (!over && !dock->mouse_down && !nk_dock_mouse_rests(ctx)) {
         for (i = 0; i < dock->panel_count; ++i) {
             const struct nk_dock_panel *panel = &dock->panels[i];
             if (panel->node == NK_DOCK_NONE || !dock->nodes[panel->node].hidden ||
@@ -238,6 +238,8 @@ nk_dock_update_flyout(struct nk_context *ctx, struct nk_dock *dock,
     else dock->slide = 1;
 
     win = nk_window_find(ctx, dock->panels[dock->flyout].name);
+    if (dock->enter == dock->flyout || (win && win == ctx->active && ctx->focus.shown))
+        inside = nk_true; /* the keyboard is there or on the way */
     if (win && (win == over || (win == ctx->active && win->edit.active)))
         inside = nk_true; /* also while somebody types in it */
     if (inside || dock->mouse_down) {

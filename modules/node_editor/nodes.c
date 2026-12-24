@@ -34,9 +34,41 @@ nkne_find_link(struct nk_node_editor *editor, int to_id, int to_slot)
 NK_API void
 nk_node_editor_init(struct nk_node_editor *editor)
 {
+    struct nk_node_editor_style *style = &editor->style;
     memset(editor, 0, sizeof(*editor));
     editor->show_grid = nk_true;
-    editor->zoom = 1;
+    editor->zoom = editor->shown_zoom = editor->wanted_zoom = 1;
+
+    style->background = nk_rgb(40, 40, 40);
+    style->grid = nk_rgba(0, 0, 0, 60);
+    style->selected_node_border = nk_rgb(255, 130, 30);
+    style->node_border = nk_rgba(100, 100, 100, 0);
+    style->selection = nk_rgba(255, 32, 32, 64);
+    style->selection_border = nk_rgb(255, 32, 32);
+    style->slot = nk_rgb(128, 128, 128);
+    style->focus_border = nk_rgb(64, 128, 255);
+    style->minimap = nk_rect(0.75f, 0.8f, 0.99f, 0.99f);
+    style->line_thickness = 5;
+    style->grid_size = 64;
+    style->rounding = 3;
+    style->zoom_ratio = 0.1f;
+    style->zoom_lerp_factor = 0.25f;
+    style->selected_border_thickness = 6;
+    style->border_thickness = 6;
+    style->slot_radius = 8;
+    style->slot_hover_factor = 1.2f;
+    style->zoom_min = 0.2f;
+    style->zoom_max = 3;
+    style->snap = 5;
+    style->allow_box = nk_true;
+    style->show_minimap = nk_true;
+    style->names_on_hover = nk_true;
+}
+
+NK_API void
+nk_node_editor_fit(struct nk_node_editor *editor)
+{
+    editor->fit = nk_true; /* the space is known only while it is shown */
 }
 
 NK_API struct nk_node*
@@ -79,6 +111,7 @@ nk_node_editor_remove(struct nk_node_editor *editor, int id)
         if (editor->links[i].from_id == id || editor->links[i].to_id == id)
             editor->links[i] = editor->links[--editor->link_count];
     if (editor->linking_id == id) editor->linking = nk_false;
+    if (editor->held_id == id) editor->held = 0;
     if (editor->selected == node) editor->selected = 0;
     nkne_pop(editor, node);
     node->id = 0;

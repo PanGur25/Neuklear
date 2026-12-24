@@ -103,6 +103,7 @@ ui/dock/neuklear_dock_layout.c
 ui/dock/neuklear_dock_float.c
 ui/dock/neuklear_dock_tabs.c
 ui/dock/neuklear_dock_hide.c
+ui/dock/neuklear_dock_focus.c
 ui/dock/neuklear_dock_drag.c
 ui/dock/neuklear_dock.c
 """.split()

@@ -225,6 +225,49 @@ static void test_open(void)
     nk_file_browser_free(0);
 }
 
+/* With the frame of the focus: Tab, arrows, Enter. The names of the elements are not
+ * known here, what is selected shows where the focus is. */
+static void test_browser_focus(void)
+{
+    struct nk_file_browser *b =
+        nk_file_browser_create(NK_FILE_BROWSER_OPEN, "/work", "/app/places.txt");
+    char path[64];
+    int i, look;
+    CHECK(b != 0);
+    if (!b) return;
+    nk_system_make_folder("/work/long");
+    for (i = 0; i < 40; ++i) {
+        sprintf(path, "/work/long/%02d.txt", i);
+        nk_system_write_file(path, "x", 1);
+    }
+    for (look = 0; look < 2; ++look) {
+        b->tiles = look;
+        browse_key(b, NK_KEY_NONE);
+        nkfb_browser_go(b, "/work/");
+        browse_key(b, NK_KEY_NONE);
+        for (i = 0; i < 60 && b->selected != 0; ++i) browse_key(b, NK_KEY_TAB);
+        CHECK(b->selected == 0 && nk_focus_is_shown(&ctx));
+        browse_key(b, look ? NK_KEY_RIGHT : NK_KEY_DOWN);
+        CHECK(b->selected == 1);
+        browse_key(b, NK_KEY_ENTER); /* into the folder */
+        CHECK(!strcmp(b->folder.path, "/work/long/"));
+        browse_key(b, NK_KEY_NONE);
+        for (i = 0; i < 60 && b->selected != 0; ++i) browse_key(b, NK_KEY_TAB);
+        for (i = 0; i < 39 && b->selected != 39; ++i) {
+            /* down as far as it goes, then to the right */
+            const int last_row = look && b->selected + b->columns > 39;
+            browse_key(b, last_row ? NK_KEY_RIGHT : NK_KEY_DOWN);
+            browse(b, 899, 599, 0, NK_KEY_NONE); /* a list scrolls first */
+        }
+        CHECK(b->selected == 39); /* the end, although it was scrolled away */
+        CHECK(browse_key(b, NK_KEY_ENTER) == NK_FILE_BROWSER_CHOSEN);
+        CHECK(!strcmp(nk_file_browser_path(b), "/work/long/39.txt"));
+        browse_key(b, NK_KEY_BACKSPACE);
+        CHECK(!strcmp(b->folder.path, "/work/"));
+    }
+    nk_file_browser_free(b);
+}
+
 static void test_save(void)
 {
     struct nk_file_browser *b = nk_file_browser_create(NK_FILE_BROWSER_SAVE, "/work", 0);
@@ -313,6 +356,40 @@ static void test_node_menu(void)
     /* the place in the window without its padding, then zoom and scrolling */
     CHECK(menu_at.x == (400 - ctx.style.window.padding.x) * 2 + 30);
     CHECK(menu_at.y > 300 * 2 && menu_at.y <= 300 * 2 + 40);
+}
+/* With the middle button held, a node and the grid follow the mouse. */
+static void drag_view(struct nk_node_editor *e, int x, int y, nk_bool down)
+{
+    nk_input_begin(&ctx);
+    nk_input_motion(&ctx, x, y);
+    nk_input_button(&ctx, NK_BUTTON_MIDDLE, x, y, down);
+    nk_input_end(&ctx);
+    if (nk_begin(&ctx, "Nodes", nk_rect(0, 0, 900, 600), NK_WINDOW_NO_SCROLLBAR))
+        nk_node_editor_show(&ctx, e, 0);
+    nk_end(&ctx);
+    nk_clear(&ctx);
+}
+static void test_node_view(void)
+{
+    static const float zooms[] = {1, 0.5f, 2};
+    int i;
+    for (i = 0; i < 3; ++i) {
+        static struct nk_node_editor e;
+        const struct nk_node *node;
+        struct nk_vec2 before;
+        nk_node_editor_init(&e);
+        e.zoom = zooms[i];
+        node = nk_node_editor_add(&e, "A", nk_rect(300, 200, 100, 80), 0, 0);
+        drag_view(&e, 200, 200, nk_false);
+        drag_view(&e, 200, 200, nk_true);
+        before = nk_vec2((node->bounds.x - e.scrolling.x) * e.zoom,
+            (node->bounds.y - e.scrolling.y) * e.zoom);
+        drag_view(&e, 260, 170, nk_true);
+        drag_view(&e, 240, 220, nk_true);
+        drag_view(&e, 240, 220, nk_false);
+        CHECK(NK_ABS((node->bounds.x - e.scrolling.x) * e.zoom - before.x - 40) < 0.01f);
+        CHECK(NK_ABS((node->bounds.y - e.scrolling.y) * e.zoom - before.y - 20) < 0.01f);
+    }
 }
 static void test_nodes(void)
 {
@@ -436,9 +513,11 @@ int main(void)
     nk_system_write_file("/work/a.txt", "a", 1);
     nk_system_write_file("/work/b.txt", "b", 1);
     test_open();
+    test_browser_focus();
     test_save();
     test_nodes();
     test_node_menu();
+    test_node_view();
     test_text();
     test_styles();
     while (thing_count) free(things[--thing_count].text);

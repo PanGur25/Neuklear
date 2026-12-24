@@ -82,6 +82,12 @@ struct nk_menu_state {
     struct nk_scroll offset;
 };
 
+/** Only the visible rows of a long list are built. */
+struct nk_panel_list {
+    int row_height;  /**< 0: this panel is no list */
+    int total_height;
+    float scroll_by; /**< asked for while the rows are built */
+};
 struct nk_panel {
     enum nk_panel_type type;
     nk_flags flags;
@@ -99,7 +105,9 @@ struct nk_panel {
     struct nk_chart chart;
     struct nk_command_buffer *buffer;
     struct nk_panel *parent;
+    struct nk_panel_list list;
     nk_hash scope; /**< goes into the numbers of the elements */
+    struct nk_rect close_button, minimize_button; /**< in the header, without width: none */
     nk_hash own_scope; /**< the same without trees and nk_id_push */
 };
 

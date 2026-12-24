@@ -11,6 +11,10 @@ nk_string_float_limit(char *string, int prec)
 {
     int dot = 0;
     char *c = string;
+    /* what follows an exponent must not get lost */
+    for (; *c; ++c)
+        if (*c == 'e' || *c == 'E') return nk_strlen(string);
+    c = string;
     while (*c) {
         if (*c == '.') {
             dot = 1;
@@ -25,6 +29,29 @@ nk_string_float_limit(char *string, int prec)
         c++;
     }
     return (int)(c - string);
+}
+/* The number as it is shown: rounded, without zeros at its end. Returns its length. */
+NK_LIB int
+nk_property_text(char *string, double value)
+{
+    const double size = value < 0 ? -value : value;
+    double half = 0.5;
+    char *c, *dot = 0;
+    int i, len;
+    for (i = 0; i < NK_MAX_FLOAT_PRECISION; ++i) half /= 10;
+    if (size < half) value = 0;
+    else if (size < 1e13) value += value < 0 ? -half : half; /* the rest is cut off */
+    NK_DTOA(string, value);
+    len = nk_string_float_limit(string, NK_MAX_FLOAT_PRECISION);
+    for (c = string; *c; ++c) {
+        if (*c == 'e' || *c == 'E') return len; /* a very large one */
+        if (*c == '.') dot = c;
+    }
+    if (!dot) return len;
+    while (string[len-1] == '0') --len;
+    if (string[len-1] == '.') --len;
+    string[len] = '\0';
+    return len;
 }
 NK_LIB void
 nk_drag_behavior(nk_flags *state, const struct nk_input *in,
@@ -231,12 +258,10 @@ nk_do_property(nk_flags *ws,
             num_len = nk_strlen(string);
             break;
         case NK_PROPERTY_FLOAT:
-            NK_DTOA(string, (double)variant->value.f);
-            num_len = nk_string_float_limit(string, NK_MAX_FLOAT_PRECISION);
+            num_len = nk_property_text(string, (double)variant->value.f);
             break;
         case NK_PROPERTY_DOUBLE:
-            NK_DTOA(string, variant->value.d);
-            num_len = nk_string_float_limit(string, NK_MAX_FLOAT_PRECISION);
+            num_len = nk_property_text(string, variant->value.d);
             break;
         }
         size = font->width(font->userdata, font->height, string, num_len);

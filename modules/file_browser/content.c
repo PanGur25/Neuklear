@@ -39,7 +39,7 @@ nkfb_content_heading(struct nk_context *ctx, struct nk_file_browser *b,
         if (columns->w[i] <= 0) continue;
         nk_layout_space_push(ctx, nk_rect(place.x + columns->x[i], place.y,
             columns->w[i], place.h));
-        t = nkfb_touch_next(ctx, &r);
+        t = nkfb_touch_next(ctx, &r, titles[i]);
         if (!t.visible) continue;
         if (t.hover) nk_fill_rect(out, r, 0, nkfb_look_hover);
         if (i) nk_stroke_line(out, r.x + 0.5f, r.y + 5, r.x + 0.5f,
@@ -64,8 +64,8 @@ nkfb_content_heading(struct nk_context *ctx, struct nk_file_browser *b,
 static int
 nkfb_content_touched(struct nk_file_browser *b, int index, const struct nkfb_touch *t)
 {
-    if (t->pressed) nkfb_browser_select(b, index);
-    if (!t->twice) return 0;
+    if (t->pressed || (t->focused && b->selected != index)) nkfb_browser_select(b, index);
+    if (!t->twice && !t->entered) return 0;
     nkfb_browser_select(b, index);
     nkfb_browser_open_selected(b);
     return 1;
@@ -84,7 +84,7 @@ nkfb_content_row(struct nk_context *ctx, struct nk_file_browser *b, int index,
     struct nk_rect r, cell;
     struct nkfb_touch t;
     nk_layout_row_dynamic(ctx, NKFB_LIST_ROW, 1);
-    t = nkfb_touch_next(ctx, &r);
+    t = nkfb_touch_next(ctx, &r, e->name);
     if (!t.visible) return 0;
     cell = r;
     if (chosen) nk_fill_rect(out, r, NKFB_LOOK_ROUND, nkfb_look_accent);
@@ -111,7 +111,7 @@ nkfb_content_tile(struct nk_context *ctx, struct nk_file_browser *b, int index)
     const struct nkfb_entry *e = b->folder.shown[index];
     const struct nkfb_file_kind_look *look = &nkfb_file_kinds[e->kind];
     struct nk_rect r;
-    const struct nkfb_touch t = nkfb_touch_next(ctx, &r);
+    const struct nkfb_touch t = nkfb_touch_next(ctx, &r, e->name);
     if (!t.visible) return 0;
     r = nk_rect(r.x + 4, r.y + 4, r.w - 8, r.h - 8);
     if (index == b->selected) nk_fill_rect(out, r, NKFB_LOOK_ROUND, nkfb_look_accent);

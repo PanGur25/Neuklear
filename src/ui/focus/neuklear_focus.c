@@ -40,6 +40,18 @@ nk_focus_set(struct nk_context *ctx, nk_hash id)
     w->item.fresh = nk_false; /* its place is not known, the first one counts */
     w->item.nth = 0;
     w->reveal = nk_true;
+    w->adjust = nk_false;
+}
+NK_API nk_bool
+nk_focus_widget(struct nk_context *ctx, const char *name, struct nk_rect bounds,
+    enum nk_widget_layout_states state)
+{
+    NK_ASSERT(ctx);
+    NK_ASSERT(name);
+    NK_ASSERT(ctx->current);
+    NK_ASSERT(ctx->current->layout);
+    if (!ctx || !name || !ctx->current || !ctx->current->layout) return nk_false;
+    return nk_focus_item(ctx, nk_item_data(ctx, name, nk_strlen(name)), bounds, state);
 }
 /* The window that can become the active one, also for its popup. */
 NK_INTERN const struct nk_window*
@@ -67,9 +79,10 @@ nk_focus_item(struct nk_context *ctx, nk_hash id, struct nk_rect bounds,
     item.order = w->item.count;
     item.named = ctx->item_named;
     item.bounds = bounds;
+    item.panel = layout->own_scope;
     mine = nk_item_find(&w->item, id);
     f->here = nk_false;
-    if (layout->flags & (nk_flags)NK_WINDOW_NOT_INTERACTIVE ||
+    if ((layout->flags & (nk_flags)NK_WINDOW_NOT_INTERACTIVE && !f->anyway) ||
         nk_focus_root(win) != ctx->active) return nk_false;
 
     if ((state == NK_WIDGET_VALID &&
@@ -79,6 +92,8 @@ nk_focus_item(struct nk_context *ctx, nk_hash id, struct nk_rect bounds,
         f->move == NK_FOCUS_STAY))
     {
         nk_item_pick(&w->item, id, item.order, item.named);
+        w->adjust = nk_false;
+        w->begin = nk_false; /* that was meant for the element before */
         mine = nk_true;
     }
     nk_focus_consider(ctx, win, &item, visible, usable, mine);
@@ -87,22 +102,76 @@ nk_focus_item(struct nk_context *ctx, nk_hash id, struct nk_rect bounds,
     f->here = nk_true;
     w->bounds = bounds;
     w->panel = layout->own_scope;
+    f->list_offset = layout->list.row_height ? layout->offset_y : 0;
+    f->list_row = layout->list.row_height;
+    f->list_end = layout->list.total_height - (int)layout->bounds.h;
     if (f->press && usable && !visible) {
         /* nobody should press what they do not see */
         f->press = nk_false;
         w->reveal = nk_true;
     }
-    if (w->reveal) nk_focus_reveal(layout, bounds);
+    if (f->fixed) w->scroll = 0;
+    else if (w->reveal) nk_focus_reveal(layout, bounds);
     else if (w->scroll)
         nk_focus_scroll(layout, (float)w->scroll * 3 * ctx->style.font->height);
     w->reveal = nk_false;
     w->scroll = 0;
     if (f->shown && visible) {
         w->draw = nk_true;
+        w->inside = f->fixed;
         w->clip = layout->clip;
     }
     if (!f->press || !usable) return nk_false;
     f->press = nk_false;
+    return nk_true;
+}
+/* For buttons in a title and the like: they do not scroll and lie outside of what
+ * the others are cut off at. */
+NK_LIB nk_bool
+nk_focus_fixed_item(struct nk_context *ctx, nk_hash id, struct nk_rect bounds,
+    struct nk_rect clip)
+{
+    struct nk_panel *layout = ctx->current->layout;
+    const struct nk_rect old_clip = layout->clip;
+    nk_bool pressed;
+    layout->clip = clip;
+    layout->own_scope++; /* another area than the content */
+    ctx->focus.fixed = nk_true;
+    pressed = nk_focus_item(ctx, id, bounds, NK_WIDGET_ROM);
+    ctx->focus.fixed = nk_false;
+    layout->own_scope--;
+    layout->clip = old_clip;
+    return pressed;
+}
+NK_API nk_bool
+nk_focus_adjust(struct nk_context *ctx, nk_bool pressed, int *x, int *y)
+{
+    struct nk_focus *f;
+    struct nk_window_focus *w;
+    NK_ASSERT(ctx);
+    NK_ASSERT(x);
+    NK_ASSERT(y);
+    NK_ASSERT(ctx->current);
+    if (!ctx || !x || !y || !ctx->current) return nk_false;
+    f = &ctx->focus;
+    w = &ctx->current->focus;
+    *x = *y = 0;
+    if (!f->here) return nk_false;
+    if (pressed) w->adjust = !w->adjust;
+    if (!w->adjust) return nk_false;
+    if (f->cancel || !f->shown) {
+        f->cancel = w->adjust = nk_false;
+        return nk_false;
+    }
+    switch (f->move) {
+    case NK_FOCUS_LEFT: *x = -1; break;
+    case NK_FOCUS_RIGHT: *x = 1; break;
+    case NK_FOCUS_UP: *y = -1; break;
+    case NK_FOCUS_DOWN: *y = 1; break;
+    default: return nk_true; /* Tab goes on */
+    }
+    f->move = NK_FOCUS_STAY;
+    f->searching = 0;
     return nk_true;
 }
 /* For elements with a value: how many steps the last one has to go, -1, 0 or 1. */
@@ -169,12 +238,15 @@ nk_focus_end(struct nk_context *ctx, struct nk_window *win)
     struct nk_window_focus *w = &win->focus;
     if (w->draw && ctx->focus.shown) {
         const struct nk_rect old_clip = win->buffer.clip;
-        const struct nk_rect frame = nk_shrink_rect(w->bounds, -style->spacing);
+        const struct nk_rect frame = nk_shrink_rect(w->bounds,
+            w->inside ? style->border : -style->spacing);
         nk_push_scissor(&win->buffer, w->clip);
-        nk_stroke_rect(&win->buffer, frame, style->rounding, style->border, style->color);
+        nk_stroke_rect(&win->buffer, frame, style->rounding,
+            w->adjust ? 2 * style->border : style->border, style->color);
         nk_push_scissor(&win->buffer, old_clip);
     }
     w->draw = nk_false;
     nk_focus_finish_move(ctx, win);
     nk_item_end(&w->item);
+    if (!w->item.id) w->adjust = nk_false;
 }

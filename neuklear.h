@@ -1273,86 +1273,6 @@ NK_API void nk_id_pop(struct nk_context*);
 /** \brief The number of the element that was built last */
 NK_API nk_hash nk_widget_id(const struct nk_context*);
 
-/* ===============================================================
- *
- *                              FOCUS
- *
- * ===============================================================*/
-/**
- * \page Focus
- * One element of the active window has the focus: the keyboard and the gamepad work
- * with it. A frame shows which one, but only after they were used: a click with the
- * mouse hides it. While it is hidden only Tab and the gamepad do something, so arrows,
- * Enter and Space are free for the program.
- *
- * Keyboard             | Gamepad           | Meaning
- * ---------------------|-------------------|------------------------------------------
- * Tab, Shift+Tab       |                   | the next element, the one before
- * arrows               | cross, left stick | the nearest neighbour on that side
- * left, right          | the same          | change a slider, knob, number; open a tree
- * Enter, Space         | lower button      | press, open, start typing
- * Escape               | right button      | close a list or menu, stop typing
- * Shift+F10            | left button       | the menu of the right mouse button
- * Ctrl+Tab             | shoulders         | another window
- *
- * Space needs \ref nk_input_scan. The menu opens at the element if its area includes
- * the element.
- */
-/** \brief Turns the control without a mouse off or on again, it is on at first */
-NK_API void nk_focus_enable(struct nk_context*, nk_bool);
-
-/** \brief Whether the frame is visible: then arrows, Enter and Space are taken */
-NK_API nk_bool nk_focus_is_shown(const struct nk_context*);
-
-/** \brief Whether the element that was built last has the focus */
-NK_API nk_bool nk_widget_has_focus(const struct nk_context*);
-
-/**
- * \brief Gives the focus to an element of the current window
- *
- * \details
- * ```c
- * nk_focus_set(ctx, nk_id(ctx, "Save"));
- * ```
- *
- * \param[in] id  The number of the element, see \ref nk_id. From the next frame on it
- *                has the focus; if there is no such element, nothing has.
- */
-NK_API void nk_focus_set(struct nk_context*, nk_hash id);
-
-/* ===============================================================
- *
- *                             HOTKEYS
- *
- * ===============================================================*/
-enum nk_mods {
-    NK_MOD_NONE  = 0,
-    NK_MOD_CTRL  = NK_FLAG(0), /**< on macOS also Command */
-    NK_MOD_SHIFT = NK_FLAG(1),
-    NK_MOD_ALT   = NK_FLAG(2)
-};
-
-/**
- * \brief Whether a combination of keys was pressed that is meant for this place
- *
- * \details
- * ```c
- * if (nk_begin(ctx, "Editor", ...)) {
- *     if (nk_hotkey(ctx, NK_MOD_CTRL, NK_SCAN_S)) save_text();
- * }
- * nk_end(ctx);
- * if (nk_hotkey(ctx, NK_MOD_CTRL, NK_SCAN_S)) save_project();
- * ```
- *
- * Between `nk_begin` and `nk_end` it works only while that window is the active one.
- * Outside it works always, except when the active window has the same combination.
- * While somebody is typing, only combinations with Ctrl or Alt and the F keys work.
- * The letters are those of the layout, if it has Latin ones.
- *
- * Needs \ref nk_input_scan. Holding the keys down counts only once.
- */
-NK_API nk_bool nk_hotkey(struct nk_context*, nk_flags mods, enum nk_scans key);
-
 /* =============================================================================
  *
  *                                  DRAWING
@@ -3905,6 +3825,132 @@ NK_API nk_bool nk_color_pick(struct nk_context*, struct nk_colorf*, enum nk_colo
 /* the corners of a triangle inside r that points to the given side */
 NK_API void nk_triangle_from_direction(struct nk_vec2 *result, struct nk_rect r, float pad_x, float pad_y, enum nk_heading);
 
+/* ===============================================================
+ *
+ *                              FOCUS
+ *
+ * ===============================================================*/
+/**
+ * \page Focus
+ * One element of the active window has the focus: the keyboard and the gamepad work
+ * with it. A frame shows which one, but only after they were used: a click with the
+ * mouse hides it. While it is hidden only Tab and the gamepad do something, so arrows,
+ * Enter and Space are free for the program.
+ *
+ * Keyboard             | Gamepad           | Meaning
+ * ---------------------|-------------------|------------------------------------------
+ * Tab, Shift+Tab       |                   | the next element, the one before
+ * arrows               | cross, left stick | the nearest neighbour on that side
+ * left, right          | the same          | change a slider, knob, number; open a tree
+ * Enter, Space         | lower button      | press, open, start typing
+ * Escape               | right button      | close a list or menu, stop typing
+ * Shift+F10            | left button       | the menu of the right mouse button
+ * Ctrl+Tab             | shoulders         | another window
+ *
+ * The buttons in the title of a window come after everything else in it. A color picker
+ * has three parts: Enter on one of them lets the arrows change it, Enter or Escape ends
+ * that. The tabs, pins and borders of a dock are a window of their own for Ctrl+Tab;
+ * Enter shows a tab, once more goes into the panel.
+ *
+ * Space needs \ref nk_input_scan. The menu opens at the element if its area includes
+ * the element.
+ */
+/** \brief Turns the control without a mouse off or on again, it is on at first */
+NK_API void nk_focus_enable(struct nk_context*, nk_bool);
+
+/** \brief Whether the frame is visible: then arrows, Enter and Space are taken */
+NK_API nk_bool nk_focus_is_shown(const struct nk_context*);
+
+/** \brief Whether the element that was built last has the focus */
+NK_API nk_bool nk_widget_has_focus(const struct nk_context*);
+
+/**
+ * \brief Makes a widget of your own usable without a mouse
+ *
+ * \details
+ * Call it in every frame, also if the widget is scrolled away.
+ *
+ * ```c
+ * struct nk_rect bounds;
+ * const enum nk_widget_layout_states state = nk_widget(&bounds, ctx);
+ * nk_bool pressed = nk_focus_widget(ctx, "Tile", bounds, state);
+ * if (!state) return;
+ * ```
+ *
+ * \param[in] name    Makes its number, see \ref nk_id
+ * \param[in] bounds  Where the frame is drawn
+ * \param[in] state   What `nk_widget` has returned
+ *
+ * \returns whether it was pressed with Enter, Space or the gamepad
+ */
+NK_API nk_bool nk_focus_widget(struct nk_context*, const char *name, struct nk_rect bounds, enum nk_widget_layout_states state);
+
+/**
+ * \brief Lets the arrows change a widget of your own instead of leaving it
+ *
+ * \details
+ * Enter turns it on; Enter, Escape or Tab turn it off again. Call it right after
+ * \ref nk_focus_widget.
+ *
+ * ```c
+ * int x, y;
+ * nk_focus_adjust(ctx, nk_focus_widget(ctx, "Map", bounds, state), &x, &y);
+ * map_x += x; map_y += y;
+ * ```
+ *
+ * \param[in]  pressed  What `nk_focus_widget` has returned
+ * \param[out] x, y     One step to the right and down, -1, 0 or 1
+ *
+ * \returns whether it is on
+ */
+NK_API nk_bool nk_focus_adjust(struct nk_context*, nk_bool pressed, int *x, int *y);
+
+/**
+ * \brief Gives the focus to an element of the current window
+ *
+ * \details
+ * ```c
+ * nk_focus_set(ctx, nk_id(ctx, "Save"));
+ * ```
+ *
+ * \param[in] id  The number of the element, see \ref nk_id. From the next frame on it
+ *                has the focus; if there is no such element, nothing has.
+ */
+NK_API void nk_focus_set(struct nk_context*, nk_hash id);
+
+/* ===============================================================
+ *
+ *                             HOTKEYS
+ *
+ * ===============================================================*/
+enum nk_mods {
+    NK_MOD_NONE  = 0,
+    NK_MOD_CTRL  = NK_FLAG(0), /**< on macOS also Command */
+    NK_MOD_SHIFT = NK_FLAG(1),
+    NK_MOD_ALT   = NK_FLAG(2)
+};
+
+/**
+ * \brief Whether a combination of keys was pressed that is meant for this place
+ *
+ * \details
+ * ```c
+ * if (nk_begin(ctx, "Editor", ...)) {
+ *     if (nk_hotkey(ctx, NK_MOD_CTRL, NK_SCAN_S)) save_text();
+ * }
+ * nk_end(ctx);
+ * if (nk_hotkey(ctx, NK_MOD_CTRL, NK_SCAN_S)) save_project();
+ * ```
+ *
+ * Between `nk_begin` and `nk_end` it works only while that window is the active one.
+ * Outside it works always, except when the active window has the same combination.
+ * While somebody is typing, only combinations with Ctrl or Alt and the F keys work.
+ * The letters are those of the layout, if it has Latin ones.
+ *
+ * Needs \ref nk_input_scan. Holding the keys down counts only once.
+ */
+NK_API nk_bool nk_hotkey(struct nk_context*, nk_flags mods, enum nk_scans key);
+
 /* =============================================================================
  *
  *                                  PROPERTIES
@@ -6264,6 +6310,13 @@ struct nk_focus_target {
     unsigned int order;
     nk_bool named;
     struct nk_rect bounds;
+    nk_hash panel;
+};
+
+enum nk_focus_move {
+    NK_FOCUS_STAY,
+    NK_FOCUS_NEXT, NK_FOCUS_PREVIOUS,
+    NK_FOCUS_UP, NK_FOCUS_DOWN, NK_FOCUS_LEFT, NK_FOCUS_RIGHT
 };
 
 /** The focus of one window or popup. */
@@ -6273,15 +6326,14 @@ struct nk_window_focus {
     nk_hash panel;         /**< the window or group it is in */
     nk_bool reveal;        /**< has to be scrolled into view */
     nk_bool begin;         /**< came with Tab: a field starts typing */
+    nk_bool adjust;        /**< arrows change its value until Enter or Escape */
+    nk_bool host;          /**< takes no mouse, but has something for the keyboard */
+    nk_bool close, minimize; /**< buttons in the header that were pressed */
     int scroll;            /**< nothing more on that side: -1 up, 1 down */
+    enum nk_focus_move again; /**< a list has to build more rows before it can move */
     nk_bool draw;
+    nk_bool inside;        /**< no room around it for the frame */
     struct nk_rect clip;
-};
-
-enum nk_focus_move {
-    NK_FOCUS_STAY,
-    NK_FOCUS_NEXT, NK_FOCUS_PREVIOUS,
-    NK_FOCUS_UP, NK_FOCUS_DOWN, NK_FOCUS_LEFT, NK_FOCUS_RIGHT
 };
 
 #define NK_HOTKEYS_MAX 32
@@ -6290,6 +6342,9 @@ enum nk_focus_move {
 struct nk_focus {
     nk_bool off, shown;
     nk_bool here;      /**< the element that was built last has it */
+    nk_bool fixed;     /**< the element does not scroll with the others */
+    nk_bool anyway;    /**< the window is closed only to the mouse */
+    nk_bool entered;   /**< the keyboard has chosen another window */
     /* wishes, valid until somebody fulfils them or the frame ends */
     enum nk_focus_move move;
     nk_bool press, cancel, menu;
@@ -6301,7 +6356,11 @@ struct nk_focus {
     struct nk_window *searching;
     struct nk_focus_target first, last, before, after, best;
     float best_score;
+    nk_bool best_fixed;
     nk_bool passed;
+    /* the list the focus is in */
+    nk_uint *list_offset;
+    int list_row, list_end;
     /* combinations of the active window, in this frame and the last one */
     unsigned short hotkeys[NK_HOTKEYS_MAX], old_hotkeys[NK_HOTKEYS_MAX];
     int hotkey_count, old_hotkey_count;
@@ -6391,6 +6450,12 @@ struct nk_menu_state {
     struct nk_scroll offset;
 };
 
+/** Only the visible rows of a long list are built. */
+struct nk_panel_list {
+    int row_height;  /**< 0: this panel is no list */
+    int total_height;
+    float scroll_by; /**< asked for while the rows are built */
+};
 struct nk_panel {
     enum nk_panel_type type;
     nk_flags flags;
@@ -6408,7 +6473,9 @@ struct nk_panel {
     struct nk_chart chart;
     struct nk_command_buffer *buffer;
     struct nk_panel *parent;
+    struct nk_panel_list list;
     nk_hash scope; /**< goes into the numbers of the elements */
+    struct nk_rect close_button, minimize_button; /**< in the header, without width: none */
     nk_hash own_scope; /**< the same without trees and nk_id_push */
 };
 
@@ -6841,6 +6908,13 @@ struct nk_dock_float {
     nk_bool raised;         /**< to be brought to the top in this frame */
 };
 
+enum nk_dock_wish {
+    NK_DOCK_WISH_NONE,
+    NK_DOCK_WISH_TAB,
+    NK_DOCK_WISH_PIN,
+    NK_DOCK_WISH_FLYOUT,
+    NK_DOCK_WISH_SPLIT
+};
 struct nk_dock {
 /* private: use the functions below */
     struct nk_allocator pool;
@@ -6878,6 +6952,10 @@ struct nk_dock {
     int flyout;             /**< hidden panel that has slid out */
     float slide;            /**< 0: closed, 1: fully open */
     float away;             /**< seconds since the mouse left it */
+    enum nk_dock_wish wish; /**< of the keyboard, fulfilled after the bars are drawn */
+    int wished;             /**< panel or node it is about */
+    float wished_step;      /**< for a border */
+    int enter;              /**< panel that the keyboard goes to */
     nk_bool raise;          /**< bring the flyout to the top */
     nk_bool turns_text;     /**< the renderer can draw upright names */
 
@@ -7193,6 +7271,7 @@ NK_LIB void nk_write_text(struct nk_text_writer *out, const char *text);
 NK_LIB nk_size nk_write_end(struct nk_text_writer *out);
 NK_LIB nk_bool nk_is_blank(char c);
 NK_LIB int nk_string_float_limit(char *string, int prec);
+NK_LIB int nk_property_text(char *string, double value);
 #ifndef NK_DTOA
 #define NK_DTOA nk_dtoa
 #define NK_DTOA_NEEDED
@@ -7280,6 +7359,7 @@ NK_LIB void nk_focus_finish_move(struct nk_context *ctx, struct nk_window *win);
 NK_LIB void nk_focus_reveal(struct nk_panel *layout, struct nk_rect bounds);
 NK_LIB void nk_focus_scroll(struct nk_panel *layout, float by);
 NK_LIB nk_bool nk_focus_item(struct nk_context *ctx, nk_hash id, struct nk_rect bounds, enum nk_widget_layout_states state);
+NK_LIB nk_bool nk_focus_fixed_item(struct nk_context *ctx, nk_hash id, struct nk_rect bounds, struct nk_rect clip);
 NK_LIB int nk_focus_step(struct nk_context *ctx);
 NK_LIB float nk_focus_step_value(struct nk_context *ctx, float min, float value, float max, float step);
 NK_LIB nk_bool nk_focus_begins(struct nk_context *ctx);
@@ -7341,6 +7421,15 @@ NK_LIB float nk_dock_divide(float space, float ratio, float min_first, float min
 NK_LIB struct nk_rect nk_dock_cut(const struct nk_style *style, struct nk_rect whole, struct nk_vec2 min_rest, enum nk_dock_side side, float share);
 NK_LIB void nk_dock_measure(struct nk_dock *dock, const struct nk_style *style, int index);
 NK_LIB void nk_dock_arrange(struct nk_dock *dock, const struct nk_style *style, int index, struct nk_rect bounds);
+NK_LIB float nk_dock_title_height(const struct nk_style *style);
+NK_LIB void nk_dock_focus_items(struct nk_context *ctx, struct nk_dock *dock, int home);
+NK_LIB void nk_dock_fulfil(struct nk_context *ctx, struct nk_dock *dock);
+NK_LIB void nk_dock_focus_window(struct nk_context *ctx, struct nk_dock *dock, int home);
+NK_LIB void nk_dock_enter_panel(struct nk_context *ctx, struct nk_dock *dock);
+NK_LIB void nk_dock_leave_flyout(struct nk_context *ctx, struct nk_dock *dock);
+NK_LIB nk_bool nk_dock_flyout_pressed(struct nk_context *ctx, struct nk_dock *dock);
+NK_LIB nk_bool nk_dock_mouse_rests(const struct nk_context *ctx);
+NK_LIB void nk_dock_set_split(struct nk_context *ctx, struct nk_dock *dock, int index, float first);
 NK_LIB int nk_dock_get_panel(struct nk_dock *dock, const char *name);
 
 /* pool */
@@ -8488,17 +8577,9 @@ nk_ifloord(double x)
 NK_LIB int
 nk_log10(double n)
 {
-    int neg;
-    int ret;
     int exp = 0;
-
-    neg = (n < 0) ? 1 : 0;
-    ret = (neg) ? (int)-n : (int)n;
-    while ((ret / 10) > 0) {
-        ret /= 10;
-        exp++;
-    }
-    if (neg) exp = -exp;
+    if (n < 0) n = -n;
+    for (; n >= 10; n /= 10) ++exp;
     return exp;
 }
 NK_LIB char*
@@ -8517,6 +8598,14 @@ nk_dtoa(char *s, double n)
         return s;
     }
 
+    if (n != n || n > 1.7e308 || n < -1.7e308) {
+        /* not a number, or an endless one: there are no digits to write */
+        const char *word = n != n ? "nan" : n < 0 ? "-inf" : "inf";
+        while (*word) *c++ = *word++;
+        *c = '\0';
+        return s;
+    }
+
     neg = (n < 0);
     if (neg) n = -n;
 
@@ -8530,6 +8619,10 @@ nk_dtoa(char *s, double n)
         if (m < 0)
            m -= 1;
         n = n / (double)nk_pow(10.0, m);
+        if (n >= 10) { /* the division was not exact */
+            n /= 10;
+            m += 1;
+        }
         m1 = m;
         m = 0;
     }
@@ -22395,10 +22488,12 @@ nk_clear(struct nk_context *ctx)
         if (((iter->flags & NK_WINDOW_HIDDEN) ||
             (iter->flags & NK_WINDOW_CLOSED)) &&
             iter == ctx->active) {
-            ctx->active = iter->prev;
-            ctx->end = iter->prev;
-            if (!ctx->end)
-                ctx->begin = 0;
+            if (iter == ctx->end) {
+                ctx->active = iter->prev;
+                ctx->end = iter->prev;
+                if (!ctx->end)
+                    ctx->begin = 0;
+            } else ctx->active = ctx->end; /* one of the background */
             if (ctx->active)
                 ctx->active->flags &= ~(unsigned)NK_WINDOW_ROM;
         }
@@ -23012,37 +23107,57 @@ nk_item_end(struct nk_item *item)
 NK_INTERN nk_bool
 nk_focus_can_enter(const struct nk_window *win)
 {
-    const nk_flags no = (nk_flags)NK_WINDOW_HIDDEN | NK_WINDOW_CLOSED |
-        NK_WINDOW_NO_INPUT | NK_WINDOW_MINIMIZED;
-    return !(win->flags & no) && win->bounds.w > 0;
+    const nk_flags no = (nk_flags)NK_WINDOW_HIDDEN | NK_WINDOW_CLOSED;
+    if (win->flags & no || win->bounds.w <= 0) return nk_false;
+    if (win->flags & NK_WINDOW_NO_INPUT && !win->focus.host) return nk_false;
+    /* only its button is left */
+    return !(win->flags & NK_WINDOW_MINIMIZED) || win->flags & NK_WINDOW_MINIMIZABLE;
 }
-/* The windows lie in a list, the active one is the last. */
+/* The order of windows for the keyboard: from top to bottom, then from left to right.
+ * Their order in the list changes with every choice, some would never have a turn. */
+NK_INTERN nk_bool
+nk_focus_is_before(const struct nk_window *a, const struct nk_window *b)
+{
+    if (a->bounds.y < b->bounds.y || a->bounds.y > b->bounds.y)
+        return a->bounds.y < b->bounds.y;
+    if (a->bounds.x < b->bounds.x || a->bounds.x > b->bounds.x)
+        return a->bounds.x < b->bounds.x;
+    if (a->focus.host != b->focus.host) return a->focus.host;
+    return a->name < b->name;
+}
+NK_INTERN struct nk_window*
+nk_focus_next_window(const struct nk_context *ctx, const struct nk_window *old, nk_bool back)
+{
+    struct nk_window *win, *next = 0, *around = 0;
+    for (win = ctx->begin; win; win = win->next) {
+        if (win == old || !nk_focus_can_enter(win)) continue;
+        if (!around || nk_focus_is_before(win, around) != back) around = win;
+        if (nk_focus_is_before(win, old) != back) continue;
+        if (!next || nk_focus_is_before(win, next) != back) next = win;
+    }
+    return next ? next : around;
+}
 NK_INTERN void
 nk_focus_change_window(struct nk_context *ctx, nk_bool back)
 {
+    /* the dock itself cares for the order of its windows */
+    const nk_flags stays = (nk_flags)NK_WINDOW_BACKGROUND | NK_WINDOW_DOCKED;
     struct nk_window *win, *old = ctx->active;
     if (!old || (old->popup.win && old->popup.active)) return;
-    if (back) {
-        for (win = ctx->end; win; win = win->prev)
-            if (win != old && nk_focus_can_enter(win)) break;
-    } else {
-        for (win = ctx->begin; win; win = win->next)
-            if (win != old && nk_focus_can_enter(win)) break;
-    }
+    win = nk_focus_next_window(ctx, old, back);
     if (!win) return;
-    if (back && !(old->flags & NK_WINDOW_BACKGROUND)) {
-        nk_remove_window(ctx, old);
-        nk_insert_window(ctx, old, NK_INSERT_FRONT);
-    }
-    old->flags |= NK_WINDOW_ROM;
-    if (!(win->flags & NK_WINDOW_BACKGROUND) && ctx->end != win) {
+    if (!(win->flags & stays) && ctx->end != win) {
         nk_remove_window(ctx, win);
         nk_insert_window(ctx, win, NK_INSERT_BACK);
     }
     win->flags &= ~(nk_flags)NK_WINDOW_ROM;
+    /* the last one and those of the background are never locked, for the mouse could
+     * not open them again; what was typed there has to end */
+    if (old->flags & stays || ctx->end == old)
+        old->edit.item.id = old->property.item.id = 0;
+    else old->flags |= NK_WINDOW_ROM;
     ctx->active = win;
-    if (old->flags & NK_WINDOW_BACKGROUND)
-        old->flags &= ~(nk_flags)NK_WINDOW_ROM; /* these are never locked */
+    ctx->focus.entered = nk_true;
 }
 NK_INTERN enum nk_focus_move
 nk_focus_pad_direction(const struct nk_input *in)
@@ -23149,6 +23264,10 @@ nk_focus_read_input(struct nk_context *ctx)
     }
     if (nk_input_is_pad_pressed(in, NK_PAD_EAST)) f->cancel = nk_true;
     if (nk_input_is_pad_pressed(in, NK_PAD_WEST) && f->shown) f->menu = nk_true;
+
+    if (!ctx->active) return;
+    if (f->move == NK_FOCUS_STAY && f->shown) f->move = ctx->active->focus.again;
+    ctx->active->focus.again = NK_FOCUS_STAY;
 }
 /* What nobody wanted is forgotten with the frame. */
 NK_LIB void
@@ -23156,8 +23275,9 @@ nk_focus_forget(struct nk_context *ctx)
 {
     struct nk_focus *f = &ctx->focus;
     f->move = NK_FOCUS_STAY;
-    f->press = f->cancel = f->menu = f->here = nk_false;
+    f->press = f->cancel = f->menu = f->here = f->entered = nk_false;
     f->searching = 0;
+    f->list_offset = 0;
 }
 
 
@@ -23208,7 +23328,7 @@ nk_focus_consider(struct nk_context *ctx, struct nk_window *win,
     if (f->searching != win) {
         f->searching = win;
         f->first.id = f->last.id = f->before.id = f->after.id = f->best.id = 0;
-        f->passed = nk_false;
+        f->passed = f->best_fixed = nk_false;
     }
     if (mine) f->passed = nk_true;
     if (!usable) return;
@@ -23218,6 +23338,10 @@ nk_focus_consider(struct nk_context *ctx, struct nk_window *win,
     else if (!mine && !f->after.id) f->after = *item;
 
     if (f->move == NK_FOCUS_NEXT || f->move == NK_FOCUS_PREVIOUS || mine) return;
+    /* a title is only the next one if nothing else lies on the way */
+    if (f->fixed && f->best.id && !f->best_fixed) return;
+    if (f->fixed && f->move == NK_FOCUS_UP && win->layout->offset_y &&
+        *win->layout->offset_y) return; /* first scroll up to it */
     if (!w->bounds.w) {
         if (visible && !f->best.id) f->best = *item;
     } else if (visible || win->layout->own_scope == w->panel) {
@@ -23226,8 +23350,27 @@ nk_focus_consider(struct nk_context *ctx, struct nk_window *win,
         if (score >= 0 && (!f->best.id || score < f->best_score)) {
             f->best = *item;
             f->best_score = score;
+            f->best_fixed = f->fixed;
         }
     }
+}
+/* A list has more rows in this direction, but they are not built yet. */
+NK_INTERN nk_bool
+nk_focus_scroll_list(struct nk_focus *f, struct nk_window_focus *w, enum nk_focus_move move)
+{
+    int offset, first;
+    if (!f->list_offset || (move != NK_FOCUS_UP && move != NK_FOCUS_DOWN) ||
+        (f->best.id && f->best.panel == w->panel)) return nk_false;
+    offset = (int)*f->list_offset;
+    if (move == NK_FOCUS_UP ? offset <= 0 : offset >= f->list_end) return nk_false;
+    first = offset / f->list_row;
+    offset += move == NK_FOCUS_UP ? -f->list_row : f->list_row;
+    offset = NK_MAX(0, NK_MIN(offset, f->list_end));
+    *f->list_offset = (nk_uint)offset;
+    /* where the element will be: the search compares with that */
+    w->bounds.y += (float)((first - offset / f->list_row) * f->list_row);
+    w->again = move;
+    return nk_true;
 }
 /* At the end of a window or popup. */
 NK_LIB void
@@ -23240,6 +23383,7 @@ nk_focus_finish_move(struct nk_context *ctx, struct nk_window *win)
     if (move == NK_FOCUS_STAY || f->searching != win) return;
     f->move = NK_FOCUS_STAY;
     f->searching = 0;
+    if (nk_focus_scroll_list(f, w, move)) return;
     if (move == NK_FOCUS_NEXT) to = f->after.id ? &f->after : &f->first;
     if (move == NK_FOCUS_PREVIOUS)
         to = (f->passed && f->before.id) ? &f->before : &f->last;
@@ -23251,6 +23395,7 @@ nk_focus_finish_move(struct nk_context *ctx, struct nk_window *win)
     nk_item_pick(&w->item, to->id, to->order, to->named);
     w->bounds = to->bounds;
     w->reveal = nk_true;
+    w->adjust = nk_false;
     w->begin = move == NK_FOCUS_NEXT || move == NK_FOCUS_PREVIOUS;
 }
 NK_INTERN float
@@ -23261,9 +23406,10 @@ nk_focus_shift(float start, float size, float from, float length)
     return 0;
 }
 NK_INTERN void
-nk_focus_add_offset(nk_uint *offset, float by)
+nk_focus_scroll_down(struct nk_panel *layout, float by)
 {
-    *offset = (nk_uint)NK_MAX(0.0f, (float)*offset + by);
+    if (layout->list.row_height) layout->list.scroll_by += by;
+    else *layout->offset_y = (nk_uint)NK_MAX(0.0f, (float)*layout->offset_y + by);
 }
 /* Scrolls the group of the element, then the group around that one and so on. */
 NK_LIB void
@@ -23278,10 +23424,10 @@ nk_focus_reveal(struct nk_panel *layout, struct nk_rect bounds)
             const float x = nk_focus_shift(bounds.x, bounds.w, area.x, area.w);
             const float y = nk_focus_shift(bounds.y, bounds.h, area.y, area.h);
             if (bounds.w <= area.w) {
-                nk_focus_add_offset(layout->offset_x, x);
+                *layout->offset_x = (nk_uint)NK_MAX(0.0f, (float)*layout->offset_x + x);
                 bounds.x -= x;
             }
-            nk_focus_add_offset(layout->offset_y, y);
+            nk_focus_scroll_down(layout, y);
             bounds.y -= y;
         }
         if (layout->type != NK_PANEL_GROUP) break;
@@ -23293,7 +23439,7 @@ nk_focus_scroll(struct nk_panel *layout, float by)
     while (layout->type == NK_PANEL_GROUP && layout->parent &&
         layout->flags & NK_WINDOW_NO_SCROLLBAR) layout = layout->parent;
     if (!(layout->flags & NK_WINDOW_NO_SCROLLBAR) && layout->offset_y)
-        nk_focus_add_offset(layout->offset_y, by);
+        nk_focus_scroll_down(layout, by);
 }
 
 
@@ -23336,6 +23482,18 @@ nk_focus_set(struct nk_context *ctx, nk_hash id)
     w->item.fresh = nk_false; /* its place is not known, the first one counts */
     w->item.nth = 0;
     w->reveal = nk_true;
+    w->adjust = nk_false;
+}
+NK_API nk_bool
+nk_focus_widget(struct nk_context *ctx, const char *name, struct nk_rect bounds,
+    enum nk_widget_layout_states state)
+{
+    NK_ASSERT(ctx);
+    NK_ASSERT(name);
+    NK_ASSERT(ctx->current);
+    NK_ASSERT(ctx->current->layout);
+    if (!ctx || !name || !ctx->current || !ctx->current->layout) return nk_false;
+    return nk_focus_item(ctx, nk_item_data(ctx, name, nk_strlen(name)), bounds, state);
 }
 /* The window that can become the active one, also for its popup. */
 NK_INTERN const struct nk_window*
@@ -23363,9 +23521,10 @@ nk_focus_item(struct nk_context *ctx, nk_hash id, struct nk_rect bounds,
     item.order = w->item.count;
     item.named = ctx->item_named;
     item.bounds = bounds;
+    item.panel = layout->own_scope;
     mine = nk_item_find(&w->item, id);
     f->here = nk_false;
-    if (layout->flags & (nk_flags)NK_WINDOW_NOT_INTERACTIVE ||
+    if ((layout->flags & (nk_flags)NK_WINDOW_NOT_INTERACTIVE && !f->anyway) ||
         nk_focus_root(win) != ctx->active) return nk_false;
 
     if ((state == NK_WIDGET_VALID &&
@@ -23375,6 +23534,8 @@ nk_focus_item(struct nk_context *ctx, nk_hash id, struct nk_rect bounds,
         f->move == NK_FOCUS_STAY))
     {
         nk_item_pick(&w->item, id, item.order, item.named);
+        w->adjust = nk_false;
+        w->begin = nk_false; /* that was meant for the element before */
         mine = nk_true;
     }
     nk_focus_consider(ctx, win, &item, visible, usable, mine);
@@ -23383,22 +23544,76 @@ nk_focus_item(struct nk_context *ctx, nk_hash id, struct nk_rect bounds,
     f->here = nk_true;
     w->bounds = bounds;
     w->panel = layout->own_scope;
+    f->list_offset = layout->list.row_height ? layout->offset_y : 0;
+    f->list_row = layout->list.row_height;
+    f->list_end = layout->list.total_height - (int)layout->bounds.h;
     if (f->press && usable && !visible) {
         /* nobody should press what they do not see */
         f->press = nk_false;
         w->reveal = nk_true;
     }
-    if (w->reveal) nk_focus_reveal(layout, bounds);
+    if (f->fixed) w->scroll = 0;
+    else if (w->reveal) nk_focus_reveal(layout, bounds);
     else if (w->scroll)
         nk_focus_scroll(layout, (float)w->scroll * 3 * ctx->style.font->height);
     w->reveal = nk_false;
     w->scroll = 0;
     if (f->shown && visible) {
         w->draw = nk_true;
+        w->inside = f->fixed;
         w->clip = layout->clip;
     }
     if (!f->press || !usable) return nk_false;
     f->press = nk_false;
+    return nk_true;
+}
+/* For buttons in a title and the like: they do not scroll and lie outside of what
+ * the others are cut off at. */
+NK_LIB nk_bool
+nk_focus_fixed_item(struct nk_context *ctx, nk_hash id, struct nk_rect bounds,
+    struct nk_rect clip)
+{
+    struct nk_panel *layout = ctx->current->layout;
+    const struct nk_rect old_clip = layout->clip;
+    nk_bool pressed;
+    layout->clip = clip;
+    layout->own_scope++; /* another area than the content */
+    ctx->focus.fixed = nk_true;
+    pressed = nk_focus_item(ctx, id, bounds, NK_WIDGET_ROM);
+    ctx->focus.fixed = nk_false;
+    layout->own_scope--;
+    layout->clip = old_clip;
+    return pressed;
+}
+NK_API nk_bool
+nk_focus_adjust(struct nk_context *ctx, nk_bool pressed, int *x, int *y)
+{
+    struct nk_focus *f;
+    struct nk_window_focus *w;
+    NK_ASSERT(ctx);
+    NK_ASSERT(x);
+    NK_ASSERT(y);
+    NK_ASSERT(ctx->current);
+    if (!ctx || !x || !y || !ctx->current) return nk_false;
+    f = &ctx->focus;
+    w = &ctx->current->focus;
+    *x = *y = 0;
+    if (!f->here) return nk_false;
+    if (pressed) w->adjust = !w->adjust;
+    if (!w->adjust) return nk_false;
+    if (f->cancel || !f->shown) {
+        f->cancel = w->adjust = nk_false;
+        return nk_false;
+    }
+    switch (f->move) {
+    case NK_FOCUS_LEFT: *x = -1; break;
+    case NK_FOCUS_RIGHT: *x = 1; break;
+    case NK_FOCUS_UP: *y = -1; break;
+    case NK_FOCUS_DOWN: *y = 1; break;
+    default: return nk_true; /* Tab goes on */
+    }
+    f->move = NK_FOCUS_STAY;
+    f->searching = 0;
     return nk_true;
 }
 /* For elements with a value: how many steps the last one has to go, -1, 0 or 1. */
@@ -23465,14 +23680,17 @@ nk_focus_end(struct nk_context *ctx, struct nk_window *win)
     struct nk_window_focus *w = &win->focus;
     if (w->draw && ctx->focus.shown) {
         const struct nk_rect old_clip = win->buffer.clip;
-        const struct nk_rect frame = nk_shrink_rect(w->bounds, -style->spacing);
+        const struct nk_rect frame = nk_shrink_rect(w->bounds,
+            w->inside ? style->border : -style->spacing);
         nk_push_scissor(&win->buffer, w->clip);
-        nk_stroke_rect(&win->buffer, frame, style->rounding, style->border, style->color);
+        nk_stroke_rect(&win->buffer, frame, style->rounding,
+            w->adjust ? 2 * style->border : style->border, style->color);
         nk_push_scissor(&win->buffer, old_clip);
     }
     w->draw = nk_false;
     nk_focus_finish_move(ctx, win);
     nk_item_end(&w->item);
+    if (!w->item.id) w->adjust = nk_false;
 }
 
 
@@ -23718,6 +23936,9 @@ nk_panel_begin(struct nk_context *ctx, const char *title, enum nk_panel_type pan
     layout->at_x = layout->bounds.x;
     layout->max_x = 0;
     layout->header_height = 0;
+    layout->list.row_height = 0;
+    layout->list.scroll_by = 0;
+    layout->close_button = layout->minimize_button = nk_rect(0,0,0,0);
     layout->footer_height = 0;
     nk_layout_reset_min_row_height(ctx);
     layout->row.index = 0;
@@ -23801,9 +24022,11 @@ nk_panel_begin(struct nk_context *ctx, const char *title, enum nk_panel_type pan
                 header.x += button.w + style->window.header.spacing.x + style->window.header.padding.x;
             }
 
-            if (nk_do_button_symbol(&ws, &win->buffer, button,
+            layout->close_button = button;
+            if ((nk_do_button_symbol(&ws, &win->buffer, button,
                 style->window.header.close_symbol, NK_BUTTON_DEFAULT,
-                &style->window.header.close_button, in, style->font) && !(win->flags & NK_WINDOW_ROM))
+                &style->window.header.close_button, in, style->font) &&
+                !(win->flags & NK_WINDOW_ROM)) || win->focus.close)
             {
                 layout->flags |= NK_WINDOW_HIDDEN;
                 layout->flags &= (nk_flags)~NK_WINDOW_MINIMIZED;
@@ -23824,13 +24047,16 @@ nk_panel_begin(struct nk_context *ctx, const char *title, enum nk_panel_type pan
                 button.x = header.x;
                 header.x += button.w + style->window.header.spacing.x + style->window.header.padding.x;
             }
-            if (nk_do_button_symbol(&ws, &win->buffer, button, (layout->flags & NK_WINDOW_MINIMIZED)?
+            layout->minimize_button = button;
+            if ((nk_do_button_symbol(&ws, &win->buffer, button, (layout->flags & NK_WINDOW_MINIMIZED)?
                 style->window.header.maximize_symbol: style->window.header.minimize_symbol,
-                NK_BUTTON_DEFAULT, &style->window.header.minimize_button, in, style->font) && !(win->flags & NK_WINDOW_ROM))
+                NK_BUTTON_DEFAULT, &style->window.header.minimize_button, in, style->font) &&
+                !(win->flags & NK_WINDOW_ROM)) || win->focus.minimize)
                 layout->flags = (layout->flags & NK_WINDOW_MINIMIZED) ?
                     layout->flags & (nk_flags)~NK_WINDOW_MINIMIZED:
                     layout->flags | NK_WINDOW_MINIMIZED;
         }}
+        win->focus.close = win->focus.minimize = nk_false;
 
         {/* window header title */
         int text_len = nk_strlen(title);
@@ -23876,6 +24102,20 @@ nk_panel_begin(struct nk_context *ctx, const char *title, enum nk_panel_type pan
     nk_push_scissor(out, clip);
     layout->clip = clip;}
     return !(layout->flags & NK_WINDOW_HIDDEN) && !(layout->flags & NK_WINDOW_MINIMIZED);
+}
+/* The buttons in the header come last: Tab should not start with closing. What was
+ * pressed is done when the window begins again, as with the mouse. */
+NK_INTERN void
+nk_panel_focus_header(struct nk_context *ctx, struct nk_window *win)
+{
+    struct nk_panel *layout = win->layout;
+    if (layout->type == NK_PANEL_GROUP) return;
+    if (layout->minimize_button.w > 0)
+        win->focus.minimize = nk_focus_fixed_item(ctx,
+            nk_item_data(ctx, "#minimize", 9), layout->minimize_button, win->bounds);
+    if (layout->close_button.w > 0)
+        win->focus.close = nk_focus_fixed_item(ctx,
+            nk_item_data(ctx, "#close", 6), layout->close_button, win->bounds);
 }
 /* What is typed into or open: is it still there? */
 NK_INTERN void
@@ -24155,6 +24395,7 @@ nk_panel_end(struct nk_context *ctx)
             }
         }
     }
+    nk_panel_focus_header(ctx, window);
     nk_focus_end(ctx, window);
     if (!nk_panel_is_sub(layout->type)) {
         /* window is hidden so clear command buffer  */
@@ -25130,7 +25371,7 @@ nk_nonblock_begin(struct nk_context *ctx,
         in_header = nk_input_is_mouse_hovering_rect(&ctx->input, header);
         if (pressed && (!in_body || in_header))
             is_active = nk_false;
-        if (ctx->focus.cancel) {
+        if (ctx->focus.cancel && !popup->focus.adjust) {
             ctx->focus.cancel = nk_false;
             is_active = nk_false;
         }
@@ -27346,6 +27587,10 @@ nk_list_view_begin(struct nk_context *ctx, struct nk_list_view *view,
     view->count = NK_MIN(view->count, row_count - view->begin);
     view->end = view->begin + view->count;
     view->ctx = ctx;
+    if (result) {
+        layout->list.row_height = row_height;
+        layout->list.total_height = view->total_height;
+    }
     return result;
 }
 NK_API void
@@ -27365,6 +27610,8 @@ nk_list_view_end(struct nk_list_view *view)
     layout = win->layout;
     layout->at_y = layout->bounds.y + (float)view->total_height;
     *view->scroll_pointer = *view->scroll_pointer + view->scroll_value;
+    *view->scroll_pointer = (nk_uint)NK_MAX(0.0f,
+        (float)*view->scroll_pointer + layout->list.scroll_by);
     nk_group_end(view->ctx);
 }
 
@@ -33316,6 +33563,10 @@ nk_string_float_limit(char *string, int prec)
 {
     int dot = 0;
     char *c = string;
+    /* what follows an exponent must not get lost */
+    for (; *c; ++c)
+        if (*c == 'e' || *c == 'E') return nk_strlen(string);
+    c = string;
     while (*c) {
         if (*c == '.') {
             dot = 1;
@@ -33330,6 +33581,29 @@ nk_string_float_limit(char *string, int prec)
         c++;
     }
     return (int)(c - string);
+}
+/* The number as it is shown: rounded, without zeros at its end. Returns its length. */
+NK_LIB int
+nk_property_text(char *string, double value)
+{
+    const double size = value < 0 ? -value : value;
+    double half = 0.5;
+    char *c, *dot = 0;
+    int i, len;
+    for (i = 0; i < NK_MAX_FLOAT_PRECISION; ++i) half /= 10;
+    if (size < half) value = 0;
+    else if (size < 1e13) value += value < 0 ? -half : half; /* the rest is cut off */
+    NK_DTOA(string, value);
+    len = nk_string_float_limit(string, NK_MAX_FLOAT_PRECISION);
+    for (c = string; *c; ++c) {
+        if (*c == 'e' || *c == 'E') return len; /* a very large one */
+        if (*c == '.') dot = c;
+    }
+    if (!dot) return len;
+    while (string[len-1] == '0') --len;
+    if (string[len-1] == '.') --len;
+    string[len] = '\0';
+    return len;
 }
 NK_LIB void
 nk_drag_behavior(nk_flags *state, const struct nk_input *in,
@@ -33536,12 +33810,10 @@ nk_do_property(nk_flags *ws,
             num_len = nk_strlen(string);
             break;
         case NK_PROPERTY_FLOAT:
-            NK_DTOA(string, (double)variant->value.f);
-            num_len = nk_string_float_limit(string, NK_MAX_FLOAT_PRECISION);
+            num_len = nk_property_text(string, (double)variant->value.f);
             break;
         case NK_PROPERTY_DOUBLE:
-            NK_DTOA(string, variant->value.d);
-            num_len = nk_string_float_limit(string, NK_MAX_FLOAT_PRECISION);
+            num_len = nk_property_text(string, variant->value.d);
             break;
         }
         size = font->width(font->userdata, font->height, string, num_len);
@@ -34333,6 +34605,33 @@ nk_draw_color_picker(struct nk_command_buffer *o, const struct nk_rect *matrix,
     nk_stroke_line(o, p.x, p.y + crosshair_size + 1, p.x, p.y+3, 1.0f, white);
     nk_stroke_line(o, p.x, p.y - crosshair_size, p.x, p.y-2, 1.0f, white);}
 }
+struct nk_color_picker_parts { struct nk_rect whole, matrix, hue, alpha; };
+NK_INTERN struct nk_color_picker_parts
+nk_color_picker_divide(struct nk_rect bounds, struct nk_vec2 padding, float bar_w)
+{
+    struct nk_color_picker_parts p;
+    bounds.x += padding.x;
+    bounds.y += padding.x;
+    bounds.w -= 2 * padding.x;
+    bounds.h -= 2 * padding.y;
+    p.whole = bounds;
+
+    p.matrix.x = bounds.x;
+    p.matrix.y = bounds.y;
+    p.matrix.h = bounds.h;
+    p.matrix.w = bounds.w - (3 * padding.x + 2 * bar_w);
+
+    p.hue.w = bar_w;
+    p.hue.y = bounds.y;
+    p.hue.h = p.matrix.h;
+    p.hue.x = p.matrix.x + p.matrix.w + padding.x;
+
+    p.alpha.x = p.hue.x + p.hue.w + padding.x;
+    p.alpha.y = bounds.y;
+    p.alpha.w = bar_w;
+    p.alpha.h = p.matrix.h;
+    return p;
+}
 NK_LIB nk_bool
 nk_do_color_picker(nk_flags *state,
     struct nk_command_buffer *out, struct nk_colorf *col,
@@ -34341,10 +34640,7 @@ nk_do_color_picker(nk_flags *state,
     const struct nk_user_font *font)
 {
     int ret = 0;
-    struct nk_rect matrix;
-    struct nk_rect hue_bar;
-    struct nk_rect alpha_bar;
-    float bar_w;
+    struct nk_color_picker_parts p;
 
     NK_ASSERT(out);
     NK_ASSERT(col);
@@ -34353,31 +34649,61 @@ nk_do_color_picker(nk_flags *state,
     if (!out || !col || !state || !font)
         return ret;
 
-    bar_w = font->height;
-    bounds.x += padding.x;
-    bounds.y += padding.x;
-    bounds.w -= 2 * padding.x;
-    bounds.h -= 2 * padding.y;
-
-    matrix.x = bounds.x;
-    matrix.y = bounds.y;
-    matrix.h = bounds.h;
-    matrix.w = bounds.w - (3 * padding.x + 2 * bar_w);
-
-    hue_bar.w = bar_w;
-    hue_bar.y = bounds.y;
-    hue_bar.h = matrix.h;
-    hue_bar.x = matrix.x + matrix.w + padding.x;
-
-    alpha_bar.x = hue_bar.x + hue_bar.w + padding.x;
-    alpha_bar.y = bounds.y;
-    alpha_bar.w = bar_w;
-    alpha_bar.h = matrix.h;
-
-    ret = nk_color_picker_behavior(state, &bounds, &matrix, &hue_bar,
-        (fmt == NK_RGBA) ? &alpha_bar:0, col, in);
-    nk_draw_color_picker(out, &matrix, &hue_bar, (fmt == NK_RGBA) ? &alpha_bar:0, *col);
+    p = nk_color_picker_divide(bounds, padding, font->height);
+    ret = nk_color_picker_behavior(state, &p.whole, &p.matrix, &p.hue,
+        (fmt == NK_RGBA) ? &p.alpha:0, col, in);
+    nk_draw_color_picker(out, &p.matrix, &p.hue, (fmt == NK_RGBA) ? &p.alpha:0, *col);
     return ret;
+}
+/* Every part gets the focus for itself, see nk_focus_adjust. */
+NK_INTERN nk_bool
+nk_color_picker_focus(struct nk_context *ctx, struct nk_colorf *color,
+    enum nk_color_format fmt, struct nk_rect bounds, enum nk_widget_layout_states state)
+{
+    const float step = 0.02f;
+    /* black and white would forget the rest of the color */
+    const float least = 0.001f;
+    const struct nk_color_picker_parts p =
+        nk_color_picker_divide(bounds, nk_vec2(0,0), ctx->style.font->height);
+    struct nk_rect parts[3];
+    const int count = fmt == NK_RGBA ? 3 : 2;
+    const nk_hash id = nk_item_data(ctx, "#color", 6);
+    const nk_bool named = ctx->item_named;
+    nk_bool changed = nk_false, here = nk_false;
+    int i, x, y;
+    parts[0] = p.matrix;
+    parts[1] = p.hue;
+    parts[2] = p.alpha;
+    for (i = 0; i < count; ++i) {
+        const nk_hash part = i ? nk_murmur_hash(&i, (int)sizeof(i), id) : id;
+        nk_bool pressed;
+        ctx->item_named = named;
+        pressed = nk_focus_item(ctx, part, parts[i], state);
+        nk_focus_adjust(ctx, pressed, &x, &y);
+        here |= ctx->focus.here;
+        if (i ? !y : !x && !y) continue;
+        changed = nk_true;
+        if (i == 2) color->a = NK_SATURATE(color->a - (float)y * step);
+        else {
+            const float alpha = color->a;
+            float hsva[4];
+            nk_colorf_hsva_fv(hsva, *color);
+            if (i == 1) { /* around the circle of colors */
+                hsva[0] += (float)y * step;
+                if (hsva[0] < 0) hsva[0] += 1;
+                if (hsva[0] >= 1) hsva[0] -= 1;
+            } else {
+                hsva[1] += (float)x * step;
+                hsva[2] -= (float)y * step;
+            }
+            hsva[1] = NK_CLAMP(least, hsva[1], 1.0f);
+            hsva[2] = NK_CLAMP(least, hsva[2], 1.0f);
+            *color = nk_hsva_colorfv(hsva);
+            color->a = alpha;
+        }
+    }
+    ctx->focus.here = here;
+    return changed;
 }
 NK_API nk_bool
 nk_color_pick(struct nk_context * ctx, struct nk_colorf *color,
@@ -34390,6 +34716,7 @@ nk_color_pick(struct nk_context * ctx, struct nk_colorf *color,
 
     enum nk_widget_layout_states state;
     struct nk_rect bounds;
+    nk_bool changed;
 
     NK_ASSERT(ctx);
     NK_ASSERT(color);
@@ -34402,10 +34729,11 @@ nk_color_pick(struct nk_context * ctx, struct nk_colorf *color,
     config = &ctx->style;
     layout = win->layout;
     state = nk_widget(&bounds, ctx);
-    if (!state) return 0;
+    changed = nk_color_picker_focus(ctx, color, fmt, bounds, state);
+    if (!state) return changed;
     in = (state == NK_WIDGET_ROM || state == NK_WIDGET_DISABLED || layout->flags & NK_WINDOW_ROM) ? 0 : &ctx->input;
     return nk_do_color_picker(&ctx->last_widget_state, &win->buffer, color, fmt, bounds,
-                nk_vec2(0,0), in, config->font);
+                nk_vec2(0,0), in, config->font) || changed;
 }
 NK_API struct nk_colorf
 nk_color_picker(struct nk_context *ctx, struct nk_colorf color,
@@ -35968,7 +36296,7 @@ nk_dock_init(struct nk_dock *dock, const struct nk_allocator *alloc)
     nk_zero(dock, sizeof(*dock));
     dock->pool = *alloc;
     dock->root = dock->current = dock->flyout = NK_DOCK_NONE;
-    dock->held = dock->target = NK_DOCK_NONE;
+    dock->held = dock->target = dock->enter = NK_DOCK_NONE;
 }
 #ifdef NK_INCLUDE_DEFAULT_ALLOCATOR
 NK_API void
@@ -36370,6 +36698,8 @@ nk_dock_replace_layout(struct nk_dock *dock, const char *text, nk_size len)
     dock->stack = fresh.stack;
     /* these all named something in the old layout */
     dock->current = dock->held = dock->target = dock->flyout = NK_DOCK_NONE;
+    dock->enter = NK_DOCK_NONE;
+    dock->wish = NK_DOCK_WISH_NONE;
     dock->action = NK_DOCK_IDLE;
     dock->has_target = nk_false;
     return nk_true;
@@ -37160,7 +37490,7 @@ nk_dock_update_flyout(struct nk_context *ctx, struct nk_dock *dock,
     int i;
     if (dock->flyout != NK_DOCK_NONE && !dock->panels[dock->flyout].present)
         dock->flyout = NK_DOCK_NONE;
-    if (!over && !dock->mouse_down) {
+    if (!over && !dock->mouse_down && !nk_dock_mouse_rests(ctx)) {
         for (i = 0; i < dock->panel_count; ++i) {
             const struct nk_dock_panel *panel = &dock->panels[i];
             if (panel->node == NK_DOCK_NONE || !dock->nodes[panel->node].hidden ||
@@ -37182,6 +37512,8 @@ nk_dock_update_flyout(struct nk_context *ctx, struct nk_dock *dock,
     else dock->slide = 1;
 
     win = nk_window_find(ctx, dock->panels[dock->flyout].name);
+    if (dock->enter == dock->flyout || (win && win == ctx->active && ctx->focus.shown))
+        inside = nk_true; /* the keyboard is there or on the way */
     if (win && (win == over || (win == ctx->active && win->edit.active)))
         inside = nk_true; /* also while somebody types in it */
     if (inside || dock->mouse_down) {
@@ -37191,6 +37523,171 @@ nk_dock_update_flyout(struct nk_context *ctx, struct nk_dock *dock,
     dock->away += passed;
     if (!(passed > 0) || dock->away >= look->hide_delay)
         dock->flyout = NK_DOCK_NONE;
+}
+
+
+/* ===============================================================
+ *
+ *                      DOCK WITHOUT A MOUSE
+ *
+ * The windows behind the panels take no input from the mouse, but tabs, pins and
+ * borders can have the focus there. What they are asked for changes the tree, so it
+ * is done after all of them were drawn.
+ * ===============================================================*/
+#define NK_DOCK_STEP 10.0f /* of a border, in pixels */
+
+/* The mouse lies still while the keyboard is used: it decides nothing. */
+NK_LIB nk_bool
+nk_dock_mouse_rests(const struct nk_context *ctx)
+{
+    return ctx->focus.shown && !nk_input_is_mouse_moved(&ctx->input);
+}
+NK_INTERN void
+nk_dock_wish(struct nk_dock *dock, enum nk_dock_wish wish, int index)
+{
+    dock->wish = wish;
+    dock->wished = index;
+}
+NK_INTERN void
+nk_dock_focus_group(struct nk_context *ctx, struct nk_dock *dock, int index)
+{
+    const struct nk_dock_node *group = &dock->nodes[index];
+    const struct nk_rect clip = ctx->current->bounds;
+    const struct nk_dock_panel *panel;
+    int i;
+    if (!group->visible && !group->hidden) return;
+    for (i = group->first; i != NK_DOCK_NONE; i = panel->next) {
+        panel = &dock->panels[i];
+        if (!panel->present || !(panel->tab.w > 0)) continue;
+        if (nk_focus_fixed_item(ctx, nk_item_data(ctx, panel->name,
+            nk_strlen(panel->name)), panel->tab, clip))
+            nk_dock_wish(dock, group->hidden ?
+                NK_DOCK_WISH_FLYOUT : NK_DOCK_WISH_TAB, i);
+    }
+    if (group->hidden || group->home != NK_DOCK_NONE) return;
+    nk_id_push_int(ctx, index);
+    if (nk_focus_fixed_item(ctx, nk_item_data(ctx, "#pin", 4),
+        nk_dock_pin(nk_dock_bar(&ctx->style, group)), clip))
+        nk_dock_wish(dock, NK_DOCK_WISH_PIN, index);
+    nk_id_pop(ctx);
+}
+NK_INTERN void
+nk_dock_focus_node(struct nk_context *ctx, struct nk_dock *dock, int index)
+{
+    const struct nk_dock_node *node = &dock->nodes[index];
+    int x, y;
+    nk_bool pressed;
+    if (node->child[0] == NK_DOCK_NONE) {
+        nk_dock_focus_group(ctx, dock, index);
+        return;
+    }
+    nk_dock_focus_node(ctx, dock, node->child[0]);
+    if (node->visible && dock->nodes[node->child[0]].visible &&
+        dock->nodes[node->child[1]].visible)
+    {
+        nk_id_push_int(ctx, index);
+        pressed = nk_focus_fixed_item(ctx, nk_item_data(ctx, "#border", 7),
+            node->splitter, ctx->current->bounds);
+        nk_id_pop(ctx);
+        nk_focus_adjust(ctx, pressed, &x, &y);
+        if (node->stacked) x = y;
+        if (x) {
+            nk_dock_wish(dock, NK_DOCK_WISH_SPLIT, index);
+            dock->wished_step = (float)x * NK_DOCK_STEP;
+        }
+    }
+    nk_dock_focus_node(ctx, dock, node->child[1]);
+}
+/* Offers everything in the current window: the area or a floating window. */
+NK_LIB void
+nk_dock_focus_items(struct nk_context *ctx, struct nk_dock *dock, int home)
+{
+    const int root = home == NK_DOCK_NONE ? dock->root : dock->floats[home].root;
+    struct nk_window_focus *w = &ctx->current->focus;
+    ctx->focus.anyway = nk_true;
+    if (root != NK_DOCK_NONE) nk_dock_focus_node(ctx, dock, root);
+    ctx->focus.anyway = nk_false;
+    w->host = w->item.count > 0;
+}
+NK_LIB void
+nk_dock_fulfil(struct nk_context *ctx, struct nk_dock *dock)
+{
+    const enum nk_dock_wish wish = dock->wish;
+    const int index = dock->wished;
+    struct nk_dock_node *node;
+    dock->wish = NK_DOCK_WISH_NONE;
+    switch (wish) {
+    default:
+    case NK_DOCK_WISH_NONE: return;
+    case NK_DOCK_WISH_TAB:
+        node = &dock->nodes[dock->panels[index].node];
+        if (nk_dock_shown_tab(dock, dock->panels[index].node) == index)
+            dock->enter = index;
+        else {
+            node->active = index;
+            dock->changed = nk_true;
+        }
+        break;
+    case NK_DOCK_WISH_PIN:
+        nk_dock_toggle_pin(dock, index);
+        break;
+    case NK_DOCK_WISH_FLYOUT:
+        dock->enter = index;
+        if (dock->flyout == index) break;
+        dock->flyout = index;
+        dock->nodes[dock->panels[index].node].active = index;
+        dock->slide = dock->away = 0;
+        dock->raise = nk_true;
+        break;
+    case NK_DOCK_WISH_SPLIT:
+        node = &dock->nodes[index];
+        nk_dock_set_split(ctx, dock, index, dock->wished_step + (node->stacked ?
+            node->splitter.y - node->bounds.y : node->splitter.x - node->bounds.x));
+        break;
+    }
+}
+/* The keyboard went to another window: a floating one comes to the top. */
+NK_LIB void
+nk_dock_focus_window(struct nk_context *ctx, struct nk_dock *dock, int home)
+{
+    ctx->focus.entered = nk_false;
+    if (home == NK_DOCK_NONE) return;
+    if (nk_dock_next_float(dock, dock->floats[home].stack) != NK_DOCK_NONE)
+        dock->changed = nk_true;
+    nk_dock_raise_float(dock, home);
+}
+/* The current panel is the one the keyboard was sent to. */
+NK_LIB void
+nk_dock_enter_panel(struct nk_context *ctx, struct nk_dock *dock)
+{
+    if (dock->current != dock->enter) return;
+    dock->enter = NK_DOCK_NONE;
+    ctx->active = ctx->current;
+    nk_focus_forget(ctx); /* the key was meant for the tab */
+}
+/* Back to the tab at the edge. */
+NK_LIB void
+nk_dock_leave_flyout(struct nk_context *ctx, struct nk_dock *dock)
+{
+    struct nk_window *host = nk_window_find(ctx, dock->name);
+    dock->flyout = NK_DOCK_NONE;
+    if (host) ctx->active = host;
+}
+/* What can be done with the panel that has slid out. Returns whether its pin was
+ * pressed. */
+NK_LIB nk_bool
+nk_dock_flyout_pressed(struct nk_context *ctx, struct nk_dock *dock)
+{
+    struct nk_rect title = ctx->current->bounds;
+    title.h = nk_dock_title_height(&ctx->style);
+    if (nk_focus_fixed_item(ctx, nk_item_data(ctx, "#pin", 4), nk_dock_pin(title),
+        ctx->current->bounds)) return nk_true;
+    /* fields, lists and menus have had their turn */
+    if (ctx->active == ctx->current && ctx->focus.shown && ctx->focus.cancel) {
+        ctx->focus.cancel = nk_false;
+        nk_dock_leave_flyout(ctx, dock);
+    }
+    return nk_false;
 }
 
 
@@ -37423,7 +37920,7 @@ nk_dock_arrange_all(struct nk_dock *dock, const struct nk_style *style)
 
 /* ----------------------------------------------------------------- windows */
 
-NK_INTERN float
+NK_LIB float
 nk_dock_title_height(const struct nk_style *style)
 {
     return style->font->height + 2 * style->window.header.padding.y +
@@ -37476,6 +37973,7 @@ nk_dock_set_layer(struct nk_context *ctx, struct nk_window *win,
     nk_flags layer, nk_bool raise)
 {
     const nk_flags bits = NK_DOCK_LAYER_AREA;
+    const nk_bool active = ctx->active == win;
     if ((win->flags & bits) == layer && !raise) return;
     nk_remove_window(ctx, win);
     /* only the last window may take input, now it is another one */
@@ -37484,6 +37982,7 @@ nk_dock_set_layer(struct nk_context *ctx, struct nk_window *win,
     win->flags = (win->flags & ~bits) | layer;
     nk_insert_window(ctx, win, (layer & NK_WINDOW_BACKGROUND) ?
         NK_INSERT_FRONT : NK_INSERT_BACK);
+    if (active) ctx->active = win;
 }
 /* Keeps a panel alive that is not shown: scroll position, open trees and the
  * like would otherwise be lost with every change of the tab. */
@@ -37655,29 +38154,30 @@ nk_dock_drag_start(struct nk_context *ctx, struct nk_dock *dock)
     nk_dock_take_mouse(ctx);
     dock->action = dock->held == NK_DOCK_NONE ? NK_DOCK_IDLE : NK_DOCK_MOVING;
 }
-NK_INTERN void
-nk_dock_move_splitter(struct nk_context *ctx, struct nk_dock *dock)
+/* Gives the first part this width or height, as far as there is room. */
+NK_LIB void
+nk_dock_set_split(struct nk_context *ctx, struct nk_dock *dock, int index, float first)
 {
-    struct nk_dock_node *node = &dock->nodes[dock->held];
+    struct nk_dock_node *node = &dock->nodes[index];
     const struct nk_dock_node *a = &dock->nodes[node->child[0]];
     const struct nk_dock_node *b = &dock->nodes[node->child[1]];
-    const struct nk_vec2 mouse = ctx->input.mouse.pos;
-    const float gap = ctx->style.dock.splitter_size;
-    float space, first;
-    if (!a->visible || !b->visible) return;
-    if (node->stacked) {
-        space = node->bounds.h - gap;
-        first = mouse.y - dock->grip.y - node->bounds.y;
-    } else {
-        space = node->bounds.w - gap;
-        first = mouse.x - dock->grip.x - node->bounds.x;
-    }
-    if (space < 1) return;
+    const float space = (node->stacked ? node->bounds.h : node->bounds.w) -
+        ctx->style.dock.splitter_size;
+    if (!a->visible || !b->visible || space < 1) return;
     first = nk_dock_divide(space, first / space,
         node->stacked ? a->min.y : a->min.x, node->stacked ? b->min.y : b->min.x);
     first = NK_CLAMP(0.0001f, first / space, 0.9999f);
     if (first != node->ratio) dock->changed = nk_true;
     node->ratio = first;
+}
+NK_INTERN void
+nk_dock_move_splitter(struct nk_context *ctx, struct nk_dock *dock)
+{
+    const struct nk_dock_node *node = &dock->nodes[dock->held];
+    const struct nk_vec2 mouse = ctx->input.mouse.pos;
+    nk_dock_set_split(ctx, dock, dock->held, node->stacked ?
+        mouse.y - dock->grip.y - node->bounds.y :
+        mouse.x - dock->grip.x - node->bounds.x);
 }
 NK_INTERN void
 nk_dock_input(struct nk_context *ctx, struct nk_dock *dock)
@@ -37721,7 +38221,7 @@ nk_dock_input(struct nk_context *ctx, struct nk_dock *dock)
 
     /* The wheel only works in the active window. nk_begin() cares for ordinary
      * windows except the last one. */
-    if (over && (!left->down || pressed) &&
+    if (over && (!left->down || pressed) && !nk_dock_mouse_rests(ctx) &&
         (over == ctx->end || (over->flags & NK_WINDOW_DOCKED))) {
         ctx->active = over;
         if (!nk_dock_has_popup(ctx, over)) over->flags &= ~(nk_flags)NK_WINDOW_ROM;
@@ -37770,6 +38270,7 @@ nk_dock_host_begin(struct nk_context *ctx, struct nk_dock *dock)
         nk_fill_rect(out, dock->area, 0, ctx->style.dock.background);
         nk_dock_draw_tree(ctx, dock, NK_DOCK_NONE, out);
         nk_dock_draw_strips(dock, &ctx->style, out);
+        nk_dock_focus_items(ctx, dock, NK_DOCK_NONE);
     }
     if (ctx->current) nk_end(ctx);
 }
@@ -37795,6 +38296,7 @@ nk_dock_float_begin(struct nk_context *ctx, struct nk_dock *dock, int index)
             !dock->mouse_down)
             edges = nk_dock_edges_at(dock, index, ctx->input.mouse.pos);
         if (edges) nk_style_set_cursor(ctx, nk_dock_edge_cursor(edges));
+        nk_dock_focus_items(ctx, dock, index);
     }
     if (!ctx->current) return;
     ctx->current->surface = nk_dock_surface(dock, index);
@@ -37829,6 +38331,8 @@ nk_dock_begin(struct nk_context *ctx, struct nk_dock *dock, const char *name,
     }
     nk_dock_arrange_all(dock, &ctx->style);
     nk_dock_input(ctx, dock);
+    if (ctx->focus.entered) nk_dock_focus_window(ctx, dock,
+        nk_dock_home_of(ctx, dock, ctx->active));
     nk_dock_arrange_all(dock, &ctx->style);
 
     nk_dock_host_begin(ctx, dock);
@@ -37836,6 +38340,7 @@ nk_dock_begin(struct nk_context *ctx, struct nk_dock *dock, const char *name,
         if (nk_dock_float_is_visible(dock, i)) nk_dock_float_begin(ctx, dock, i);
         stack = dock->floats[i].stack;
     }
+    nk_dock_fulfil(ctx, dock);
 }
 NK_API void
 nk_dock_end(struct nk_context *ctx, struct nk_dock *dock)
@@ -37850,8 +38355,10 @@ nk_dock_end(struct nk_context *ctx, struct nk_dock *dock)
     /* new windows in the background are put at the very back */
     host = nk_window_find(ctx, dock->name);
     if (host && ctx->begin != host) {
+        const nk_bool active = ctx->active == host;
         nk_remove_window(ctx, host);
         nk_insert_window(ctx, host, NK_INSERT_FRONT);
+        if (active) ctx->active = host;
     }
     nk_dock_order_floats(ctx, dock);
     if (dock->action == NK_DOCK_MOVING) nk_dock_draw_guides(ctx, dock);
@@ -37936,6 +38443,12 @@ nk_dock_panel_begin(struct nk_context *ctx, struct nk_dock *dock,
             win->flags &= ~(nk_flags)NK_WINDOW_ROM;
         win->bounds = bounds;
     }
+    /* somebody types there while the mouse lies elsewhere */
+    if (win && win == ctx->active && nk_dock_mouse_rests(ctx) &&
+        (win->edit.active || win->property.state)) blocked = nk_false;
+    /* closed to the mouse, but the keyboard may work there */
+    ctx->focus.anyway = blocked && !(flags & NK_WINDOW_NO_INPUT) &&
+        !(win && nk_dock_has_popup(ctx, win));
     if (blocked) flags |= NK_WINDOW_NOT_INTERACTIVE;
     if (index == dock->flyout) dock->raise = nk_false;
     if (home != NK_DOCK_NONE && dock->windows) {
@@ -37946,6 +38459,7 @@ nk_dock_panel_begin(struct nk_context *ctx, struct nk_dock *dock,
     }
     visible = nk_begin(ctx, name, bounds, flags);
     if (ctx->current) ctx->current->surface = nk_dock_surface(dock, home);
+    if (visible) nk_dock_enter_panel(ctx, dock);
     if (visible && index == dock->flyout) {
         const struct nk_vec2 pos = ctx->input.mouse.pos;
         struct nk_command_buffer *out = &ctx->current->buffer;
@@ -37963,10 +38477,15 @@ nk_dock_panel_begin(struct nk_context *ctx, struct nk_dock *dock,
 NK_API void
 nk_dock_panel_end(struct nk_context *ctx, struct nk_dock *dock)
 {
+    nk_bool unpin = nk_false;
     NK_ASSERT(ctx);
     NK_ASSERT(dock);
     if (!ctx || !dock) return;
+    if (ctx->current && ctx->current->layout && dock->current == dock->flyout)
+        unpin = nk_dock_flyout_pressed(ctx, dock);
     if (ctx->current) nk_end(ctx);
+    ctx->focus.anyway = nk_false;
+    if (unpin) nk_dock_toggle_pin(dock, dock->panels[dock->current].node);
     if (dock->in_window) ctx->display_bounds = dock->display;
     dock->in_window = nk_false;
     dock->current = NK_DOCK_NONE;

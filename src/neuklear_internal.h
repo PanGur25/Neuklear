@@ -151,6 +151,7 @@ NK_LIB void nk_write_text(struct nk_text_writer *out, const char *text);
 NK_LIB nk_size nk_write_end(struct nk_text_writer *out);
 NK_LIB nk_bool nk_is_blank(char c);
 NK_LIB int nk_string_float_limit(char *string, int prec);
+NK_LIB int nk_property_text(char *string, double value);
 #ifndef NK_DTOA
 #define NK_DTOA nk_dtoa
 #define NK_DTOA_NEEDED
@@ -238,6 +239,7 @@ NK_LIB void nk_focus_finish_move(struct nk_context *ctx, struct nk_window *win);
 NK_LIB void nk_focus_reveal(struct nk_panel *layout, struct nk_rect bounds);
 NK_LIB void nk_focus_scroll(struct nk_panel *layout, float by);
 NK_LIB nk_bool nk_focus_item(struct nk_context *ctx, nk_hash id, struct nk_rect bounds, enum nk_widget_layout_states state);
+NK_LIB nk_bool nk_focus_fixed_item(struct nk_context *ctx, nk_hash id, struct nk_rect bounds, struct nk_rect clip);
 NK_LIB int nk_focus_step(struct nk_context *ctx);
 NK_LIB float nk_focus_step_value(struct nk_context *ctx, float min, float value, float max, float step);
 NK_LIB nk_bool nk_focus_begins(struct nk_context *ctx);
@@ -299,6 +301,15 @@ NK_LIB float nk_dock_divide(float space, float ratio, float min_first, float min
 NK_LIB struct nk_rect nk_dock_cut(const struct nk_style *style, struct nk_rect whole, struct nk_vec2 min_rest, enum nk_dock_side side, float share);
 NK_LIB void nk_dock_measure(struct nk_dock *dock, const struct nk_style *style, int index);
 NK_LIB void nk_dock_arrange(struct nk_dock *dock, const struct nk_style *style, int index, struct nk_rect bounds);
+NK_LIB float nk_dock_title_height(const struct nk_style *style);
+NK_LIB void nk_dock_focus_items(struct nk_context *ctx, struct nk_dock *dock, int home);
+NK_LIB void nk_dock_fulfil(struct nk_context *ctx, struct nk_dock *dock);
+NK_LIB void nk_dock_focus_window(struct nk_context *ctx, struct nk_dock *dock, int home);
+NK_LIB void nk_dock_enter_panel(struct nk_context *ctx, struct nk_dock *dock);
+NK_LIB void nk_dock_leave_flyout(struct nk_context *ctx, struct nk_dock *dock);
+NK_LIB nk_bool nk_dock_flyout_pressed(struct nk_context *ctx, struct nk_dock *dock);
+NK_LIB nk_bool nk_dock_mouse_rests(const struct nk_context *ctx);
+NK_LIB void nk_dock_set_split(struct nk_context *ctx, struct nk_dock *dock, int index, float first);
 NK_LIB int nk_dock_get_panel(struct nk_dock *dock, const char *name);
 
 /* pool */

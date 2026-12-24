@@ -26,6 +26,7 @@ struct nkp_pane {
 };
 #include "../portable/neuklear_system_dock.h"
 #include "neuklear_system_cocoa_pad.h"
+#include "neuklear_system_cocoa_border.h"
 
 struct nk_system {
     id window, view, delegate;
@@ -41,6 +42,7 @@ struct nk_system {
     int pointer_inside; /* then only ours is visible */
     int pointer_fixed;  /* while a value is dragged */
     double moved_x, moved_y; /* since the last frame, while it is fixed */
+    struct nkp_border border;
 
     char *typed; /* not yet accepted by Neuklear */
     size_t typed_len, typed_room;
@@ -731,6 +733,53 @@ nkp_receiver(id event)
     return nkp_of(view);
 }
 
+static struct nk_vec2
+nkp_mouse_on_screen(void)
+{
+    const CGPoint at = NKP_CALL(CGPoint, (id, SEL))(NKP_CLASS("NSEvent"),
+        NKP_SEL("mouseLocation"));
+    return nk_vec2((float)at.x, (float)at.y);
+}
+
+/* Whether the button went down on the border of the window. */
+static int
+nkp_take_border(struct nk_system *p, id event)
+{
+    enum { RESIZABLE = 1 << 3, FULL_SCREEN = 1 << 14 }; /* NSWindowStyleMask */
+    const long style = nkp_get_long(p->window, "styleMask");
+    CGRect frame;
+    CGPoint at;
+    /* a second click is for Cocoa: it makes the window as large as the screen */
+    if (!(style & RESIZABLE) || (style & FULL_SCREEN) ||
+        nkp_get_long(event, "clickCount") > 1) return 0;
+    frame = nkp_get_rect(p->window, "frame");
+    at = NKP_CALL(CGPoint, (id, SEL))(event, NKP_SEL("locationInWindow"));
+    p->border.edges = nkp_edges_at(nk_vec2((float)at.x, (float)at.y),
+        (float)frame.size.width, (float)frame.size.height);
+    if (!p->border.edges) return 0;
+    p->border.frame = nk_rect((float)frame.origin.x, (float)frame.origin.y,
+        (float)frame.size.width, (float)frame.size.height);
+    p->border.mouse = nkp_mouse_on_screen();
+    nkp_send_id(p->window, "makeKeyAndOrderFront:", 0);
+    return 1;
+}
+
+/* Once per frame: the border that is held goes after the mouse. */
+static void
+nkp_follow_border(struct nk_system *p)
+{
+    struct nk_rect r;
+    CGSize least;
+    if (!p->border.edges) return;
+    least = NKP_CALL(CGSize, (id, SEL))(p->window, NKP_SEL("minSize"));
+    r = nkp_border_frame(&p->border, nkp_mouse_on_screen(),
+        nk_vec2(NK_MAX((float)least.width, 100), NK_MAX((float)least.height, 60)));
+    NKP_CALL(void, (id, SEL, CGRect, BOOL))(p->window, NKP_SEL("setFrame:display:"),
+        CGRectMake(r.x, r.y, r.w, r.h), NO);
+    if (!(nkp_get_long(NKP_CLASS("NSEvent"), "pressedMouseButtons") & 1))
+        p->border.edges = 0;
+}
+
 /* Keys are taken here, before Cocoa sees them: it would beep and keep back the
  * release of a key that was pressed together with Command. */
 static void
@@ -749,6 +798,12 @@ nkp_handle_event(id app, id event)
             if (type == 10) nkp_key_down(p, event, key, modifiers);
             else nkp_key_up(p, key);}
             return;
+        }
+    } else if (type == 1 || type == 2 || type == 6) { /* left button: down, up, dragged */
+        struct nk_system *p = nkp_receiver(event);
+        if (p && p->gui && nkp_send(event, "window") == p->window) {
+            if (type == 1 && nkp_take_border(p, event)) return;
+            if (type != 1 && p->border.edges) return; /* followed in every frame */
         }
     }
     nkp_send_id(app, "sendEvent:", event);
@@ -782,6 +837,7 @@ nk_system_begin_frame(struct nk_system *p)
     nkp_pad_read(&p->pad, ctx, nkp_get_bool(app, "isActive"));
     nk_input_end(ctx);
     p->input_open = 0;
+    nkp_follow_border(p);
     nkp_resize(p);
     nkp_follow_main(p);
     p->renderer->call->begin(p->renderer, p->width, p->height);

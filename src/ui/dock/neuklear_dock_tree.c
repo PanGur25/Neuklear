@@ -419,7 +419,7 @@ nk_dock_init(struct nk_dock *dock, const struct nk_allocator *alloc)
     nk_zero(dock, sizeof(*dock));
     dock->pool = *alloc;
     dock->root = dock->current = dock->flyout = NK_DOCK_NONE;
-    dock->held = dock->target = NK_DOCK_NONE;
+    dock->held = dock->target = dock->enter = NK_DOCK_NONE;
 }
 #ifdef NK_INCLUDE_DEFAULT_ALLOCATOR
 NK_API void
